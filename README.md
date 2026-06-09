@@ -1,2 +1,2 @@
 # bashquest
-Fantasy Questing with a CLI
+Plundering the CLI a fantasy questing game using the Linux CLI.
