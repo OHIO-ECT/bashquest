@@ -2,7 +2,7 @@
 
 A browser game that teaches the Linux/POSIX command line by exploring a
 dungeon with a **real mini-bash interpreter written in JavaScript**.
-Directories are rooms, `scroll` files are lore, executable files are
+Directories are rooms, `scroll.txt` files are lore, executable files are
 encounters/puzzles. Sibling app to `w:\tools\hotrack` / `w:\ene`; inherits the
 ECT branding rules from [w:\tools\CLAUDE.md](w:/tools/CLAUDE.md).
 
@@ -78,8 +78,9 @@ coreutils builtins interpreter game hud terminal theme menu main`.
   room file, seed the VFS, drop the player at `/entrance`.
 - **Content** lives in [dungeon/](dungeon/) as plain files + a manifest, NOT in
   JS. It is **clean-room original, MIT** - reproduce mechanics, never copy the
-  text/code of any GPL source. `bashcrawl-stable-2024.02.09/` is a local
-  reference only; keep it out of the deploy bundle.
+  text/code of any GPL source. The GPL reference game (bashcrawl) lives OUTSIDE
+  this repo at `w:\tools\bashcrawl-stable-2024.02.09` (a sibling), so it never
+  ships with the app. Consult it for mechanics only; never paste its text/code.
 
 ## Invariants (do not break)
 

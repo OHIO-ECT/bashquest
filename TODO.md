@@ -44,8 +44,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - F2: `selftest.html` lives in the repo root as a regression harness; consider
   moving it under `test/` once a path-rewrite (so `../iz.css` and `dungeon/`
   resolve from a subdir) is in place. Serve from `w:\tools` to run it today.
-- F3: `bashcrawl-stable-2024.02.09/` is a local reference only - exclude it
-  from the deploy bundle (and consider a `.gitignore` entry).
+- ~~F3: keep the bashcrawl reference out of the deploy bundle.~~ DONE - the
+  user moved it out of the repo to `w:\tools\bashcrawl-stable-2024.02.09`.
 
 ## Done
 

@@ -26,10 +26,14 @@
     };
   }
 
+  // Aliases present from the start of every playthrough. Players can add
+  // their own with the `alias` builtin (the cellar scroll teaches it).
+  function defaultAliases() { return { ll: 'ls -alh' }; }
+
   var session = {
     env: freshEnv(),
     cwd: ENTRANCE,
-    aliases: {},
+    aliases: defaultAliases(),
     history: [],
     dirs: [],            // directory stack (top is current, like bash `dirs`)
     generation: 0,
@@ -39,7 +43,7 @@
   function reset() {
     session.env = freshEnv();
     session.cwd = ENTRANCE;
-    session.aliases = {};
+    session.aliases = defaultAliases();
     session.dirs = [];
     session.generation++;
     // history is deliberately preserved across a reset (it lives in the terminal too)

@@ -3,7 +3,7 @@
 **Plundering the CLI** — a fantasy questing game that teaches the Linux/POSIX
 command line by letting you explore a dungeon with a real shell.
 
-Directories are rooms, `scroll` files are lore, and the glowing items are
+Directories are rooms, `scroll.txt` files are lore, and the glowing items are
 little programs you run. You learn `ls`, `cd`, `cat`, `ls -F`, aliases,
 `./script`, `pwd`, `export` / `$VARS`, `grep`, `find`, `cp`, `mv`, `rm`,
 `chmod` and more — by *doing*, not by reading a manual. Every command you type
@@ -20,7 +20,7 @@ your real machine.
 Open the page and type:
 
 ```sh
-cat scroll
+cat scroll.txt
 ```
 
 Then look around with `ls`, walk into rooms with `cd`, and follow the scrolls.

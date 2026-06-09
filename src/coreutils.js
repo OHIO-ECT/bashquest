@@ -376,7 +376,7 @@
 
   // ── misc stubs that print teaching text rather than failing ─────────────
   function sleepC() { return 0; }                     // instant in the browser
-  function man(ctx, args) { out(ctx, 'No manual reader in these catacombs. Try: help, or read the scroll.\n'); return 0; }
+  function man(ctx, args) { out(ctx, 'No manual reader in these catacombs. Try: help, or  cat scroll.txt .\n'); return 0; }
   function fileC(ctx, args) {
     var p = args[0]; if (!p) return 1;
     var r = NS.vfs.resolve(p, co());

@@ -2,23 +2,23 @@
   "name": "Bashquest dungeon",
   "files": [
     { "path": "/entrance", "type": "dir" },
-    { "path": "/entrance/scroll", "type": "file" },
+    { "path": "/entrance/scroll.txt", "type": "file" },
     { "path": "/entrance/cellar", "type": "dir" },
-    { "path": "/entrance/cellar/scroll", "type": "file" },
+    { "path": "/entrance/cellar/scroll.txt", "type": "file" },
     { "path": "/entrance/cellar/treasure", "type": "file", "exec": true },
     { "path": "/entrance/cellar/.scriptorium", "type": "dir" },
-    { "path": "/entrance/cellar/.scriptorium/scroll", "type": "file" },
+    { "path": "/entrance/cellar/.scriptorium/scroll.txt", "type": "file" },
     { "path": "/entrance/cellar/.scriptorium/runes", "type": "file" },
     { "path": "/entrance/cellar/.scriptorium/lock", "type": "file", "exec": true },
     { "path": "/entrance/cellar/.scriptorium/shelves", "type": "dir" },
     { "path": "/entrance/cellar/.scriptorium/shelves/dusty", "type": "dir" },
     { "path": "/entrance/cellar/.scriptorium/shelves/dusty/key", "type": "file" },
     { "path": "/entrance/cellar/armoury", "type": "dir" },
-    { "path": "/entrance/cellar/armoury/scroll", "type": "file" },
+    { "path": "/entrance/cellar/armoury/scroll.txt", "type": "file" },
     { "path": "/entrance/cellar/armoury/sword", "type": "file", "exec": true },
     { "path": "/entrance/cellar/armoury/potion", "type": "file", "exec": true },
     { "path": "/entrance/cellar/armoury/chamber", "type": "dir" },
-    { "path": "/entrance/cellar/armoury/chamber/scroll", "type": "file" },
+    { "path": "/entrance/cellar/armoury/chamber/scroll.txt", "type": "file" },
     { "path": "/entrance/cellar/armoury/chamber/statue", "type": "file", "exec": true }
   ]
 }

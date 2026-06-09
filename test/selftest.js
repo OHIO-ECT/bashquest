@@ -23,8 +23,13 @@
     if (NS.bootError) { check('boot', false); return finish(log, 'BOOT ERROR: ' + NS.bootError); }
     check('boot', true);
 
-    await T.submit('cat scroll');
+    await T.submit('cat scroll.txt');
     check('entrance-scroll', /catacombs/i.test(outText()));
+
+    // default `ll` alias (= ls -alh) is present from the start
+    check('ll-registered', S.session.aliases.ll === 'ls -alh');
+    await T.submit('ll');
+    check('ll-lists', /scroll/.test(outText()) && /cellar/.test(outText()));
 
     await T.submit('ls -F');
     check('ls-shows-cellar', /cellar\//.test(outText()));
@@ -88,6 +93,7 @@
     check('reset-entrance', S.session.cwd === '/entrance');
     check('reset-cleared-I', (S.session.env.I || '') === '');
     check('reset-cleared-probe', !S.session.env.PROBE);
+    check('ll-survives-reset', S.session.aliases.ll === 'ls -alh');
 
     finish(log, null);
   }

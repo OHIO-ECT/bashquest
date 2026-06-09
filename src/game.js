@@ -28,7 +28,7 @@
       '  |____/ \\__,_|___/_| |_|\\__, |\\__,_|\\___||___/ \\__|\n' +
       '                            |_|   Plundering the CLI\n\n');
     NS.terminal.sys('You stand at the mouth of the catacombs. It is pitch black.');
-    NS.terminal.sys("Type  cat scroll  and press Enter to begin. (Type  help  any time.)\n");
+    NS.terminal.sys("Type  cat scroll.txt  and press Enter to begin. (Type  help  any time.)\n");
   }
 
   function reset(message, clearScreen) {
@@ -61,7 +61,7 @@
     var has = NS.state.hasItem;
     var line;
     if (!has('amulet') && !has('coins') && !has('sword')) {
-      line = 'Light the dark with  ls , read the  scroll , and find your way into the cellar.';
+      line = 'Light the dark with  ls , read the  scroll.txt  ( cat scroll.txt ), and find your way into the cellar.';
     } else if (!has('sword')) {
       line = 'You have begun to plunder. Seek the armoury and arm yourself before you go deeper.';
     } else if (NS.state.hp() == null) {
