@@ -1,0 +1,110 @@
+/*
+ * Bashquest self-test. Loaded by test/selftest.html (which mirrors index.html
+ * plus this script). It waits for boot, drives the terminal exactly as a
+ * player would, and writes a PASS/FAIL summary into #selftest-result so a
+ * headless `--dump-dom` run can read it. Not part of the shipped app.
+ */
+(function () {
+  'use strict';
+  var NS = window.bashquest;
+  function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function outText() { return document.getElementById('bq-output').innerText; }
+
+  async function ready() {
+    for (var i = 0; i < 300; i++) { if (NS.ready || NS.bootError) return; await delay(50); }
+  }
+
+  async function run() {
+    await ready();
+    var T = NS.terminal, S = NS.state, V = NS.vfs;
+    var log = [];
+    function check(name, cond) { log.push([name, !!cond]); }
+
+    if (NS.bootError) { check('boot', false); return finish(log, 'BOOT ERROR: ' + NS.bootError); }
+    check('boot', true);
+
+    await T.submit('cat scroll');
+    check('entrance-scroll', /catacombs/i.test(outText()));
+
+    await T.submit('ls -F');
+    check('ls-shows-cellar', /cellar\//.test(outText()));
+
+    await T.submit('cd cellar');
+    check('cwd-cellar', S.session.cwd === '/entrance/cellar');
+
+    await T.submit('./treasure');
+    check('amulet', S.hasItem('amulet'));
+
+    await T.submit('echo $I');
+    check('echo-I-amulet', /amulet/.test(outText()));
+
+    await T.submit('cd armoury');
+    await T.submit('./sword');
+    check('sword', S.hasItem('sword'));
+
+    // potion -> interactive read
+    var pp = T.submit('./potion'); await delay(40);
+    await T.submit('y'); await pp;
+    check('hp-15', S.session.env.HP === '15');
+
+    // statue combat (we have sword + HP); feed strikes until resolved
+    await T.submit('cd chamber');
+    var sf = T.submit('./statue'); await delay(40);
+    for (var k = 0; k < 30; k++) {
+      if (!V.exists('/entrance/cellar/armoury/chamber/statue', {})) break;
+      if (S.hp() != null && S.hp() <= 0) break;
+      await T.submit('500'); await delay(20);
+    }
+    await sf.catch(function () {});
+    check('statue-defeated', V.exists('/entrance/cellar/armoury/chamber/rubble', {}) && !V.exists('/entrance/cellar/armoury/chamber/statue', {}));
+
+    if (V.exists('/entrance/cellar/armoury/chamber/treasure', {})) {
+      await T.submit('./treasure');
+      check('coins', S.hasItem('coins'));
+    } else { check('coins', false); }
+
+    // hidden scriptorium branch (revealed by the cellar treasure earlier)
+    check('scriptorium-revealed', V.isDirPath('/entrance/cellar/scriptorium', {}));
+    await T.submit('cd /entrance/cellar/scriptorium');
+    await T.submit('find . -name key');
+    check('find-key', /shelves\/dusty\/key/.test(outText()));
+    await T.submit('cp shelves/dusty/key .');
+    check('key-copied', V.exists('/entrance/cellar/scriptorium/key', {}));
+    await T.submit('./lock');
+    check('gem', S.hasItem('gem'));
+
+    // coreutils smoke: pipes, base64 round-trip, sed, sha256sum
+    await T.submit('echo hello | base64 | base64 -d');
+    check('base64-roundtrip', /hello/.test(outText()));
+    await T.submit('echo abc | sed s/b/X/');
+    check('sed-subst', /aXc/.test(outText()));
+    await T.submit('echo -n abc | sha256sum');
+    check('sha256', /ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad/.test(outText()));
+
+    // $SHELL game-over reset
+    await T.submit('cd ..');
+    await T.submit('export PROBE=zzz');
+    await T.submit('/bin/bash');     // == $SHELL -> reset
+    check('reset-entrance', S.session.cwd === '/entrance');
+    check('reset-cleared-I', (S.session.env.I || '') === '');
+    check('reset-cleared-probe', !S.session.env.PROBE);
+
+    finish(log, null);
+  }
+
+  function finish(log, note) {
+    var pass = log.every(function (x) { return x[1]; });
+    var summary = (pass ? 'ALL PASS' : 'FAIL') + ' :: ' +
+      log.map(function (x) { return x[0] + '=' + (x[1] ? '1' : '0'); }).join(' | ') +
+      (note ? ' :: ' + note : '');
+    var div = document.createElement('div');
+    div.id = 'selftest-result';
+    div.setAttribute('data-pass', pass ? '1' : '0');
+    div.textContent = summary;
+    document.body.appendChild(div);
+    window.__selftest = { pass: pass, log: log, note: note };
+  }
+
+  if (document.readyState === 'complete') run();
+  else window.addEventListener('load', run);
+})();

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Opens only when a "key" file sits in this room. Teaches find + cp.
+if [ -e key ]; then
+  echo "The brass key turns. The iron lock springs open with a heavy clunk!"
+  if grep --quiet gem <<< "$I"; then
+    echo "The niche beyond is bare -- you already took the gem."
+  else
+    echo "In the niche beyond rests a green gem. You take it."
+    export I="gem,$I"
+  fi
+else
+  echo "The lock will not budge. You have no key."
+  echo "Hint:   find . -name key     then     cp <that path> ."
+fi

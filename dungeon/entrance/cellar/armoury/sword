@@ -1,0 +1,8 @@
+#!/bin/bash
+# Take up the short sword. Needed before facing the chamber guardian.
+if grep --quiet sword <<< "$I"; then
+  echo "Your blade is already at your side."
+else
+  echo "You take up a worn but trusty short sword and belt it on."
+  export I="sword,$I"
+fi

@@ -1,0 +1,24 @@
+The cellar is lined with cobwebbed shelves and broken casks.
+
+Your torch can do more. Ask it to MARK what each thing is by adding -F :
+
+    ls -F
+
+Now names carry a hint:
+    a trailing  /  is a room you can walk into
+    a trailing  *  is an item you can use
+
+Tired of typing -F every time? Teach your shell a permanent shortcut:
+
+    alias ls='ls -F'
+
+Something glints in an alcove here -- an item ending in  *  . You use an
+item by running it. The treasure is right here, so put  ./  in front:
+
+    ./treasure
+
+See what you are carrying at any time with:
+
+    echo $I
+
+When your satchel is heavier, press on into the  armoury.

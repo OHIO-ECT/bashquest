@@ -1,0 +1,321 @@
+/* ============================================================
+   Bashquest - local styles. Pairs with ../iz.css for the ECT
+   header. Defines the terminal + HUD layout, dungeon palette,
+   and dark / light / auto + high-visibility themes.
+   ============================================================ */
+
+/* ── theme tokens: light (default) ─────────────────────────── */
+:root {
+  --bq-bg:        #eef0e6;
+  --bq-surface:   #ffffff;
+  --bq-panel:     #faf9f1;
+  --bq-ink:       #1c211e;
+  --bq-ink-muted: #5c6660;
+  --bq-line:      #d9d8cf;
+  --bq-line-soft: #ecead8;
+  --bq-accent:    #00694e;   /* Cutler Green   */
+  --bq-accent-dk: #024230;   /* Under the Elms */
+  --bq-err-bg:    #fce6e6;
+  --bq-err-fg:    #b81b1b;
+  --bq-shadow:    0 4px 14px rgba(0,0,0,0.12);
+
+  /* terminal palette (a parchment-on-stone console) */
+  --bq-term-bg:   #14180f;
+  --bq-term-fg:   #d8e0c8;
+  --bq-term-dim:  #8a9378;
+  --bq-term-dir:  #7fd1a0;   /* directories  (green) */
+  --bq-term-exec: #e0b84a;   /* executables  (marigold) */
+  --bq-term-link: #9fb0c8;   /* symlinks      (putnam-ish blue) */
+  --bq-term-warn: #e8a13a;
+  --bq-term-err:  #e0654f;
+  --bq-term-cursor: #e7ecc3; /* Sycamore */
+}
+
+html[data-theme="dark"] {
+  --bq-bg:        #12150f;
+  --bq-surface:   #1b1f17;
+  --bq-panel:     #20241b;
+  --bq-ink:       #d8dad2;
+  --bq-ink-muted: #a4a89e;
+  --bq-line:      #2c3531;
+  --bq-line-soft: #2c3531;
+  --bq-accent:    #4fc3a1;
+  --bq-accent-dk: #024230;
+  --bq-err-bg:    #3a1818;
+  --bq-err-fg:    #ff7f7f;
+  --bq-shadow:    0 4px 18px rgba(0,0,0,0.55);
+  --bq-term-bg:   #0d100a;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] {
+    --bq-bg:        #12150f;
+    --bq-surface:   #1b1f17;
+    --bq-panel:     #20241b;
+    --bq-ink:       #d8dad2;
+    --bq-ink-muted: #a4a89e;
+    --bq-line:      #2c3531;
+    --bq-line-soft: #2c3531;
+    --bq-accent:    #4fc3a1;
+    --bq-accent-dk: #024230;
+    --bq-err-bg:    #3a1818;
+    --bq-err-fg:    #ff7f7f;
+    --bq-shadow:    0 4px 18px rgba(0,0,0,0.55);
+    --bq-term-bg:   #0d100a;
+  }
+}
+
+/* ── high-visibility: bigger fonts, heavier weight, contrast ── */
+html.hr-hivis { font-size: 18px; }
+html.hr-hivis body { font-weight: 600; }
+html.hr-hivis {
+  --bq-ink: #000000;
+  --bq-line: #444;
+  --bq-term-fg: #f2f6e8;
+  --bq-term-dim: #b9c4a4;
+}
+html.hr-hivis[data-theme="dark"] { --bq-ink: #ffffff; --bq-line: #ddd; }
+html.hr-hivis .bq-output { font-size: 1.05rem; line-height: 1.55; }
+
+/* ── shell ─────────────────────────────────────────────────── */
+html, body { height: 100%; }
+body {
+  background: var(--bq-bg);
+  color: var(--bq-ink);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── header tweaks (ducky 36px, dark-mode header) ──────────── */
+.ect-header { padding: 8px 16px; gap: 12px; }
+.ect-header img { height: 36px; }
+.ect-header-divider { height: 36px; }
+.ect-header-title .school { font-size: 1.2rem; }
+
+html[data-theme="dark"] .ect-header,
+html[data-theme="dark"] .ect-header-toggle {
+  background: var(--bq-surface);
+  border-bottom-color: var(--bq-accent);
+}
+html[data-theme="dark"] .ect-header-title .school { color: var(--bq-accent); }
+html[data-theme="dark"] .ect-header-app-title .app-description { color: var(--bq-ink-muted); }
+html[data-theme="dark"] .ect-hamburger-btn { border-color: var(--bq-accent); color: var(--bq-accent); }
+html[data-theme="dark"] .ect-hamburger-btn:hover { background: var(--bq-accent); color: var(--bq-surface); }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .ect-header { background: var(--bq-surface); border-bottom-color: var(--bq-accent); }
+  html[data-theme="auto"] .ect-header-title .school { color: var(--bq-accent); }
+  html[data-theme="auto"] .ect-header-app-title .app-description { color: var(--bq-ink-muted); }
+  html[data-theme="auto"] .ect-hamburger-btn { border-color: var(--bq-accent); color: var(--bq-accent); }
+}
+
+/* ── hamburger menu - ENE-style light surface ──────────────── */
+.ect-nav-menu {
+  background: var(--bq-surface);
+  border: 2px solid var(--bq-accent);
+  border-radius: 8px;
+  padding: 6px;
+  min-width: 240px;
+  box-shadow: var(--bq-shadow);
+}
+.ect-nav-menu a {
+  display: block;
+  padding: 8px 10px;
+  color: var(--bq-accent-dk);
+  font-weight: 600;
+  border: none;
+  border-radius: 4px;
+  text-decoration: none;
+}
+html[data-theme="dark"] .ect-nav-menu a { color: var(--bq-accent); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .ect-nav-menu a { color: var(--bq-accent); } }
+.ect-nav-menu a:hover { background: var(--sycamore); color: var(--bq-accent-dk); }
+.ect-nav-menu .nav-divider { border-top: 1px solid var(--bq-line); margin: 4px 0; }
+
+.ect-nav-menu a[data-act="cycle-dark-mode"],
+.ect-nav-menu a[data-act="hivis"] {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.bq-menu-state {
+  font-size: 0.78em; font-weight: 700; padding: 1px 8px; border-radius: 10px;
+  background: var(--bq-accent); color: var(--bq-surface); letter-spacing: 0.04em;
+}
+.bq-menu-state.is-off { background: var(--bq-line); color: var(--bq-ink-muted); }
+
+.ect-nav-menu a.hr-menu-danger,
+html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg); } }
+.ect-nav-menu a.hr-menu-danger:hover { background: var(--bq-err-bg); color: var(--bq-err-fg); }
+
+/* ── main layout: terminal + HUD ───────────────────────────── */
+.bq-app {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  gap: 10px;
+  padding: 10px;
+}
+
+.bq-terminal-pane {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bq-term-bg);
+  border: 1px solid var(--bq-line);
+  border-radius: 8px;
+  box-shadow: var(--bq-shadow);
+  overflow: hidden;
+}
+
+.bq-output {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 16px;
+  font-family: "Cascadia Code", "Consolas", "SF Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--bq-term-fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+  outline: none;
+}
+
+.bq-input-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  font-family: "Cascadia Code", "Consolas", "SF Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  font-size: 0.95rem;
+}
+.bq-prompt { color: var(--bq-term-dir); white-space: pre; flex-shrink: 0; }
+.bq-input {
+  flex: 1 1 auto;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--bq-term-fg);
+  font: inherit;
+  caret-color: var(--bq-term-cursor);
+  min-width: 0;
+}
+.bq-input:disabled { opacity: 0.55; }
+
+/* echoed command line + output classes */
+.bq-line { white-space: pre-wrap; }
+.bq-echo { color: var(--bq-term-fg); }
+.bq-echo .bq-prompt-echo { color: var(--bq-term-dir); }
+.bq-stderr { color: var(--bq-term-err); }
+.bq-sys { color: var(--bq-term-dim); font-style: italic; }
+.bq-banner { color: var(--bq-term-dir); }
+.bq-ft-dir  { color: var(--bq-term-dir); font-weight: 600; }
+.bq-ft-exec { color: var(--bq-term-exec); font-weight: 600; }
+.bq-ft-link { color: var(--bq-term-link); }
+.bq-ansi-b { font-weight: 700; }
+.bq-ansi-red { color: var(--bq-term-err); }
+.bq-ansi-grn { color: var(--bq-term-dir); }
+.bq-ansi-ylw { color: var(--bq-term-exec); }
+
+/* ── HUD sidebar ───────────────────────────────────────────── */
+.bq-hud {
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.bq-hud-panel {
+  background: var(--bq-surface);
+  border: 1px solid var(--bq-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: var(--bq-shadow);
+}
+.bq-hud-h {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bq-accent);
+  margin-bottom: 8px;
+}
+
+/* HP bar */
+.bq-hp-row { display: flex; align-items: center; gap: 8px; }
+.bq-hp-track {
+  flex: 1 1 auto; height: 14px; border-radius: 7px;
+  background: var(--bq-line-soft); overflow: hidden;
+  border: 1px solid var(--bq-line);
+}
+.bq-hp-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #2f9e6b, #57c98a);
+  transition: width 0.25s ease;
+}
+.bq-hp-fill.warn { background: linear-gradient(90deg, #c79018, #e0b84a); }
+.bq-hp-fill.crit { background: linear-gradient(90deg, #a83224, #e0654f); }
+.bq-hp-num { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 44px; text-align: right; }
+.bq-hp-flash { animation: bq-flash 0.5s ease; }
+@keyframes bq-flash { 0% { background: var(--bq-err-bg); } 100% { background: transparent; } }
+
+/* Inventory chips */
+.bq-inv { display: flex; flex-wrap: wrap; gap: 6px; }
+.bq-inv-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
+.bq-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px 3px 4px; border-radius: 12px;
+  background: var(--bq-line-soft); border: 1px solid var(--bq-line);
+  font-size: 0.82rem; font-weight: 600; color: var(--bq-ink);
+}
+.bq-chip svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* Minimap */
+.bq-map { width: 100%; }
+.bq-map svg { width: 100%; height: auto; display: block; }
+.bq-map-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
+.bq-map-node { fill: var(--bq-surface); stroke: var(--bq-accent); stroke-width: 1.5; }
+.bq-map-node.cur { fill: var(--bq-accent); }
+.bq-map-label { fill: var(--bq-ink); font-size: 9px; font-family: sans-serif; }
+.bq-map-label.cur { fill: var(--bq-surface); font-weight: 700; }
+.bq-map-edge { stroke: var(--bq-line); stroke-width: 1.5; }
+.bq-map-edge.link { stroke: var(--bq-term-link); stroke-dasharray: 3 3; }
+
+/* ── modal (Getting Started, etc.) ─────────────────────────── */
+.bq-modal {
+  position: fixed; inset: 0; z-index: 2000;
+  background: rgba(0,0,0,0.5);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+}
+.bq-modal[hidden] { display: none; }
+.bq-modal-card {
+  background: var(--bq-surface); color: var(--bq-ink);
+  border: 2px solid var(--bq-accent); border-radius: 10px;
+  max-width: 640px; max-height: 86vh; overflow-y: auto;
+  padding: 22px 26px; box-shadow: var(--bq-shadow);
+}
+.bq-modal-card h2 { color: var(--bq-accent); margin-top: 0; }
+.bq-modal-card code {
+  background: var(--bq-line-soft); padding: 1px 5px; border-radius: 4px;
+  font-family: ui-monospace, monospace;
+}
+.bq-modal-actions { text-align: right; margin-top: 18px; }
+.bq-modal-actions button {
+  background: var(--bq-accent); color: #fff; border: none;
+  padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer;
+}
+
+/* ── boot states ───────────────────────────────────────────── */
+.bq-boot-loading, .bq-boot-error {
+  margin: auto; padding: 24px; text-align: center; color: var(--bq-term-fg);
+  font-family: ui-monospace, monospace;
+}
+.bq-boot-error h2 { color: var(--bq-term-err); }
+
+@media (max-width: 760px) {
+  .bq-app { flex-direction: column; }
+  .bq-hud { flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; }
+  .bq-hud-panel { flex: 1 1 30%; }
+}

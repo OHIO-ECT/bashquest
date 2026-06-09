@@ -1,0 +1,89 @@
+/*
+ * Bashquest session state: the shell environment that persists across
+ * commands within a single playthrough - inventory ($I), vitality ($HP),
+ * working directory ($PWD), identity ($USER), history, aliases, the
+ * directory stack (pushd/popd), and a generation counter bumped on reset.
+ *
+ * $RANDOM is NOT stored here; it is synthesized fresh on each read by the
+ * expander (util.bashRandom) so repeated reads differ, as in bash.
+ */
+(function (NS) {
+  'use strict';
+
+  var ENTRANCE = '/entrance';
+
+  function freshEnv() {
+    return {
+      USER:   'adventurer',
+      HOME:   ENTRANCE,
+      SHELL:  '/bin/bash',     // executing this sentinel triggers a game-over reset
+      PWD:    ENTRANCE,
+      OSTYPE: 'linux-gnu',
+      PS1:    '',
+      I:      '',              // inventory, comma-separated
+      IFS:    ' \t\n'
+      // HP is intentionally absent until a potion sets it (matches bashcrawl).
+    };
+  }
+
+  var session = {
+    env: freshEnv(),
+    cwd: ENTRANCE,
+    aliases: {},
+    history: [],
+    dirs: [],            // directory stack (top is current, like bash `dirs`)
+    generation: 0,
+    listeners: []
+  };
+
+  function reset() {
+    session.env = freshEnv();
+    session.cwd = ENTRANCE;
+    session.aliases = {};
+    session.dirs = [];
+    session.generation++;
+    // history is deliberately preserved across a reset (it lives in the terminal too)
+    emit();
+  }
+
+  function setCwd(path) {
+    session.cwd = path;
+    session.env.PWD = path;
+    emit();
+  }
+
+  // inventory helpers (kept here so HUD + game builtins share one source)
+  function inventory() {
+    return String(session.env.I || '').split(',')
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length; });
+  }
+  function hasItem(name) { return inventory().indexOf(name) >= 0; }
+
+  function hp() {
+    var v = session.env.HP;
+    if (v == null || v === '') return null;
+    var n = parseInt(v, 10);
+    return isNaN(n) ? null : n;
+  }
+
+  // change-notification (HUD subscribes)
+  function emit() {
+    for (var i = 0; i < session.listeners.length; i++) {
+      try { session.listeners[i](); } catch (e) {}
+    }
+  }
+  function onChange(fn) { if (typeof fn === 'function') session.listeners.push(fn); }
+
+  NS.state = {
+    session: session,
+    ENTRANCE: ENTRANCE,
+    reset: reset,
+    setCwd: setCwd,
+    inventory: inventory,
+    hasItem: hasItem,
+    hp: hp,
+    emit: emit,
+    onChange: onChange
+  };
+})(window.bashquest = window.bashquest || {});

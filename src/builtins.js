@@ -1,0 +1,256 @@
+/*
+ * Bashquest shell builtins - commands that run inside the shell and can
+ * touch session state directly (cd changes $PWD, export sets env, read
+ * suspends for input, let does arithmetic). Also hosts evalCond(), shared
+ * by the `[` / `test` builtin and the `[[ ... ]]` conditional.
+ *
+ * Every builtin is async (ctx, args, argv0) -> exit status.
+ */
+(function (NS) {
+  'use strict';
+  var U = NS.util;
+  function cwd() { return NS.state.session.cwd; }
+  function copts() { return { cwd: cwd() }; }
+
+  function cEscapes(s) {
+    return String(s).replace(/\\(n|t|r|b|a|e|f|v|0|\\)/g, function (m, c) {
+      switch (c) { case 'n': return '\n'; case 't': return '\t'; case 'r': return '\r'; case 'b': return '\b'; case 'a': return '\x07'; case 'e': return '\x1b'; case 'f': return '\f'; case 'v': return '\v'; case '0': return '\0'; case '\\': return '\\'; }
+      return m;
+    });
+  }
+
+  // ── navigation / env ─────────────────────────────────────────────────
+  function cd(ctx, args) {
+    var t = args[0] || ctx.env.HOME || NS.state.ENTRANCE;
+    if (t === '-') t = ctx.env.OLDPWD || ctx.env.PWD;
+    var r = NS.vfs.resolve(t, { cwd: cwd(), followFinal: true });
+    if (!r.ok) { ctx.io.writeErr('bash: cd: ' + t + ': No such file or directory\n'); return 1; }
+    if (!NS.vfs.isDir(r.node)) { ctx.io.writeErr('bash: cd: ' + t + ': Not a directory\n'); return 1; }
+    ctx.env.OLDPWD = cwd();
+    NS.state.setCwd(NS.vfs.pathOf(r.parts));     // physical cd, so the map follows doors
+    if (NS.game && NS.game.visit) NS.game.visit(NS.state.session.cwd);
+    return 0;
+  }
+  function pwd(ctx) { ctx.io.write(cwd() + '\n'); return 0; }
+
+  function exportB(ctx, args) {
+    if (!args.length) return 0;
+    for (var i = 0; i < args.length; i++) {
+      var a = args[i];
+      if (a === '-p' || a.charAt(0) === '-') continue;
+      var eq = a.indexOf('=');
+      if (eq >= 0) ctx.env[a.slice(0, eq)] = a.slice(eq + 1);
+    }
+    NS.state.emit();
+    return 0;
+  }
+  function unsetB(ctx, args) {
+    for (var i = 0; i < args.length; i++) if (args[i].charAt(0) !== '-') delete ctx.env[args[i]];
+    NS.state.emit();
+    return 0;
+  }
+  function setB() { return 0; }              // options ignored
+  function declareB(ctx, args) {             // treat NAME=val args like assignments
+    for (var i = 0; i < args.length; i++) { var a = args[i]; if (a.charAt(0) === '-') continue; var eq = a.indexOf('='); if (eq >= 0) ctx.env[a.slice(0, eq)] = a.slice(eq + 1); }
+    NS.state.emit(); return 0;
+  }
+
+  function aliasB(ctx, args) {
+    var al = NS.state.session.aliases;
+    if (!args.length) { for (var k in al) ctx.io.write("alias " + k + "='" + al[k] + "'\n"); return 0; }
+    for (var i = 0; i < args.length; i++) {
+      var eq = args[i].indexOf('=');
+      if (eq >= 0) al[args[i].slice(0, eq)] = args[i].slice(eq + 1);
+      else if (al[args[i]]) ctx.io.write("alias " + args[i] + "='" + al[args[i]] + "'\n");
+    }
+    return 0;
+  }
+  function unaliasB(ctx, args) { for (var i = 0; i < args.length; i++) delete NS.state.session.aliases[args[i]]; return 0; }
+
+  // ── output ───────────────────────────────────────────────────────────
+  function echo(ctx, args) {
+    var n = false, e = false, i = 0;
+    while (i < args.length && /^-(n|e|E|ne|en|nE)$/.test(args[i])) { if (args[i].indexOf('n') >= 0) n = true; if (args[i].indexOf('e') >= 0) e = true; i++; }
+    var s = args.slice(i).join(' ');
+    if (e) s = cEscapes(s);
+    ctx.io.write(s + (n ? '' : '\n'));
+    return 0;
+  }
+  function printf(ctx, args) {
+    var fmt = cEscapes(args[0] || ''), rest = args.slice(1), ai = 0;
+    var out = fmt.replace(/%[-+ 0-9.]*[sdiouxXc%]/g, function (m) {
+      if (m === '%%') return '%';
+      var a = rest[ai++];
+      if (/[diouxX]$/.test(m)) { var num = parseInt(a, 10); return String(isNaN(num) ? 0 : num); }
+      return a == null ? '' : String(a);
+    });
+    ctx.io.write(out);
+    return 0;
+  }
+
+  // ── read (suspends for player input) ─────────────────────────────────
+  async function readB(ctx, args) {
+    var prompt = '', names = [], i = 0, raw = false;
+    while (i < args.length) {
+      if (args[i] === '-p') { prompt = args[i + 1] || ''; i += 2; continue; }
+      if (args[i] === '-r' || args[i] === '-s') { raw = true; i++; continue; }
+      if (args[i] === '-n' || args[i] === '-t' || args[i] === '-d') { i += 2; continue; }
+      names.push(args[i]); i++;
+    }
+    var line;
+    if (ctx.stdin != null && ctx.stdin !== '') { line = String(ctx.stdin).split('\n')[0]; }
+    else { line = await ctx.io.readLine(prompt); }
+    if (line == null) return 1;
+    if (!names.length) names = ['REPLY'];
+    var toks = line.replace(/^[ \t]+/, '').split(/[ \t]+/);
+    for (var k = 0; k < names.length; k++) {
+      ctx.env[names[k]] = (k === names.length - 1) ? toks.slice(k).join(' ') : (toks[k] || '');
+    }
+    NS.state.emit();
+    return 0;
+  }
+
+  // ── arithmetic / control ─────────────────────────────────────────────
+  function letB(ctx, args) {
+    var r = 0;
+    for (var i = 0; i < args.length; i++) r = NS.expand.evalArith(args[i], ctx);
+    NS.state.emit();
+    return r !== 0 ? 0 : 1;
+  }
+  function exitB(ctx, args) { throw { __ctl: 'exit', code: args.length ? (parseInt(args[0], 10) || 0) : (ctx.status || 0) }; }
+  function returnB(ctx, args) { throw { __ctl: 'return', code: args.length ? (parseInt(args[0], 10) || 0) : (ctx.status || 0) }; }
+  function breakB() { throw { __ctl: 'break' }; }
+  function continueB() { throw { __ctl: 'continue' }; }
+  function trueB() { return 0; }
+  function falseB() { return 1; }
+  function colonB() { return 0; }
+  function shiftB(ctx, args) { var n = args.length ? (parseInt(args[0], 10) || 1) : 1; ctx.argv.splice(1, n); return 0; }
+
+  async function sourceB(ctx, args) {
+    var f = args[0]; if (!f) return 0;
+    var rd = NS.vfs.readFile(f, copts());
+    if (!rd.ok) { ctx.io.writeErr('bash: ' + f + ': No such file or directory\n'); return 1; }
+    var ast = NS.parser.parse(NS.lexer.tokenize(rd.content));
+    await NS.interpreter.exec(ast, ctx);
+    return ctx.status || 0;
+  }
+
+  // ── directory stack ──────────────────────────────────────────────────
+  function dirsB(ctx) { ctx.io.write([U.tildeDisplay(cwd())].concat(NS.state.session.dirs.map(U.tildeDisplay)).join(' ') + '\n'); return 0; }
+  function pushdB(ctx, args) {
+    if (!args.length) return 1;
+    NS.state.session.dirs.unshift(cwd());
+    var rc = cd(ctx, [args[0]]);
+    if (rc !== 0) NS.state.session.dirs.shift();
+    return rc;
+  }
+  function popdB(ctx) {
+    var st = NS.state.session.dirs;
+    if (!st.length) { ctx.io.writeErr('bash: popd: directory stack empty\n'); return 1; }
+    return cd(ctx, [st.shift()]);
+  }
+
+  function typeB(ctx, args) {
+    for (var i = 0; i < args.length; i++) {
+      var nm = args[i];
+      if (NS.state.session.funcs[nm]) ctx.io.write(nm + ' is a function\n');
+      else if (NS.builtins.table[nm]) ctx.io.write(nm + ' is a shell builtin\n');
+      else if (NS.coreutils.table[nm]) ctx.io.write(nm + ' is ' + nm + '\n');
+      else ctx.io.write('bash: type: ' + nm + ': not found\n');
+    }
+    return 0;
+  }
+  function whoami(ctx) { ctx.io.write((ctx.env.USER || 'adventurer') + '\n'); return 0; }
+  function clearB() { if (NS.terminal && NS.terminal.clear) NS.terminal.clear(); return 0; }
+  function helpB(ctx) {
+    ctx.io.write('Spells you can cast: ls  cd  cat  pwd  echo  export  cp  mv  rm  touch  chmod  grep  find  ./<item>\n' +
+                 'Game lore:          status   quest   help\n' +
+                 'Tip: Tab completes names; Up/Down recall past commands.\n');
+    return 0;
+  }
+
+  // ── conditionals: [  test  [[ ]] ────────────────────────────────────
+  var BINOPS = { '=': 1, '==': 1, '!=': 1, '<': 1, '>': 1, '-eq': 1, '-ne': 1, '-lt': 1, '-le': 1, '-gt': 1, '-ge': 1, '=~': 1 };
+  function isBinop(x) { return BINOPS[x] === 1; }
+
+  function evalCond(words, ctx) {
+    var pos = 0;
+    function peek() { return words[pos]; }
+    function eat() { return words[pos++]; }
+    function bool(b) { return b ? 0 : 1; }
+
+    function parseOr() { var l = parseAnd(); while (peek() === '||' || peek() === '-o') { eat(); var r = parseAnd(); l = (l === 0 || r === 0) ? 0 : 1; } return l; }
+    function parseAnd() { var l = parseNot(); while (peek() === '&&' || peek() === '-a') { eat(); var r = parseNot(); l = (l === 0 && r === 0) ? 0 : 1; } return l; }
+    function parseNot() { if (peek() === '!') { eat(); return parseNot() === 0 ? 1 : 0; } return parsePrim(); }
+    function parsePrim() {
+      if (peek() === '(') { eat(); var v = parseOr(); if (peek() === ')') eat(); return v; }
+      var a = eat();
+      if (a === undefined) return 1;
+      if (/^-[A-Za-z]$/.test(a) && peek() !== undefined && !isBinop(peek()) && peek() !== '&&' && peek() !== '||' && peek() !== '-a' && peek() !== '-o' && peek() !== ')') {
+        return unary(a, eat());
+      }
+      if (isBinop(peek())) { var op = eat(); var b = eat(); return binary(a, op, b); }
+      return bool(a !== '' && a != null);
+    }
+    function unary(op, x) {
+      if (x == null) x = '';
+      switch (op) {
+        case '-z': return bool(x === '');
+        case '-n': return bool(x !== '');
+        case '-e': return bool(NS.vfs.exists(x, copts()));
+        case '-f': return bool(NS.vfs.isFilePath(x, copts()));
+        case '-d': return bool(NS.vfs.isDirPath(x, copts()));
+        case '-L': case '-h': return bool(NS.vfs.isLinkPath(x, copts()));
+        case '-x': { var r = NS.vfs.resolve(x, copts()); return bool(r.ok && NS.vfs.isExec(r.node)); }
+        case '-r': case '-w': return bool(NS.vfs.exists(x, copts()));
+        case '-s': { var rr = NS.vfs.readFile(x, copts()); return bool(rr.ok && rr.content.length > 0); }
+        default: return bool(x !== '');
+      }
+    }
+    function binary(a, op, b) {
+      a = a == null ? '' : a; b = b == null ? '' : b;
+      switch (op) {
+        case '=': case '==': return bool(caseGlob(a, b));
+        case '!=': return bool(!caseGlob(a, b));
+        case '<': return bool(a < b);
+        case '>': return bool(a > b);
+        case '=~': try { return bool(new RegExp(b).test(a)); } catch (e) { return 1; }
+        case '-eq': return bool((parseInt(a, 10) || 0) === (parseInt(b, 10) || 0));
+        case '-ne': return bool((parseInt(a, 10) || 0) !== (parseInt(b, 10) || 0));
+        case '-lt': return bool((parseInt(a, 10) || 0) < (parseInt(b, 10) || 0));
+        case '-le': return bool((parseInt(a, 10) || 0) <= (parseInt(b, 10) || 0));
+        case '-gt': return bool((parseInt(a, 10) || 0) > (parseInt(b, 10) || 0));
+        case '-ge': return bool((parseInt(a, 10) || 0) >= (parseInt(b, 10) || 0));
+      }
+      return 1;
+    }
+    function caseGlob(a, pat) {
+      if (!/[*?]/.test(pat)) return a === pat;
+      var re = '^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$';
+      return new RegExp(re).test(a);
+    }
+    return parseOr();
+  }
+  function testB(ctx, args) {
+    var a = args.slice();
+    if (a.length && a[a.length - 1] === ']') a.pop();   // the `[` form
+    return evalCond(a, ctx);
+  }
+
+  // status / quest live in game.js but are exposed as builtins
+  function statusB(ctx) { return NS.game ? NS.game.printStatus(ctx) : 0; }
+  function questB(ctx) { return NS.game ? NS.game.printQuest(ctx) : 0; }
+
+  var table = {
+    cd: cd, pwd: pwd, export: exportB, unset: unsetB, set: setB, declare: declareB, local: declareB,
+    alias: aliasB, unalias: unaliasB,
+    echo: echo, printf: printf, read: readB,
+    let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,
+    'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
+    pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami,
+    clear: clearB, help: helpB, test: testB, '[': testB,
+    status: statusB, quest: questB
+  };
+
+  NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes };
+})(window.bashquest = window.bashquest || {});

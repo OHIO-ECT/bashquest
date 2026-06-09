@@ -1,0 +1,15 @@
+You awaken on cold stone. The catacombs stretch away into the dark,
+thick with dust and the smell of old magic.
+
+You have one spell ready: a torch that reveals everything in a room.
+To cast it, type this and press Enter:
+
+    ls
+
+To walk into a room, type  cd  followed by the room's name. For example:
+
+    cd cellar
+
+Look around first. Then descend into the cellar below.
+
+(Stuck? Type  help  for a list of spells, or  quest  to recall your aim.)

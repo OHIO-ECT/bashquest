@@ -1,0 +1,15 @@
+#!/bin/bash
+# An alcove treasure. Running it adds an amulet to your satchel ($I) and,
+# the first time, trips a catch that opens a hidden scriptorium.
+if grep --quiet amulet <<< "$I"; then
+  echo "The alcove is empty now -- you already took the amulet."
+else
+  echo "A tarnished silver amulet rests in the alcove. You slip it into your satchel."
+  export I="amulet,$I"
+  if [ -d .scriptorium ]; then
+    mv .scriptorium scriptorium
+    echo
+    echo "Lifting the amulet trips a hidden catch -- a stone door grinds open to a scriptorium."
+    echo "Cast  ls  to look around the cellar again."
+  fi
+fi

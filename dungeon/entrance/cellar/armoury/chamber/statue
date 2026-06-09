@@ -1,0 +1,56 @@
+#!/bin/bash
+# The chamber guardian. A turn-based fight using $RANDOM, arithmetic, and
+# your $HP. Losing all vitality runs $SHELL -- a fresh shell at the entrance.
+
+if ! grep --quiet sword <<< "$I"; then
+  echo "The stone guardian stirs -- and you carry no blade. You would be crushed."
+  echo "Flee to the armoury and run  ./sword  before you wake it."
+  exit 1
+fi
+if [ -z "$HP" ]; then
+  echo "Unfortified, your nerve fails. Drink a  ./potion  in the armoury first."
+  exit 1
+fi
+
+gameover() {
+  echo
+  echo "The guardian's fist falls like a collapsing wall. The dark takes you..."
+  unset I
+  unset HP
+  $SHELL
+}
+
+fight() {
+  echo -n "Strike!  (type a number and press Enter)  "
+  read NUM
+  YOU=$(( NUM % 7 + RANDOM % 6 + 2 ))
+  FOE=$(( RANDOM % 10 ))
+  echo "Your blow lands for $YOU.  The guardian answers for $FOE."
+  if [ "$YOU" -gt "$FOE" ]; then
+    echo
+    echo "CRACK -- the stone guardian shatters into rubble!"
+    cat << 'EOF' > treasure
+#!/bin/bash
+if grep --quiet coins <<< "$I"; then
+  echo "Only grey dust remains among the rubble."
+else
+  echo "Among the broken stone: a purse of gold coins! Into the satchel they go."
+  export I="coins,$I"
+fi
+EOF
+    chmod +x treasure
+    mv statue rubble
+    echo "Something glints in the debris. Try:   ./treasure"
+  else
+    let HP=HP-5
+    export HP
+    echo "Stone smashes through your guard. Vitality is now $HP."
+    if [ "$HP" -le 0 ]; then
+      gameover
+    else
+      fight
+    fi
+  fi
+}
+
+fight

@@ -1,108 +1,163 @@
-# Hotrack - Project Notes for Claude
+# Bashquest - Project Notes for Claude
 
-A client-side linux cli simulator for university students.
-Teaches **opportunity cost** through limited HP / space / gp / water
-budgets. Sibling app to `w:\ene` and
-`w:\tools\hotrack`; inherits the ECT branding rules from
-[w:\tools\CLAUDE.md](w:/tools/CLAUDE.md).
+A browser game that teaches the Linux/POSIX command line by exploring a
+dungeon with a **real mini-bash interpreter written in JavaScript**.
+Directories are rooms, `scroll` files are lore, executable files are
+encounters/puzzles. Sibling app to `w:\tools\hotrack` / `w:\ene`; inherits the
+ECT branding rules from [w:\tools\CLAUDE.md](w:/tools/CLAUDE.md).
 
-See [TODO.md](TODO.md) for the ranked feature backlog (Remaining / Deferred
-/ Done). See [README.md](README.md) for end-user blurb. This file captures
-**non-obvious things a future Claude needs to know** before touching the code.
+See [TODO.md](TODO.md) for the ranked backlog and [README.md](README.md) for
+the end-user blurb. This file is the **non-obvious things a future Claude needs
+to know** before touching the code.
 
-## Deployment constraints (these are load-bearing)
+> **This file IS the persistent memory for this project.** Record durable user
+> preferences, feedback, and decisions here (under the relevant section, or
+> "Working style") - not in a separate memory store. Check here first.
+>
+> **Never commit.** The user always commits/pushes themselves (and runs
+> `git-go.bat`). Make + verify changes, then stop and report. Don't offer to.
 
-- **HTTP-only.** The single deployment is
-  <https://www.its.ohio.edu/tools/bashquest>. `fetch()` is always available - the app fetches
-- **Keep the IIFE-on-`window.bashquest` pattern and no build step** - these
-  are NOT forced by anything anymore (modules/bundlers are possible over
-  HTTP), but they match hostbound/hotrack and keep "the source files ARE
-  the deployed app." Don't introduce ES modules or a bundler without a
-  reason; it's churn for no user-visible gain. The source files ship as-is.
-- **No image data in HTML/JS.** User explicitly asked. All image assets
-  live in `images/`. Procedural SVG generated in JS is OK because it scales with cell size and isn't an asset.
+## What this app is (and is NOT)
+
+It is a terminal game: one big terminal pane + a game HUD (HP bar, inventory,
+minimap). It is **not** the hotrack data-center sim. If you see notes elsewhere
+about drag/drop, racks, `ui.cellPx`, room panes, gp/water/space budgets,
+Scenario Builder, Edit Room, or Add Custom Device, that is stale hotrack
+baggage and does **not** apply here.
+
+## Deployment constraints (load-bearing)
+
+- **HTTP-only**, deployed at <https://www.its.ohio.edu/tools/bashquest> under
+  `/tools/bashquest/`. `fetch()` is always available; the app fetches the
+  dungeon at load.
+- **IIFE-on-`window.bashquest`, no build step, no ES modules.** Every file in
+  `src/` is `(function (NS) { ... })(window.bashquest = window.bashquest || {})`
+  and is loaded by an ordinary `<script>` tag in [index.html](index.html).
+  "The source files ARE the deployed app." Don't add a bundler.
+- **No image data in HTML/JS.** All image assets live in `images/` (the header
+  ducky is `images/ducky-small-canvas-clear-bashquest.png`). Procedural SVG
+  generated in JS is fine (HUD glyphs, minimap) - it's not an asset.
+- **Relative `../iz.css`.** Resolves because the app lives one level under the
+  served root in production. See the verify note below for the local gotcha.
+
+## Architecture
+
+Script load order (see index.html): `util state vfs lexer parser expand
+coreutils builtins interpreter game hud terminal theme menu main`.
+
+- [src/vfs.js](src/vfs.js) - the dungeon as a mutable in-memory tree. Nodes are
+  `dir` / `file{exec,content}` / `link{target}`. `resolve(path,{followFinal})`
+  walks symlinks component-by-component: `followFinal:true` is a **stat** (cd,
+  `-e`, `-f`); `false` is an **lstat** (`ls`, `[ -L ]`). Mutations
+  (`mv`/`cp`/`rm`/`touch`/`chmod`/`ln`/`mkdirp`/here-doc writes) emit a change
+  event the HUD listens to. `seed(entries)` builds the tree + a pristine clone;
+  `reseed()` restores it instantly (used by reset).
+- [src/lexer.js](src/lexer.js) - tokenizer. Quotes, `$()`/backtick/`${}`
+  balancing inside WORDs, and **here-doc bodies captured verbatim** until the
+  delimiter (so a script that here-docs a *new* script works - the inner text
+  is only re-lexed when that file is run).
+- [src/parser.js](src/parser.js) - recursive descent: lists, `&&`/`||`, pipes,
+  `if`/`while`/`for`/`case`, function defs, `[[ ]]`, redirs (`> >> < << <<< &> 2>`).
+- [src/expand.js](src/expand.js) - `$VAR`/`${...}`/`${#}`/`${:-}`, `$@`/`$?`/
+  the live `$RANDOM`, command substitution `$()`/backtick (async), arithmetic
+  `$(())`, IFS field splitting, and a small `*`/`?` glob.
+- [src/interpreter.js](src/interpreter.js) - the **fully-async** AST executor.
+  Resolution order: shell function -> builtin -> `./path` script -> coreutil ->
+  127. Control flow uses thrown signals `{__ctl:'exit'|'return'|'break'|
+  'continue'|'reset'}`. `runLine` (terminal) and `runCaptured` (command sub).
+- [src/builtins.js](src/builtins.js) / [src/coreutils.js](src/coreutils.js) -
+  shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
+- [src/terminal.js](src/terminal.js) - REPL, streamed ANSI-aware renderer
+  (maps ls's SGR codes to themed spans), history (Up/Down), Tab completion, and
+  `io.readLine()` which suspends a running script for input.
+- [src/hud.js](src/hud.js) - HP bar, inventory chips (procedural SVG), and the
+  discovered-rooms minimap (reveals only visited rooms - no pre-spoiling).
+- [src/game.js](src/game.js) - room discovery, `status`/`quest` builtins, the
+  banner, and the `$SHELL` game-over reset.
+- [src/main.js](src/main.js) - boot: fetch `dungeon/manifest.json`, fetch each
+  room file, seed the VFS, drop the player at `/entrance`.
+- **Content** lives in [dungeon/](dungeon/) as plain files + a manifest, NOT in
+  JS. It is **clean-room original, MIT** - reproduce mechanics, never copy the
+  text/code of any GPL source. `bashcrawl-stable-2024.02.09/` is a local
+  reference only; keep it out of the deploy bundle.
 
 ## Invariants (do not break)
 
-1. **Drag/drop uses Pointer Events**, not HTML5 dragstart. Ghosts get
-   `pointer-events: none`. Hit-test via `document.elementFromPoint`.
-   Reason: Firefox HTML5-drag quirks bit us in hostbound.
+1. **The executor is async end-to-end.** A mid-script `read` does
+   `await ctx.io.readLine()`. Never make a command path synchronous in a way
+   that can't suspend for input.
+2. **Here-doc bodies are opaque until the delimiter** (lexer) and only expanded
+   at run time per the quoted/unquoted delimiter. This is what makes
+   script-writes-a-script work; don't "helpfully" re-scan them early.
+3. **stat vs lstat** (`followFinal`) is load-bearing for door/portal puzzles.
+   `ls` and `[ -L ]` must lstat; `cd`/`-e`/`-f` must stat.
+4. **Game state is in-memory and re-seeded on load/reset.** Only theme + hi-vis
+   persist to localStorage. A reload always yields a fresh dungeon (this also
+   satisfies the ECT "Firefox reload resets" rule for free).
+5. **Authored content stays within the interpreter's supported subset.** We
+   control the scripts, so write them to parse cleanly; unsupported syntax must
+   degrade to a friendly message, never a crash.
 
-2. **`ui.cellPx` is a computed value, not a constant.** Every renderer
-   reads from `ui.cellPx`. `computeCellPx()` recomputes on resize, zoom,
-   and pane-divider drag. If you grep for a hard-coded `36`, you've
-   probably reintroduced a bug.
+## UX decisions the user has made (don't reverse without asking)
 
-## UX decisions the user has explicitly made
-
-Don't reverse these without asking:
-
-- **Header is "ECT Bashquest" only.** Removed the Scripps College + McClure
-  School text. Logo is the project ducky at 36 px (not the Ohio U primary
-  logo). Subtitle is "Plundering the CLI" (no hyphen, no
-  "opportunity cost" tagline).
-- **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on a
-  single menu row with a state pill. Don't restore the inline submenu.
-- **Menu surface is ENE-light-theme** (white/dark-surface with green
-  border + sycamore hover), not iz.css's solid dark-green dropdown.
-- **Never use `…` (ellipsis) in menu entries.** Not on labels, not on
-  buttons inside flyouts, not anywhere in the hamburger nav. Examples:
-  `Scenario Builder`, not `Scenario Builder…`; `Load Code`, not
-  `Load Code…`. Modal headings + body prose may use ellipsis if there's
-  a real continuation; menu rows must not.
-- **Title-case every word in a menu entry.** All words capitalized,
-  including small ones: `New Build` (not `New build`), `Scenario Library`
-  (not `Scenario library`), `Edit Room`, `Add Custom Device`,
-  `Getting Started`, `Clear All Local Data`. Applies to the top-level
-  hamburger rows, every flyout child, and labels inside Settings / More
-  flyouts.
+- **Header is "ECT Bashquest" only** (no Scripps/McClure lines). Logo is the
+  project ducky at 36px. Subtitle "Plundering the CLI" (no hyphen).
+- **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on one menu row
+  with a state pill.
+- **Menu surface is ENE-light** (white/dark-surface, green border, sycamore
+  hover), not iz.css's solid dark-green dropdown.
+- **Never use `…` (ellipsis) in menu entries.** Modal prose may; menu rows
+  must not.
+- **Title-case every word in a menu entry** (`New Game`, `Show Quest`,
+  `Clear All Local Data`).
 - **Clear All Local Data renders in red** (`.hr-menu-danger`).
-- **Wheel = zoom** (no Ctrl modifier) on the overhead room pane.
 
 ## Theme architecture
 
-- `html[data-theme="auto|light|dark"]` + `html.hr-hivis`.
-- CSS variables defined three times: `:root` (light), `html[data-theme="dark"]`
-  (dark), and `@media (prefers-color-scheme: dark) html[data-theme="auto"]`
-  (auto-when-OS-dark).
+`html[data-theme="auto|light|dark"]` + `html.hr-hivis`. CSS variables defined
+three times in styles.css: `:root` (light), `html[data-theme="dark"]`, and
+`@media (prefers-color-scheme: dark) html[data-theme="auto"]`. Terminal + HUD
+colours derive from those tokens.
 
-## Verification harness (this session)
+## Verification harness
 
-PowerShell + headless Edge via Chrome DevTools Protocol. The helper script
-lives at `$env:TEMP\bashquest\cdp.ps1` (regenerate if missing - it's
-not in the repo, it's a session-only artifact).
+Headless Edge + `--dump-dom` against an in-page self-test - simpler and more
+deterministic than a hand-rolled CDP client. [test/selftest.js](test/selftest.js)
+(loaded by [selftest.html](selftest.html)) waits for boot, drives the terminal
+like a player, and writes a PASS/FAIL line into `#selftest-result`.
+
+**Gotcha:** serve from the **parent** `w:\tools` (not the repo root) so
+`../iz.css` and `dungeon/` resolve like production. Serving the repo root makes
+`../iz.css` escape the server root and 404 (the header collapses + the menu
+shows by default - that's the symptom).
 
 ```powershell
-# serve the repo root (any static server works)
-Start-Process python -ArgumentList '-m','http.server','8848' -WorkingDirectory 'W:\tools\bashquest'
-& msedge --headless=new --remote-debugging-port=9229 `
-  --user-data-dir=$env:TEMP\hotrack-edge-cdp `
-  http://localhost:8848/index.html
-. $env:TEMP\bashquest\cdp.ps1
-$sock = Connect-Cdp 9229 'bashquest'    # filters tabs by URL substring
-Invoke-CdpEval $sock "JSON.stringify({...})"
-Save-CdpScreenshot $sock "$env:TEMP\bashquest\shot.png"
+# from w:\tools
+python -m http.server 8849
+$edge='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+# self-test result:
+& $edge --headless=new --disable-gpu --user-data-dir=$env:TEMP\bq-edge `
+  --virtual-time-budget=12000 --dump-dom http://localhost:8849/bashquest/selftest.html
+# screenshot:
+& $edge --headless=new --disable-gpu --user-data-dir=$env:TEMP\bq-edge `
+  --window-size=1280,840 --virtual-time-budget=9000 `
+  --screenshot=$env:TEMP\bq.png http://localhost:8849/bashquest/index.html
 ```
 
 ## Working style with this user
 
-- **Auto mode = make the reasonable call and keep going.** Don't ask
-  clarifying questions; the user will redirect.
-- Bias toward small, focused edits with concrete file-path/line
-  references in the response. The user reads diffs.
-- After non-trivial UI changes, run the headless-Edge smoke test and
-  include a screenshot. They scan images faster than text.
-- `TodoWrite` reminders fire often. Use it for genuinely multi-step
-  work; skip it for tightly-scoped single-feature edits.
-- Bundle unrequested cleanups into a fix. Add them to TODO.md in a separate category of Fixes
-
-- **Showing the TODO backlog** - when the user asks to "show todos" (or
-  any equivalent), show **ALL sections** of `TODO.md` (user request
-  2026-06-03: "when asking for todo show all todos"), not just Remaining:
-  **Remaining**, then **Deferred**, then **Fixes**, then **Done**. Render
-  **Remaining** as **one unified table ranked S → L** (not split into
-  per-tier tables), columns ID, Feature, PreReq, Tier (PreReq sits between
-  Feature and Tier and lists the still-queued task IDs that must ship
-  first; `-` when none), best-pick-first across tiers (S rows first, then
-  M, then L). Done is long (100+ shipped items) - render it compactly
-  (ID + feature + tier, drop the long Notes) so it stays scannable.
+- **Never commit/push** - the user always does it. (See top of file.)
+- **Auto mode = make the reasonable call and keep going.** Don't ask clarifying
+  questions; the user will redirect.
+- Bias toward small, focused edits with concrete file-path/line references. The
+  user reads diffs.
+- After non-trivial UI changes, run the headless-Edge self-test and include a
+  screenshot. They scan images faster than text.
+- `TodoWrite` for genuinely multi-step work; skip it for tightly-scoped edits.
+- Bundle unrequested cleanups into a fix and log them under **Fixes** in TODO.md.
+- **Showing the TODO backlog** - when the user asks to "show todos" (or any
+  equivalent), show **ALL sections** of `TODO.md`: **Remaining**, then
+  **Deferred**, then **Fixes**, then **Done**. Render **Remaining** as **one
+  unified table ranked S → L** (columns ID, Feature, PreReq, Tier; PreReq lists
+  still-queued task IDs that must ship first, `-` when none), best-pick-first
+  across tiers. Render **Done** compactly (ID + feature + tier).

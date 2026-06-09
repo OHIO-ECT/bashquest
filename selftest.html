@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECT Bashquest - self test</title>
+  <link rel="stylesheet" href="../iz.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="ect-header" id="bq-header">
+    <img src="images/ducky-small-canvas-clear-bashquest.png" alt="ECT Bashquest">
+    <div class="ect-header-divider"></div>
+    <div class="ect-header-title"><div class="school">ECT Bashquest</div></div>
+    <div class="ect-header-app-title"><div class="app-description">Plundering the CLI</div></div>
+    <div class="ect-hamburger">
+      <button id="bq-menu-btn" class="ect-hamburger-btn" aria-haspopup="true" aria-expanded="false" aria-label="Menu">&#9776;</button>
+      <nav id="bq-menu" class="ect-nav-menu" role="menu"></nav>
+    </div>
+  </header>
+
+  <main id="bq-app" class="bq-app">
+    <section class="bq-terminal-pane" id="bq-terminal-pane">
+      <div id="bq-output" class="bq-output" role="log" aria-live="polite" tabindex="0"></div>
+      <form id="bq-input-form" class="bq-input-line" autocomplete="off">
+        <span id="bq-prompt" class="bq-prompt"></span>
+        <input id="bq-input" class="bq-input" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="terminal input">
+      </form>
+    </section>
+    <aside id="bq-hud" class="bq-hud" aria-label="Adventurer status">
+      <div class="bq-hud-panel bq-hud-hp"><div class="bq-hud-h">Vitality</div><div class="bq-hp-row"><div class="bq-hp-track"><div id="bq-hp-fill" class="bq-hp-fill"></div></div><div id="bq-hp-num" class="bq-hp-num">&mdash;</div></div></div>
+      <div class="bq-hud-panel bq-hud-inv"><div class="bq-hud-h">Satchel</div><div id="bq-inv" class="bq-inv"><div class="bq-inv-empty">empty</div></div></div>
+      <div class="bq-hud-panel bq-hud-map"><div class="bq-hud-h">Map</div><div id="bq-map" class="bq-map"></div></div>
+    </aside>
+  </main>
+
+  <div id="bq-modal" class="bq-modal" hidden><div class="bq-modal-card"><div id="bq-modal-body"></div></div></div>
+
+  <script src="src/util.js"></script>
+  <script src="src/state.js"></script>
+  <script src="src/vfs.js"></script>
+  <script src="src/lexer.js"></script>
+  <script src="src/parser.js"></script>
+  <script src="src/expand.js"></script>
+  <script src="src/coreutils.js"></script>
+  <script src="src/builtins.js"></script>
+  <script src="src/interpreter.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/hud.js"></script>
+  <script src="src/terminal.js"></script>
+  <script src="src/theme.js"></script>
+  <script src="src/menu.js"></script>
+  <script src="src/main.js"></script>
+  <script src="test/selftest.js"></script>
+</body>
+</html>
