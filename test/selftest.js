@@ -28,6 +28,11 @@
 
     if (NS.bootError) { check('boot', false); return finish(log, 'BOOT ERROR: ' + NS.bootError); }
     check('boot', true);
+    // boot default is a fresh RANDOM dungeon (the starter is via the menu)
+    check('boot-random', NS.game.isRandom() && V.exists('/entrance/stairs', {}));
+    NS.game.startStarter();          // swap to the original quest for the assertions below
+    await delay(20);
+    check('starter-loaded', !NS.game.isRandom() && V.exists('/entrance/cellar', {}));
     check('start-hp-10', S.session.env.HP === '10' && S.hp() === 10);
     check('ubuntu-prompt', /adventurer@catacombs/.test(document.getElementById('bq-prompt').innerHTML) && /bq-pr-wd/.test(document.getElementById('bq-prompt').innerHTML));
 
@@ -121,6 +126,38 @@
     check('reset-cleared-probe', !S.session.env.PROBE);
     check('reset-hp-10', S.session.env.HP === '10');
     check('ll-survives-reset', S.session.aliases.ll === 'ls -alh');
+
+    // ── R18: procedurally-generated random dungeon ──────────────────────
+    var gA = NS.generator.generate(99, { depth: 5 });
+    var gB = NS.generator.generate(99, { depth: 5 });
+    check('rand-deterministic', JSON.stringify(gA.entries) === JSON.stringify(gB.entries));
+
+    NS.game.newRandom({ seed: 4242, depth: 6 });
+    await delay(20);
+    check('rand-entrance', V.exists('/entrance/stairs', {}) && V.exists('/entrance/scroll.txt', {}));
+    check('rand-cwd', S.session.cwd === '/entrance');
+
+    // follow the spine (the non-vault child each level) to the deepest room
+    var p = '/entrance';
+    for (var d = 0; d < 30; d++) {
+      var r = V.listDir(p, {}); if (!r.ok) break;
+      var ds = r.entries.filter(function (e) { return V.isDir(e.node) && e.name.charAt(0) !== '.' && e.name !== 'vault'; });
+      if (!ds.length) break;
+      p = p + '/' + ds[0].name;
+    }
+    check('rand-depth', (p.split('/').length - 2) === 6);
+    check('rand-amulet-at-bottom', V.exists(p + '/amulet', {}));
+
+    var sEntr = await seg('cat scroll.txt');
+    check('rand-entrance-scroll', /Amulet/.test(sEntr));
+
+    // win path: take the amulet, climb back to the entrance, escape
+    await T.submit('cd ' + p);
+    await T.submit('./amulet');
+    check('rand-amulet-taken', S.hasItem('amulet'));
+    await T.submit('cd /entrance');
+    var sWin = await seg('./stairs');
+    check('rand-win', /ESCAPED THE DUNGEON|YOU WIN/.test(sWin));
 
     finish(log, null);
   }

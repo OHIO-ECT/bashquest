@@ -1,8 +1,9 @@
 /*
  * Bashquest boot. Order:
  *   1. menu/theme + terminal + HUD chrome (so loading/errors are themed)
- *   2. fetch dungeon/manifest.json, then each room file
- *   3. seed the VFS, drop the player at /entrance, show the banner
+ *   2. start a fresh RANDOM dungeon immediately (generated in JS, no network)
+ *   3. fetch dungeon/manifest.json + room files in the background and cache
+ *      them so the "Play Original Quest" menu entry can swap dungeons
  *
  * Game state is in-memory only; a reload always starts a fresh dungeon
  * (which satisfies the ECT "Firefox reload resets" rule for free). Only
@@ -10,14 +11,6 @@
  */
 (function (NS) {
   'use strict';
-
-  function bootError(msg) {
-    var out = document.getElementById('bq-output');
-    if (out) out.insertAdjacentHTML('beforeend',
-      '<div class="bq-boot-error"><h2>The dungeon failed to load</h2><p>' +
-      NS.util.escapeHtml(msg) + '</p><p>Bashquest needs <code>dungeon/manifest.json</code> and its room files. ' +
-      'Reload once the connection is back.</p></div>');
-  }
 
   async function loadDungeon() {
     var res = await fetch('dungeon/manifest.json', { cache: 'no-store' });
@@ -38,20 +31,17 @@
     NS.menu.init();        // also runs theme.init()
     NS.terminal.init();
     NS.hud.init();
-    NS.terminal.sys('Lighting torches and unrolling the map');
 
+    // Default adventure: a fresh random dungeon - playable with no network.
+    NS.game.newRandom({});
+
+    // Cache the hand-authored original quest for the menu entry.
     loadDungeon().then(function (entries) {
-      NS.vfs.seed(entries);
-      NS.state.setCwd(NS.state.ENTRANCE);
-      NS.game.visit(NS.state.ENTRANCE);
-      NS.game.banner(true);          // clears the loading line
-      NS.terminal.refreshPrompt();
-      NS.hud.render();
-      NS.terminal.focus();
+      NS.game.setStarter(entries);
       NS.ready = true;               // verification harness waits on this
     }).catch(function (e) {
       NS.bootError = (e && e.message) ? e.message : String(e);
-      bootError(NS.bootError);
+      NS.ready = true;               // the random dungeon is unaffected
       if (window.console) console.error(e);
     });
   }

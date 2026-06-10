@@ -77,9 +77,24 @@ coreutils builtins interpreter game hud terminal theme menu main`.
 - [src/hud.js](src/hud.js) - HP bar, inventory chips (procedural SVG), and the
   discovered-rooms minimap (reveals only visited rooms - no pre-spoiling).
 - [src/game.js](src/game.js) - room discovery, `status`/`quest` builtins, the
-  banner, and the `$SHELL` game-over reset.
-- [src/main.js](src/main.js) - boot: fetch `dungeon/manifest.json`, fetch each
-  room file, seed the VFS, drop the player at `/entrance`.
+  banner, the `$SHELL` game-over reset, and **which dungeon is loaded**: a
+  procedural random one (the DEFAULT adventure) vs. the hand-authored starter.
+  The VFS keeps ONE pristine snapshot (the last thing seeded), so
+  `$SHELL`/Restart re-seeds the CURRENT dungeon; `newRandom(opts)` generates +
+  seeds a fresh one, `startStarter()` loads the starter (cached in
+  `setStarter`; friendly message if the background fetch hasn't landed/failed).
+- [src/rng.js](src/rng.js) + [src/generator.js](src/generator.js) - R18
+  procedural dungeons (inspired by Rogue, `w:\tools\rogue`). `rng.js` is a
+  seeded mulberry32 (deterministic - same seed => same dungeon, the basis for
+  R19/R20). `generator.generate(seed, opts)` returns `{entries, meta}` of VFS
+  records; the scripts it emits are plain bash the interpreter runs (keep them
+  in the supported subset). `opts.depth` / `opts.dmgScale` are the difficulty
+  hooks. NOTE: `vault` is reserved for side branches - never a spine room name.
+- [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
+  (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
+  and room files in the background into `game.setStarter()` so the "Play
+  Original Quest" menu entry can swap dungeons. `NS.ready` is set (and
+  `NS.bootError` on failure) after that fetch settles.
 - **Content** lives in [dungeon/](dungeon/) as plain files + a manifest, NOT in
   JS. It is **clean-room original, MIT** - reproduce mechanics, never copy the
   text/code of any GPL source. The GPL reference game (bashcrawl) lives OUTSIDE
@@ -120,6 +135,9 @@ coreutils builtins interpreter game hud terminal theme menu main`.
 - **Title-case every word in a menu entry** (`New Game`, `Show Quest`,
   `Clear All Local Data`).
 - **Clear All Local Data renders in red** (`.hr-menu-danger`).
+- **The random dungeon is the default adventure** (boot + `New Game` both roll
+  a fresh one); the hand-authored starter lives behind the `Play Original
+  Quest` menu entry (user 2026-06-10).
 
 ## Theme architecture
 

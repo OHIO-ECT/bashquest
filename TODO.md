@@ -19,13 +19,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | M | - |
 | R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | M | - |
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
-| R19 | Shareable "adventure codes": a seedable RNG so a short code deterministically regenerates the IDENTICAL random dungeon (like Rogue's seed); players swap codes to play the same dungeon. Encode/decode the seed + options like hotrack's share URL | M | R18 |
-| R20 | Random-dungeon setup screen shown BEFORE a new random adventure starts. Difficulty is the top option, using hostbound's levels: Casual / Normal / Hard / Brutal / Extreme (+ Custom for a sandbox). Difficulty scales HP, encounter rolls, dungeon size/depth, and item scarcity | M | R18 |
+| R19 | Shareable "adventure codes": the seed already regenerates the IDENTICAL dungeon (R18 is seeded); add a short shareable code (encode seed + depth/difficulty, decode to play the same dungeon) like hotrack's share URL, and a way to enter one | M | - |
+| R20 | Random-dungeon setup screen shown BEFORE a new random adventure starts. Difficulty is the top option, using hostbound's levels: Casual / Normal / Hard / Brutal / Extreme (+ Custom for a sandbox). Difficulty scales HP, encounter rolls, dungeon size/depth, item scarcity (generator already takes `opts.depth`/`opts.dmgScale`) | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | R6,R7 |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | R11 |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
-| R18 | Procedurally-generated random dungeons - read `w:\tools\rogue` for inspiration (`new_level.c`/`rooms.c`/`passages.c` for layout, `monsters.c`/`fight.c` for encounters, `potions.c`/`rings.c` for randomized item identities). Build the dungeon tree (rooms=dirs, items/encounters=executable files) at runtime for a different adventure each game, instead of (or alongside) the hand-authored manifest | L | - |
+| R21 | Multiple ways to win: alternate endings beyond the single goal path - e.g. escape with the Amulet vs. slay the pit boss vs. a secret/pacifist ending discovered via exploration; each gets its own end-screen text and `status` summary | L | R14 |
 
 ## Deferred (intentionally not now)
 
@@ -99,11 +99,26 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   flow (prompt + cursor sit right after the latest output and scroll with it,
   not a detached bottom bar), with an Ubuntu-coloured prompt and a blinking
   reverse-video block cursor (transparent input over a mirror span). (M)
+- R18: procedurally-generated random dungeons (inspired by Rogue, `w:\tools\rogue`).
+  Seeded RNG (`rng.js`, mulberry32) + `generator.js` build a depth-scaled chain of
+  rooms (dirs) with runnable encounter/item scripts: the Rogue monster roster K..D
+  by depth, randomized potion identities (the rainbow-colour shuffle), gemstone +
+  weapon/armor loot, side `vault` branches, and the Amulet-of-Bash goal (take it,
+  climb back to `./stairs` to escape). `game.js` switches dungeons (starter vs.
+  random; `$SHELL`/Restart re-seeds the current one); "New Random Dungeon" menu
+  entry; deterministic in the seed (groundwork for R19/R20). (L)
+- Random dungeon is the DEFAULT adventure: boot seeds a fresh random dungeon
+  immediately (no network needed) and `New Game` rolls another; the
+  hand-authored starter is fetched in the background and lives behind the
+  `Play Original Quest` menu entry (friendly message if it has not loaded).
+  The ASCII Bashquest load screen shows on EVERY dungeon (the random intro
+  adds the depth/seed line, then "You stand at the entrance"). (S)
 - R1: full SGR set in the terminal renderer - 16 standard/bright colours,
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-Edge `--dump-dom` self-test, 31/31 assertions (boot,
-  start-HP, scroll, ls long/pipe, SGR attrs/256-colour, cd, inventory, read,
-  combat, reveal, find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll),
-  plus screenshots. (M)
+- Verification: headless-Edge `--dump-dom` self-test, 42/42 assertions (boot,
+  random-by-default boot, starter swap, start-HP, scroll, ls long/pipe, SGR
+  attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
+  find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, + random
+  dungeon: determinism, structure, full win path), plus screenshots. (M)

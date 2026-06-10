@@ -16,6 +16,7 @@
     if (!m) return;
     m.innerHTML = '' +
       '<a href="#" data-act="new-game">New Game</a>' +
+      '<a href="#" data-act="original-quest">Play Original Quest</a>' +
       '<a href="#" data-act="show-quest">Show Quest</a>' +
       '<a href="#" data-act="show-status">Show Status</a>' +
       '<div class="nav-divider"></div>' +
@@ -94,7 +95,8 @@
 
   function dispatch(act) {
     switch (act) {
-      case 'new-game':        menuOpen(false); if (NS.game) NS.game.reset('A fresh adventurer steps into the dark.'); break;
+      case 'new-game':        menuOpen(false); if (NS.game) NS.game.newRandom({}); break;
+      case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
