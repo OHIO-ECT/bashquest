@@ -24,6 +24,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | R11 |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
 | R21 | Multiple ways to win: alternate endings beyond the single goal path - e.g. escape with the Amulet vs. slay the pit boss vs. a secret/pacifist ending discovered via exploration; each gets its own end-screen text and `status` summary | L | R14 |
+| R22 | Floors: restructure random dungeons to the Adventure > Floor > Room model (terms set 2026-06-10) - each Floor is a directory holding a SET of Rooms (side chambers, dead ends, a vault) plus a `stairs` down to the next Floor; difficulty depth counts Floors; minimap + scrolls speak Floor/Room language | L | - |
 
 ## Deferred (intentionally not now)
 
@@ -95,7 +96,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   flow (prompt + cursor sit right after the latest output and scroll with it,
   not a detached bottom bar), with an Ubuntu-coloured prompt and a blinking
   reverse-video block cursor (transparent input over a mirror span). (M)
-- R18: procedurally-generated random dungeons (inspired by Rogue, `w:\tools\rogue`).
+- R18: procedurally-generated random dungeons (inspired by Rogue,
+  `w:\tools\reference\rogue`).
   Seeded RNG (`rng.js`, mulberry32) + `generator.js` build a depth-scaled chain of
   rooms (dirs) with runnable encounter/item scripts: the Rogue monster roster K..D
   by depth, randomized potion identities (the rainbow-colour shuffle), gemstone +
@@ -118,6 +120,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- Terminology adopted (user 2026-06-10): Adventure = a set of Floors, Floor =
+  a set of Rooms, Room = one directory. Player-facing text now counts "rooms
+  deep" (banner, difficulty descriptions, Custom depth select); true Floors
+  are backlog item R22. (S)
+- ENE-style standalone windows for all modals (New Quest / Getting Started /
+  About): dark-green title bar with the window name + close, draggable by
+  the title bar, re-centers on reopen (modelled on ENE `.floating-console`). (S)
 - Menu rework: rows are New Quest / Play Bashcrawl Quest / Show Quest / Show
   Status / Settings / Getting Started / About - no dividers; Settings is a
   flyout (opens left) holding Dark Mode, High Visibility, Clear All Local
@@ -131,7 +140,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 56/56 assertions
+- Verification: headless-browser `--dump-dom` self-test, 57/57 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon

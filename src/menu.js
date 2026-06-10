@@ -48,21 +48,51 @@
   }
   function menuToggle() { menuOpen(!$('bq-menu').classList.contains('open')); }
 
-  // ── modal ────────────────────────────────────────────────────────────
-  function showModal(html) {
-    var m = $('bq-modal'), body = $('bq-modal-body');
+  // ── modal: an ENE-style standalone window (title bar + close, draggable)
+  function showModal(title, html) {
+    var m = $('bq-modal'), body = $('bq-modal-body'), t = $('bq-modal-title-text');
     if (!m || !body) return;
+    if (t) t.textContent = title || 'Bashquest';
     body.innerHTML = html;
     m.hidden = false;
   }
   function closeModal() {
     var m = $('bq-modal');
-    if (m) m.hidden = true;
+    if (!m) return;
+    m.hidden = true;
+    // a dragged window re-centers next time it opens
+    var card = m.querySelector('.bq-modal-card');
+    if (card) { card.style.position = ''; card.style.left = ''; card.style.top = ''; card.style.margin = ''; }
+  }
+
+  // ENE-style drag: grab the title bar to move the window (buttons excluded)
+  function makeDraggable(card, bar) {
+    if (!card || !bar) return;
+    var dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    bar.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      var r = card.getBoundingClientRect();
+      card.style.position = 'fixed';
+      card.style.left = r.left + 'px';
+      card.style.top = r.top + 'px';
+      card.style.margin = '0';
+      dragging = true; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+      if (bar.setPointerCapture) bar.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      var nx = Math.max(0, Math.min(window.innerWidth - 80, ox + e.clientX - sx));
+      var ny = Math.max(0, Math.min(window.innerHeight - 40, oy + e.clientY - sy));
+      card.style.left = nx + 'px';
+      card.style.top = ny + 'px';
+    });
+    bar.addEventListener('pointerup', function () { dragging = false; });
+    bar.addEventListener('pointercancel', function () { dragging = false; });
   }
 
   function gettingStartedHtml() {
     return [
-      '<h2>Getting Started</h2>',
       '<p>Bashquest is a dungeon you explore with a real command line. ',
       'Directories are rooms, <code>scroll.txt</code> files are lore, and the ',
       'glowing items are little programs you run.</p>',
@@ -90,13 +120,12 @@
     rows += '<label class="bq-ng-row"><input type="radio" name="bq-ng-diff" value="custom">' +
       ' <b>Custom</b> - a sandbox: pick your own numbers</label>';
     var depthOpts = '';
-    for (var d = 3; d <= 15; d++) depthOpts += '<option value="' + d + '"' + (d === 7 ? ' selected' : '') + '>' + d + ' levels</option>';
+    for (var d = 1; d <= 15; d++) depthOpts += '<option value="' + d + '"' + (d === 7 ? ' selected' : '') + '>' + d + (d === 1 ? ' room' : ' rooms') + '</option>';
     var dmgOpts = [[0.5, 'Gentle'], [1, 'Standard'], [1.5, 'Fierce'], [2, 'Savage'], [2.5, 'Lethal'], [3, 'Murderous']]
       .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 1 ? ' selected' : '') + '>' + o[1] + ' (x' + o[0] + ')</option>'; }).join('');
     var hpOpts = [5, 8, 10, 12, 15, 20, 25, 30]
       .map(function (h) { return '<option value="' + h + '"' + (h === 10 ? ' selected' : '') + '>' + h + ' HP</option>'; }).join('');
     return [
-      '<h2>New Adventure</h2>',
       '<p>Every delve is procedurally generated - no two are alike. ',
       'Choose how deadly this one should be:</p>',
       '<div class="bq-ng-diffs">', rows, '</div>',
@@ -144,7 +173,6 @@
     return [
       '<div class="bq-about">',
       '<img class="bq-about-logo" src="images/ducky-small-canvas-clear-bashquest.png" alt="">',
-      '<h2>About Bashquest</h2>',
       '<p><b>Bashquest</b> - <i>Plundering the CLI</i> - a ',
       'dungeon-crawl game that teaches the Linux command line. Every command ',
       'you type is a real command you can use on a real system.</p>',
@@ -171,7 +199,7 @@
 
   function dispatch(act) {
     switch (act) {
-      case 'new-game':        menuOpen(false); showModal(newGameHtml()); break;   // R20 setup screen
+      case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
       case 'ng-begin':        beginNewGame(); break;
       case 'settings-toggle': { var sm = $('bq-settings-menu'); if (sm) sm.classList.toggle('open'); break; }
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
@@ -179,8 +207,8 @@
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
       case 'hivis':           NS.theme.toggleHiVis(); break;
-      case 'getting-started': menuOpen(false); showModal(gettingStartedHtml()); break;
-      case 'about':           menuOpen(false); showModal(aboutHtml()); break;
+      case 'getting-started': menuOpen(false); showModal('Getting Started', gettingStartedHtml()); break;
+      case 'about':           menuOpen(false); showModal('About Bashquest', aboutHtml()); break;
       case 'modal-close':     closeModal(); if (NS.terminal) NS.terminal.focus(); break;
       case 'clear-local':
         menuOpen(false);
@@ -254,6 +282,9 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { menuOpen(false); closeModal(); }
     });
+
+    // ENE-style window drag (grab the title bar)
+    makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
   }
 
   NS.menu = { init: init, showModal: showModal, closeModal: closeModal };

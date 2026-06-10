@@ -14,11 +14,11 @@
   // hostbound's ladder. encScale = monster-encounter multiplier,
   // lootScale = item-abundance multiplier (R20 "item scarcity").
   var LEVELS = [
-    { key: 'casual',  name: 'Casual',  depth: 5,  dmgScale: 0.6, hp: 15, encScale: 0.7,  lootScale: 1.3, desc: '5 levels, timid foes, plentiful loot' },
-    { key: 'normal',  name: 'Normal',  depth: 7,  dmgScale: 1.0, hp: 10, encScale: 1.0,  lootScale: 1.0, desc: '7 levels, a fair fight' },
-    { key: 'hard',    name: 'Hard',    depth: 9,  dmgScale: 1.3, hp: 10, encScale: 1.15, lootScale: 0.85, desc: '9 levels, fiercer foes, leaner loot' },
-    { key: 'brutal',  name: 'Brutal',  depth: 11, dmgScale: 1.7, hp: 8,  encScale: 1.3,  lootScale: 0.7, desc: '11 levels, savage foes, scarce loot' },
-    { key: 'extreme', name: 'Extreme', depth: 13, dmgScale: 2.2, hp: 6,  encScale: 1.5,  lootScale: 0.55, desc: '13 levels, death around every corner' }
+    { key: 'casual',  name: 'Casual',  depth: 5,  dmgScale: 0.6, hp: 15, encScale: 0.7,  lootScale: 1.3, desc: '5 rooms, timid foes, plentiful loot' },
+    { key: 'normal',  name: 'Normal',  depth: 7,  dmgScale: 1.0, hp: 10, encScale: 1.0,  lootScale: 1.0, desc: '7 rooms, a fair fight' },
+    { key: 'hard',    name: 'Hard',    depth: 9,  dmgScale: 1.3, hp: 10, encScale: 1.15, lootScale: 0.85, desc: '9 rooms, fiercer foes, leaner loot' },
+    { key: 'brutal',  name: 'Brutal',  depth: 11, dmgScale: 1.7, hp: 8,  encScale: 1.3,  lootScale: 0.7, desc: '11 rooms, savage foes, scarce loot' },
+    { key: 'extreme', name: 'Extreme', depth: 13, dmgScale: 2.2, hp: 6,  encScale: 1.5,  lootScale: 0.55, desc: '13 rooms, death around every corner' }
   ];
   var CUSTOM_INDEX = LEVELS.length;   // preset slot 5 = Custom (a sandbox)
 

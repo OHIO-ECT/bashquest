@@ -1,6 +1,6 @@
 /*
  * Bashquest procedural dungeon generator (R18). Inspired by classic Rogue
- * (w:\tools\rogue): a depth-scaled chain of rooms, the monster roster K..D in
+ * (w:\tools\reference\rogue): a depth-scaled chain of rooms, the monster roster K..D in
  * difficulty order, randomized potion identities (the rainbow-colour shuffle),
  * gemstone loot, and the Amulet-of-Yendor goal (take it, climb back out).
  *

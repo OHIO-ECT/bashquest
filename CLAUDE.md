@@ -17,6 +17,17 @@ to know** before touching the code.
 > **Never commit.** The user always commits/pushes themselves (and runs
 > `git-go.bat`). Make + verify changes, then stop and report. Don't offer to.
 
+## Terminology (user-set, 2026-06-10 - use these words everywhere)
+
+- **Adventure** = a set of Floors (the whole thing you play; an Adventure Code
+  regenerates one).
+- **Floor** = a set of Rooms.
+- **Room** = one directory (in human terms a folder).
+
+The current random generator emits a single chain of Rooms (one directory per
+step), so player-facing text counts "rooms deep" - NOT "levels". True Floors
+(several Rooms per Floor, stairs between Floors) are backlog item R22.
+
 ## What this app is (and is NOT)
 
 It is a terminal game: one big terminal pane + a game HUD (HP bar, inventory,
@@ -85,7 +96,7 @@ menu main`.
   seeds a fresh one, `startStarter()` loads the starter (cached in
   `setStarter`; friendly message if the background fetch hasn't landed/failed).
 - [src/rng.js](src/rng.js) + [src/generator.js](src/generator.js) - R18
-  procedural dungeons (inspired by Rogue, `w:\tools\rogue`). `rng.js` is a
+  procedural dungeons (inspired by Rogue, `w:\tools\reference\rogue`). `rng.js` is a
   seeded mulberry32 (deterministic - same seed => same dungeon, the basis for
   R19/R20). `generator.generate(seed, opts)` returns `{entries, meta}` of VFS
   records; the scripts it emits are plain bash the interpreter runs (keep them
@@ -109,7 +120,7 @@ menu main`.
 - **Content** lives in [dungeon/](dungeon/) as plain files + a manifest, NOT in
   JS. It is **clean-room original, MIT** - reproduce mechanics, never copy the
   text/code of any GPL source. The GPL reference game (bashcrawl) lives OUTSIDE
-  this repo at `w:\tools\bashcrawl-stable-2024.02.09` (a sibling), so it never
+  this repo at `w:\tools\reference\bashcrawl-stable-2024.02.09`, so it never
   ships with the app. Consult it for mechanics only; never paste its text/code.
 
 ## Invariants (do not break)
@@ -160,6 +171,13 @@ menu main`.
 - **Title-case every word in a menu entry** (`New Quest`, `Show Quest`,
   `Clear All Local Data`).
 - **Clear All Local Data renders in red** (`.hr-menu-danger`).
+- **Modals are ENE-style standalone windows** (user 2026-06-10: "Look at
+  w:\ene standalone windows. I like the style of those" - see ENE's
+  `.floating-console`): dark-green (#024230) title bar carrying the window
+  name (bold white, 13px) + an &times; close button, 2px green-dark border,
+  8px radius, deep shadow, draggable by the title bar (pointer events,
+  re-centers on next open). Window titles: `New Quest`, `Getting Started`,
+  `About Bashquest` - set via `showModal(title, html)`; bodies have no h2.
 - **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
   (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
   2026-06-10), an Inspirations section linking Bashcrawl

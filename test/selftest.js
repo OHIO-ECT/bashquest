@@ -134,6 +134,11 @@
     var gA = NS.generator.generate(99, { depth: 5 });
     var gB = NS.generator.generate(99, { depth: 5 });
     check('rand-deterministic', JSON.stringify(gA.entries) === JSON.stringify(gB.entries));
+    // Custom allows a 1-level delve: the single room holds the amulet
+    var g1 = NS.generator.generate(5, { depth: 1 });
+    check('rand-depth-1', g1.meta.depth === 1 && g1.entries.some(function (e) {
+      return /^\/entrance\/[^\/]+\/amulet$/.test(e.path) && e.exec;
+    }));
 
     NS.game.newRandom({ seed: 4242, depth: 6 });
     await delay(20);
@@ -180,7 +185,8 @@
     document.querySelector('#bq-menu [data-act="new-game"]').click();
     await delay(20);
     var modalEl = document.getElementById('bq-modal');
-    check('ng-modal', !modalEl.hidden && !!document.querySelector('input[name="bq-ng-diff"]') && !!document.getElementById('bq-ng-code'));
+    check('ng-modal', !modalEl.hidden && !!document.querySelector('input[name="bq-ng-diff"]') && !!document.getElementById('bq-ng-code') &&
+      document.getElementById('bq-modal-title-text').textContent === 'New Quest');
     document.querySelector('input[name="bq-ng-diff"][value="casual"]').checked = true;
     document.querySelector('[data-act="ng-begin"]').click();
     await delay(30);
