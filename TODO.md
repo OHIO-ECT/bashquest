@@ -7,15 +7,17 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R24 | Encounters gate the path: a Room holding a monster or trap cannot be left (`cd ..` or any bypass) until its challenge is completed - fleeing fails, is blocked, or costs you; the only way onward is through it | M | - |
+| R29 | Make `whoami` matter: it already prints `$USER`, but it must report the EFFECTIVE user and update after `su` (so a player can confirm who they are before trying a locked folder), and it needs a `man whoami` page + a slot in the `help` spell list. The su-aware part needs R24; the docs can land anytime | S | R24 |
+| R28 | `find` honours user permissions: it cannot descend into or list directories/files the effective user has no rights to (like real `find` reporting "Permission denied" and skipping them), so it can't be used to peek past a locked folder before you `su`. Same enforcement for `tree`/`ls -R` | S | R24 |
+| R30 | Spellbook (learnable commands): the adventurer starts knowing only BASIC spells (`ls`/`cd`/`cat`/`pwd`/`help`...) and LEARNS new ones along the way (taught by scrolls, teachers, encounters, or pickups), tracked in session state. Two views: a command that lists every spell in the game (the full grimoire) and one that lists only the spells the adventurer currently KNOWS. `help` should reflect known spells. Open design point: whether casting an unlearned spell is refused (hard gate) or merely untracked - decide when building | M | - |
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
-| R26 | Breadcrumb hints seeded in SOME Rooms (not all) that point a lost player toward the true path; they turn up more often the farther a Room sits from the entrance (frequency scales with depth) | M | - |
+| R27 | Treasure is locked behind its guardian: loot in a Room cannot be collected until you defeat the monster/challenge, which yields the user/password to `su` and grant yourself rights to the treasure file. No fight, no loot | M | R24 |
+| R24 | Encounters gate the path AND enforce it with real permissions: a Room's monster/trap cannot be fled (`cd ..`/bypass blocked or punished) until beaten, and beating it yields a username + password. The way onward is a lower folder/file the adventurer has NO rights to - you must `su <user>` with those creds to gain rights and pass. Needs a VFS ownership/mode (rwx) model enforced by `cd`/`cat`/`ls`/`./`, plus an `su` builtin (prompts for pw, switches effective user) and working `chmod`/`chown` | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
 | R21 | Multiple ways to win: alternate endings beyond the single goal path - e.g. escape with the Amulet vs. slay the pit boss vs. a secret/pacifist ending discovered via exploration; each gets its own end-screen text and `status` summary | L | R14 |
-| R22 | Floors: restructure random dungeons to the Adventure > Floor > Room model (terms set 2026-06-10) - each Floor is a directory holding a SET of Rooms (side chambers, dead ends, a vault) plus a `stairs` down to the next Floor; difficulty depth counts Floors; minimap + scrolls speak Floor/Room language | L | - |
 
 ## Deferred (intentionally not now)
 
@@ -112,6 +114,19 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- R22 Adventure > Floor > Room: random dungeons are now FLOORS of rooms, not a
+  bare chain. `opts.depth` counts floors; each floor is a set of sibling rooms
+  off a landing, exactly one of which is the stairs down (it becomes the next
+  floor's landing), the rest dead ends (side chambers, vaults). The deepest
+  floor holds the amulet. `floorWidth` scales rooms-per-floor with difficulty
+  and depth (branch 0 = a linear 1-room-per-floor chain). Scrolls/banner/
+  difficulty descriptions/depth select all speak Floor language; landing and
+  dead-end scrolls are identical until you enter (the maze stays real). (L)
+- R26 breadcrumb hints: SOME rooms hold a `hint` file (`cat hint`). On the true
+  path it NAMES the next correct room; in a dead end it warns you have strayed.
+  `hintChance` rises with floor depth (~0.12 -> ~0.72) and is never every room,
+  so a lost player gets a fighting chance that improves the deeper (harder) it
+  gets. The entrance scroll teaches the mechanic. (M)
 - R25 branching dungeons: random dungeons are now a maze, not a single chain.
   The generator builds a `spine` (the one true path; only its deepest room
   holds the amulet) and hangs dead-end branches off it, forking more and
@@ -182,7 +197,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 82/82 assertions
+- Verification: headless-browser `--dump-dom` self-test, 85/85 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon
@@ -192,5 +207,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   HUD toggle, no-dash guard, vault cp/rm/mv forge, chapel bless + fountain
   heal, portal ln -s/lstat, library tome read-loop, copyable mend spell,
   griffon feed, ranged archer duel, history command + download artifact, R25
-  branch-linear/forky + fork-depth-weighted, with the win path searching the
-  maze for the amulet), plus screenshots. (M)
+  branch-linear/forky + fork-depth-weighted, R26 hints some-not-all/
+  depth-weighted/breadcrumb-true, with the win path searching the floor maze
+  for the amulet), plus screenshots. (M)

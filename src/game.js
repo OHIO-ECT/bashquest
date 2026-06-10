@@ -53,7 +53,7 @@
   function bannerRandom(meta, clearScreen) {
     if (clearScreen && NS.terminal) NS.terminal.clear();
     NS.terminal.banner(ASCII_BANNER);
-    NS.terminal.sys('Procedurally generated - ' + meta.depth + (meta.depth === 1 ? ' room' : ' rooms') + ' deep.   Difficulty: ' + (current.diffName || 'Normal'));
+    NS.terminal.sys('Procedurally generated - ' + meta.depth + (meta.depth === 1 ? ' floor' : ' floors') + ' deep.   Difficulty: ' + (current.diffName || 'Normal'));
     if (current.code) NS.terminal.sys('Adventure code:  ' + current.code + '   (share it to replay this exact dungeon)');
     NS.terminal.sys('');
     NS.terminal.sys('You stand at the entrance. It is pitch black.');

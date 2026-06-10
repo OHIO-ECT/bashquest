@@ -247,7 +247,7 @@
     rows += '<label class="bq-ng-row"><input type="radio" name="bq-ng-diff" value="custom">' +
       ' <b>Custom</b> - a sandbox: pick your own numbers</label>';
     var depthOpts = '';
-    for (var d = 1; d <= 15; d++) depthOpts += '<option value="' + d + '"' + (d === 7 ? ' selected' : '') + '>' + d + (d === 1 ? ' room' : ' rooms') + '</option>';
+    for (var d = 1; d <= 15; d++) depthOpts += '<option value="' + d + '"' + (d === 7 ? ' selected' : '') + '>' + d + (d === 1 ? ' floor' : ' floors') + '</option>';
     var dmgOpts = [[0.5, 'Gentle'], [1, 'Standard'], [1.5, 'Fierce'], [2, 'Savage'], [2.5, 'Lethal'], [3, 'Murderous']]
       .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 1 ? ' selected' : '') + '>' + o[1] + ' (x' + o[0] + ')</option>'; }).join('');
     var hpOpts = [5, 8, 10, 12, 15, 20, 25, 30]

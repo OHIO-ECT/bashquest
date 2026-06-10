@@ -48,9 +48,23 @@
     'reeking of mildew', 'choked with cobwebs', 'carved from black rock', 'strewn with old bones', 'slick with cave-slime'];
   var SENSE = ['Something skitters in the dark.', 'Water drips somewhere far off.', 'The air tastes of iron.',
     'Your torch gutters.', 'A cold draft stirs from below.', 'Bones crunch underfoot.', 'A low growl rolls through the stone.'];
+  // R26: breadcrumb hints. TRUE-PATH hints name the next correct room (% is
+  // filled in); DEAD-END hints just warn you have strayed. Seeded in SOME
+  // rooms, more often the deeper you are.
+  var TRUE_HINTS = ['A cold draft flows in from the % . Fresh air means a way down.',
+    'Scratched into the wall: "the way down lies through the % ".',
+    'Bootprints in the dust lead off toward the % .',
+    'A torn map-scrap, smeared but legible: "...descend by the % ...".',
+    'You hear water and far echoes from the % -- the deeper dark is that way.'];
+  var DEAD_HINTS = ['The air here is stale and going nowhere. This is not the road down.',
+    'Dust lies thick and undisturbed -- no one descends this way. Turn back.',
+    'A scratch on the wall, then nothing: "dead end ahead".',
+    'Cold and still, with no draft at all. The way down is not here.'];
 
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function fileize(s) { return s.replace(/ /g, '-'); }
+  function trueHintText(next, rng) { return rng.pick(TRUE_HINTS).replace('%', next) + '\n'; }
+  function deadHintText(rng) { return rng.pick(DEAD_HINTS) + '\n'; }
 
   function generate(seed, opts) {
     opts = opts || {};
@@ -71,10 +85,11 @@
     for (var pi = 0; pi < POTION_FX.length; pi++) potionMap[colors[pi]] = POTION_FX[pi];
     var potionColors = colors.slice(0, POTION_FX.length);
 
-    var branch = (opts.branch != null) ? opts.branch : 0;   // R25: 0 = linear; higher = forkier
+    var branch = (opts.branch != null) ? opts.branch : 0;   // R25: 0 = linear; higher = wider floors
+    var floors = depth;                                      // R22: depth now counts FLOORS
 
-    // Unique room-name source. The spine and every dead-end branch draw from
-    // one shuffled pool; when it runs dry we suffix so names never collide.
+    // Unique room-name source. Every room on every floor draws from one
+    // shuffled pool; when it runs dry we suffix so names never collide.
     var namePool = rng.shuffle(ROOM_NAMES);
     var nameIdx = 0, usedNames = {};
     function nextName() {
@@ -88,66 +103,67 @@
       return n;
     }
 
-    // ── entrance ────────────────────────────────────────────────────────
-    var spine = [];
-    for (var si = 0; si < depth; si++) spine.push(nextName());
+    // ── R22: Adventure -> Floor -> Room ──────────────────────────────────
+    // Each FLOOR is a SET of sibling rooms hanging off a landing. Exactly one
+    // room is the STAIRS DOWN (it becomes the next floor's landing); the rest
+    // are dead ends (side chambers, vaults). The true path is the chain of
+    // stairwells; the deepest floor holds the amulet. Floor width scales with
+    // `branch` and depth (R25), so the maze widens with difficulty and depth.
     dir('/entrance');
-    file('/entrance/scroll.txt', entranceScroll(spine[0]));
+    file('/entrance/scroll.txt', entranceScroll(rng));
     exe('/entrance/stairs', stairsScript());
 
-    // ── the true path (spine), with dead-end branches hung off it (R25) ──
-    var path = '/entrance', amuletPath = '/entrance';
-    for (var i = 0; i < depth; i++) {
-      path = path + '/' + spine[i];
-      dir(path);
-      if (i === depth - 1) {
-        file(path + '/scroll.txt', amuletRoomScroll(i, depth, spine[i], rng));
-        exe(path + '/amulet', amuletScript());
-        amuletPath = path;
-      } else {
-        file(path + '/scroll.txt', roomScroll(i, depth, spine[i], rng, i === 0));
-        populate(path, i, depth);
-        if (i > 0 && rng.chance(0.22)) vault(path, i, depth);
-        attachBranches(path, i, depth);
+    var landing = '/entrance', amuletPath = '/entrance', trueRooms = [];
+    for (var f = 1; f <= floors; f++) {
+      var lastFloor = (f === floors);
+      var width = floorWidth(f, floors);
+      if (f > 1) file(landing + '/scroll.txt', floorScroll(f, floors, rng, width));   // floor 1 keeps the entrance scroll
+      var roomNames = [];
+      for (var w = 0; w < width; w++) roomNames.push(nextName());
+      var special = rng.int(width);                 // the stairs-down (or, on the last floor, the amulet room)
+      maybeTrueHint(landing, f, floors, roomNames[special]);   // R26 breadcrumb toward the true room
+
+      for (var r = 0; r < width; r++) {
+        var rp = landing + '/' + roomNames[r];
+        dir(rp);
+        if (r === special && lastFloor) {
+          file(rp + '/scroll.txt', amuletRoomScroll(f, floors, roomNames[r], rng));
+          exe(rp + '/amulet', amuletScript());
+          amuletPath = rp;
+        } else if (r === special) {
+          populate(rp, f, floors);                  // the stairwell; its scroll is the NEXT floor's landing scroll
+        } else {
+          file(rp + '/scroll.txt', deadEndScroll(f, floors, roomNames[r], rng));
+          populate(rp, f, floors);
+          if (rng.chance(0.18)) vault(rp, f, floors);
+          if (rng.chance(hintChance(f, floors))) file(rp + '/hint', deadHintText(rng));   // R26 "wrong way"
+        }
       }
+      trueRooms.push(roomNames[special]);
+      if (!lastFloor) landing = landing + '/' + roomNames[special];   // descend into the stairwell
     }
 
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, branch: branch, rooms: spine, potions: potionColors, amuletPath: amuletPath }
+      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath }
     };
 
-    // ── dead-end branches: forks that NEVER reach the amulet ──────────────
-    // Attempt count and branch length both scale with `branch`, so Casual is
-    // nearly linear and Extreme is a thicket. A dead end is a real room chain:
-    // monsters, loot, sometimes a vault -- worth exploring, but a trap for the
-    // lost. Only the spine's deepest room holds the amulet.
-    function attachBranches(parentPath, depthIdx, total) {
-      if (branch <= 0) return;
-      // Forks grow MORE likely the deeper the room: the maze tightens as you
-      // near the goal (monsters/loot already escalate with depth, so the whole
-      // dungeon ramps together). depthFactor ~0.4 at the entrance -> ~1.2 at
-      // the bottom; it lifts both the fork odds and the number of attempts.
-      var depthFactor = 0.4 + 0.8 * (depthIdx / Math.max(1, total - 1));
-      var odds = Math.min(0.95, branch * depthFactor);
-      var tries = 1 + Math.round(branch * 2 * depthFactor);   // up to ~3 attempts deep when forkiest
-      for (var b = 0; b < tries; b++) {
-        if (!rng.chance(odds)) continue;
-        growDeadEnd(parentPath, depthIdx, 1 + rng.int(1 + Math.round(branch * 2)), total);   // 1..~3 rooms
-      }
+    // ── floor width: rooms per floor. branch 0 = a single stairwell (linear);
+    // otherwise 2+, widening with difficulty and depth so deeper floors are
+    // more of a maze. Capped so a floor never sprawls unreadably. ───────────
+    function floorWidth(floor, total) {
+      if (branch <= 0) return 1;
+      var w = 2 + Math.round(branch * 3 + branch * 2 * (floor / total));
+      return Math.max(2, Math.min(7, w));
     }
-    function growDeadEnd(parentPath, depthIdx, len, total) {
-      var p = parentPath;
-      for (var k = 0; k < len; k++) {
-        p = p + '/' + nextName();
-        dir(p);
-        var d = depthIdx + k + 1, terminal = (k === len - 1);
-        file(p + '/scroll.txt', terminal ? deadEndScroll(d, total, U_base(p), rng) : roomScroll(d, total, U_base(p), rng, false));
-        populate(p, d, total);
-        if (terminal && rng.chance(0.3)) vault(p, d, total);
-      }
+
+    // R26 hint frequency: rises with floor depth (~0.12 up top -> ~0.72 near
+    // the bottom). Never every room: capped below 1, and the roll can miss.
+    function hintChance(floor, total) { return Math.min(0.72, 0.12 + 0.6 * ((floor - 1) / Math.max(1, total - 1))); }
+    function maybeTrueHint(roomPath, floor, total, nextName) {
+      if (!nextName || floor >= total) return;      // last floor has no stairs down
+      if (rng.chance(hintChance(floor, total))) file(roomPath + '/hint', trueHintText(nextName, rng));
     }
-    function U_base(p) { return p.slice(p.lastIndexOf('/') + 1); }
 
     // ── room population ──────────────────────────────────────────────────
     function populate(roomPath, i, total) {
@@ -187,41 +203,38 @@
   }
 
   // ── script templates (plain bash, run by the interpreter) ──────────────
-  function entranceScroll(first) {
+  // R22: a dungeon is FLOORS of rooms. The entrance is Floor 1's landing.
+  function entranceScroll(rng) {
     return 'You stand at the mouth of an unfamiliar dungeon. No two delvings are alike.\n\n' +
       'Your spells:\n' +
       '    ls              look around the room\n' +
       '    cd <room>       enter a room   ( cd ..  goes back )\n' +
       '    cat scroll.txt  read the scroll here\n' +
       '    ./<thing>       use a thing    ( with  ls -F , things end in * )\n\n' +
-      'Descend and plunder. Far below waits the Amulet of Bash. Take it, then\n' +
-      'carry it back to these  stairs*  and climb out to win. Beware -- the\n' +
-      'deeper you go, the deadlier the dark.\n\n' +
-      'The stairs down lead into the  ' + first + '.\n';
+      'This is FLOOR 1. Several rooms open from this landing; ONE holds the\n' +
+      'stairs down to the next floor, the rest are dead ends. Search them --\n' +
+      ' cd  into a room,  cd ..  to return -- and descend, floor by floor.\n\n' +
+      'Far below waits the Amulet of Bash. Take it, then carry it back to these\n' +
+      ' stairs*  and climb out to win. Some rooms hold a  hint  -- read it with\n' +
+      ' cat hint . Beware: the deeper you go, the deadlier the dark.\n';
   }
-  // A normal room (spine or mid-branch). It deliberately does NOT name the
-  // way down -- the dungeon is a maze (R25) and only the deepest spine room
-  // holds the amulet. Several passages may lead away; only one descends.
-  function roomScroll(i, total, name, rng, firstRoom) {
-    var s = cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n';
-    if (firstRoom) {
-      s += 'Things rest in the gloom. Reveal them with  ls -F  (a trailing * is a\n' +
-        'thing you can use). To use one, run it with  ./  in front, e.g.  ./gold .\n\n';
-    }
-    s += 'Depth ' + (i + 1) + ' of ' + total + '. Passages lead away into the dark.\n' +
-      'Only one descends toward the Amulet; others end in cold stone. Explore,\n' +
-      'and  cd ..  to turn back when a way runs out.';
-    return s + '\n';
+  // A floor landing (Floor 2+). Identical in tone whether it is the true
+  // descent or not, so the maze stays real (R25); it just frames the floor.
+  function floorScroll(floor, total, rng, width) {
+    return 'FLOOR ' + floor + ' of ' + total + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+      'Rooms open from this landing. One holds the stairs down to Floor ' + (floor + 1) + ';\n' +
+      'the others end in cold stone. Search them ( cd  in,  cd ..  back), and\n' +
+      'watch for a  hint  ( cat hint ) that may name the way down.\n';
   }
-  function amuletRoomScroll(i, total, name, rng) {
+  function amuletRoomScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
-      'Depth ' + (i + 1) + ' of ' + total + '. This is the deepest dark, and your\n' +
-      'descent ends here. Something powerful rests in the black -- take it.\n';
+      'Floor ' + floor + ' of ' + total + ', the deepest dark. Your descent ends\n' +
+      'here. Something powerful rests in the black -- take it.\n';
   }
-  function deadEndScroll(i, total, name, rng) {
+  function deadEndScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
-      'Depth ' + (i + 1) + ' of ' + total + '. The passage chokes shut here -- a\n' +
-      'wall of fallen rock, and no way on. This was not the road. Turn back:  cd ..\n';
+      'Floor ' + floor + ' of ' + total + '. The room chokes shut here -- a wall of\n' +
+      'fallen rock, no stairs down. Not the way. Back to the landing:  cd ..\n';
   }
   function stairsScript() {
     return '#!/bin/bash\n' +

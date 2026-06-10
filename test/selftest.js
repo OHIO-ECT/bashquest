@@ -236,6 +236,29 @@
     [3, 11, 21, 42, 99, 123].forEach(function (s) { var c = halfCounts(s); sh += c[0]; dp += c[1]; });
     check('fork-depth-weighted', dp > sh);
 
+    // R26: breadcrumb hints in SOME rooms (not all), more often deeper, and a
+    // true-path hint names the actual next room on the spine.
+    var gh = NS.generator.generate(31, { depth: 12, branch: 0.6 });
+    var hintEntries = gh.entries.filter(function (e) { return /\/hint$/.test(e.path); });
+    var roomCount = gh.entries.filter(function (e) { return e.type === 'dir'; }).length;
+    check('hint-some-not-all', hintEntries.length >= 1 && hintEntries.length < roomCount);
+    function hintHalves(seed) {
+      var g = NS.generator.generate(seed, { depth: 12, branch: 0.6 }), maxD = 0;
+      g.entries.forEach(function (e) { if (e.type === 'dir') { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
+      var s2 = 0, d2 = 0, mid = maxD / 2;
+      g.entries.forEach(function (e) { if (/\/hint$/.test(e.path)) { var d = e.path.split('/').length - 2; if (d <= mid) s2++; else d2++; } });
+      return [s2, d2];
+    }
+    var hs = 0, hd = 0; [1, 7, 13, 29, 55, 88].forEach(function (s) { var c = hintHalves(s); hs += c[0]; hd += c[1]; });
+    check('hint-depth-weighted', hd > hs);
+    var spineNames = gh.meta.rooms, spath = '/entrance', breadcrumbOK = false;
+    for (var hi = 0; hi < spineNames.length - 1; hi++) {
+      spath = spath + '/' + spineNames[hi];
+      var he = gh.entries.filter(function (e) { return e.path === spath + '/hint'; })[0];
+      if (he && he.content.indexOf(spineNames[hi + 1]) >= 0) { breadcrumbOK = true; break; }
+    }
+    check('hint-breadcrumb-true', breadcrumbOK);
+
     NS.game.newRandom({ seed: 4242, depth: 6 });   // preset 'normal' -> branch 0.3 (a real maze)
     await delay(20);
     check('rand-entrance', V.exists('/entrance/stairs', {}) && V.exists('/entrance/scroll.txt', {}));

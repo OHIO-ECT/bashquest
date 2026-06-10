@@ -24,9 +24,9 @@ to know** before touching the code.
 - **Floor** = a set of Rooms.
 - **Room** = one directory (in human terms a folder).
 
-The current random generator emits a single chain of Rooms (one directory per
-step), so player-facing text counts "rooms deep" - NOT "levels". True Floors
-(several Rooms per Floor, stairs between Floors) are backlog item R22.
+The random generator builds the Adventure > Floor > Room model (R22): each
+Floor is a set of sibling Rooms with one stairs-down to the next Floor;
+player-facing text counts "floors deep" - NEVER "levels".
 
 ## What this app is (and is NOT)
 
@@ -110,19 +110,22 @@ menu main`.
   records; the scripts it emits are plain bash the interpreter runs (keep them
   in the supported subset). `opts.depth` / `opts.dmgScale` are the difficulty
   hooks (plus `opts.encScale` for monster odds, `opts.lootScale` for item
-  abundance, and `opts.branch` for maze complexity). **R25 branching:** the
-  dungeon is a `spine` (the true path; only its deepest room holds the amulet)
-  with dead-end branches hung off it - `attachBranches`/`growDeadEnd` fork more
-  (and longer) as `branch` rises (0 = linear, ~0.9 = a thicket), and forks are
-  DEPTH-WEIGHTED: a `depthFactor` (~0.4 at the entrance -> ~1.2 at the bottom)
-  lifts both the fork odds and the attempt count, so the maze tightens as you
-  near the goal (matching how monsters/loot already escalate with depth). Spine and
-  mid-branch room scrolls are IDENTICAL and never name the way down (it's a
-  maze); only a dead-end's terminal scroll reveals the rock wall, and only the
-  amulet room says "take it". `meta.amuletPath` records the spine's bottom.
-  Names come from one shuffled pool via `nextName()` (suffixes on exhaustion).
-  NOTE: `vault` is reserved for treasure side-rooms - never a spine/branch room
-  name.
+  abundance, and `opts.branch` for maze width). **R22 Adventure > Floor > Room:**
+  `opts.depth` counts FLOORS. Each floor is a SET of sibling rooms hanging off a
+  landing; exactly ONE room is the stairs down (it becomes the next floor's
+  landing), the rest are dead ends (side chambers, vaults). The true path is the
+  chain of stairwells; the deepest floor holds the amulet (`meta.amuletPath`).
+  `floorWidth(floor)` = 1 when `branch` is 0 (linear), else 2..7 widening with
+  `branch` AND floor depth (R25: the maze widens with difficulty and as you
+  descend). Landing/dead-end/amulet scrolls are IDENTICAL in tone and never
+  reveal which sibling is the descent (a real maze) - a dead-end's scroll only
+  shows the rock wall once you enter it, and entering the stairwell announces
+  the next floor. **R26 hints:** `maybeTrueHint` drops a `hint` file (read with
+  `cat hint`) in SOME landings naming the true next room; dead ends sometimes
+  get a "wrong way" hint. `hintChance` rises with floor depth (~0.12 -> ~0.72),
+  never every room. Names come from one shuffled pool via `nextName()`
+  (suffixes on exhaustion). NOTE: `vault` is reserved for treasure side-rooms -
+  never a room name.
 - [src/share.js](src/share.js) - R19/R20: the difficulty ladder
   (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
   the adventure-code codec. Each preset also carries `encScale`/`lootScale`/
