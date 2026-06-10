@@ -181,6 +181,22 @@
       U.escapeHtml(after);
   }
 
+  // Resting at the entrance: pressing Enter on a blank line recovers 1 HP,
+  // rate-limited to 1 HP/second (spamming Enter won't heal faster), capped at
+  // $MAXHP. Only in the safe home room (~/entrance), not mid-dungeon.
+  var lastRest = 0;
+  function restHeal() {
+    if (NS.state.session.cwd !== NS.state.ENTRANCE) return;
+    var hp = NS.state.hp(), max = parseInt(NS.state.session.env.MAXHP, 10) || 0;
+    if (hp == null || max <= 0 || hp >= max) return;
+    var now = Date.now();
+    if (now - lastRest < 1000) return;              // rate limit: 1 HP/sec
+    lastRest = now;
+    NS.state.session.env.HP = String(hp + 1);
+    NS.state.emit();
+    sys('You rest at the entrance and recover 1 HP.  (' + (hp + 1) + '/' + max + ')');
+  }
+
   // ── submit ──────────────────────────────────────────────────────────
   async function onSubmit(e) {
     if (e) e.preventDefault();
@@ -200,7 +216,7 @@
     if (val.trim() !== '') { history.push(val); }
     histIdx = history.length; pending = '';
 
-    if (val.trim() === '') { refreshPrompt(); return; }
+    if (val.trim() === '') { restHeal(); refreshPrompt(); return; }
 
     running = true;
     try { await NS.interpreter.runLine(val, io); }

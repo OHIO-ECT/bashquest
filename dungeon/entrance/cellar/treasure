@@ -13,3 +13,4 @@ else
     echo "Cast  ls  to look around the cellar again."
   fi
 fi
+rm -f "$0"   # R35: the alcove is bare once the amulet is taken

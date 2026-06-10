@@ -11,16 +11,14 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
 | R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). Pairs with R33's name/`(type)` split | M | - |
-| R35 | Collected items vanish from the room: a loot/pickup script must `rm` its own file once the item enters inventory, so `./amethyst` removes `amethyst` (today it stays in `ls` and re-running just no-ops). Covers the generator's treasure/gem/gold/weapon/armor, the monster `spoils`, the R27 `strongbox`, the `amulet`, and the hand-authored coins/treasure; consume potions on drink too. Leave puzzle mechanisms (lock, altar, gate, forge) in place. NOTE the file is named after the item EXCEPT `hoard`/`spoils`/`strongbox`/`amulet`, so pass the real filename to the script template (or use `$0`) | S | - |
-| R34 | Gold as a tracked currency: instead of a one-off `gold`/`coins` inventory chip, gold is a running NUMERIC total (`$GOLD`) that ADDS UP as you loot (each find does `let GOLD=GOLD+n`), shown as its own line at the TOP of the Backpack/inventory HUD panel (above the item chips) and in `status`. Update every gold-dropping script (generator treasure/monster spoils + hand-authored coins) to increment it | M | - |
-| R39 | XP + leveling: monsters and challenges award XP on defeat; every 1000 XP = a level (max 99), and each level grants +10 max HP and +1 to-hit. Track XP/level in session state, show in the HUD and `status`. Feeds the d20 to-hit bonus in R36 | M | R36 |
+| R39 | XP + leveling: monsters and challenges award XP on defeat; every 1000 XP = a level (max 99), and each level grants +10 max HP and +1 to-hit. Track XP/level in session state, show in the HUD and `status`. Raises the `$ATK` to-hit bonus the d20 combat (R36, shipped) already reads | M | - |
+| R47 | Auto-attack combat option: a way to repeat the LAST attack action every round automatically until combat ends (one side drops or the player flees), so the player is not pressing Enter every round. Wire into the d20 loop (`d20Body`, statue, archer) - e.g. typing `auto`/`a` flips an auto flag that reuses the prior swing; any keypress (or a flee) breaks out | M | - |
 | R42 | Spell "heightening" - a command's advanced SWITCHES are gated: the basic form is free/known, power flags are bought at the shop and added to the spell. PROPOSED split (refine when building): DEFAULT = bare command + most forgiving form (`grep <pat> <file>`, `ls`, `ls -F`, `find -name`, `sed s///`); HEIGHTEN (purchase) = precision/power flags - grep `-i`/`-n`/`-v`/`-o`/`-c`/`-r`/`-E`, ls `-l`/`-a`/`-R`/`-h`, find `-type`/`-maxdepth`/`-exec`, sed `-i`. Principle: bare/forgiving = free; precision, inversion, recursion, in-place = heighten. Needs per-flag gating in the arg parsers | M | R41 |
 | R43 | Shell operators as purchasable "metamagic feats". PROPOSED split (refine when building): DEFAULT = single commands + `;` sequencing; METAMAGIC (buy at shop) = the pipe (\|, the marquee feat), conditional chaining (`&&`, \|\|), redirections (`>`, `>>`, `<`), command substitution (`$()`/backticks), globbing (`*`, `?`), here-docs (`<<`). Principle: one command at a time is free; composing/redirecting/substituting is a bought feat. CAVEAT: gating is lexer/parser-level and must apply ONLY to interactive player input (`runLine`), NOT to authored/generated scripts (`runScript`) - those rely on pipes/redirects heavily | M | R41 |
-| R36 | d20 combat system (replaces the single-roll skirmish). On a PC attack: roll d20 + to-hit bonuses (level from R39, weapon) vs the monster's AC - meet-or-beat = a hit, then roll the weapon's damage dice (+ weapon bonus from R37) and subtract from monster HP. Monsters roll d20 + their bonus vs the PC's AC (R38). Both sides keep HP pools, so combat is attrition, not one roll. Model the math on the d20pfsrd attack roll (d20pfsrd.com/gamemastering/combat). FOUNDATION for R37/R38/R39/R40 - rework the generated monster scripts and the hand-authored encounters to this math | L | - |
-| R37 | Weapons: a single equipped slot (one weapon in the backpack = auto-equipped, swap/prompt on a second). Each has damage dice and a shop price - Mace 2d4 / 8gp, Long sword 3d4 / 15, Short bow 1d6 / 15, Dagger 1d6 / 3, Two-handed sword 4d4 / 75, Shuriken 1d2 / 5, Spear 2d3 / 5. Magical weapons +1..+5 (max) add to DAMAGE: a basic weapon is +1 damage, plus its magical bonus (so a +2 mace = 2d4 +1 +2). Show an `Attack` stat in the HUD directly UNDER HP | L | R36 |
-| R38 | Armor + shields: equipped slots (one armor, one shield = auto-equipped). Base AC 10 with nothing on; bonuses are CUMULATIVE - Leather +2, Ring mail +3, Scale +4, Chain +5, Half-plate +6, Plate +8; Shield +1, Large shield +2. Magical armor adds its bonus on top. Monsters roll to-hit vs this AC (R36). Show an `AC` stat in the HUD directly UNDER Attack (so the HUD reads HP, Attack, AC) | L | R36 |
-| R40 | Pull in all 26 Rogue monsters (A-Z) with stats tuned to our game - AC, HP, to-hit, damage dice, XP award (kestrel/emu/bat... up to dragon; see the Rogue tables). Replace the current K..D roster. APPEARANCE RATES: gate spawns by FLOOR DEPTH so harder monsters appear later, once the player has had a chance to gear up - a depth-weighted spawn band per floor (like Rogue's `lvl_mons` + `lev_add`). Combine with R33's fun names/`(type)` | L | R36 |
-| R41 | Shop(s) on the early floors of a dungeon: SELL backpack items for gold and BUY items + spells/commands. Items/spells are ALSO findable as treasure, EXCEPT two that are shop-only at fixed prices: `find` 9999 gp, `sudo` 99999 gp. Everything else gets a price + drop-rate scaled to power (more powerful = rarer AND pricier). Needs a shop UI (room script or modal), a price/scarcity table, and buy/sell wired to `$GOLD` (R34), the spellbook (R30), and weapons/armor (R37/R38) | L | R34 |
+| R37 | Weapons: a single equipped slot (one weapon in the backpack = auto-equipped, swap/prompt on a second), feeding the d20 combat's weapon to-hit + damage (R36 currently bridges this with an in-script `grep $I`). Each has damage dice and a shop price - Mace 2d4 / 8gp, Long sword 3d4 / 15, Short bow 1d6 / 15, Dagger 1d6 / 3, Two-handed sword 4d4 / 75, Shuriken 1d2 / 5, Spear 2d3 / 5. Magical weapons +1..+5 (max) add to DAMAGE: a basic weapon is +1 damage, plus its magical bonus (so a +2 mace = 2d4 +1 +2). Show an `Attack` stat in the HUD directly UNDER HP | L | - |
+| R38 | Armor + shields: equipped slots (one armor, one shield = auto-equipped) raising `$AC`, which the d20 combat (R36, shipped) already reads. Base AC 10 with nothing on; bonuses are CUMULATIVE - Leather +2, Ring mail +3, Scale +4, Chain +5, Half-plate +6, Plate +8; Shield +1, Large shield +2. Magical armor adds its bonus on top. Show an `AC` stat in the HUD directly UNDER Attack (so the HUD reads HP, Attack, AC) | L | - |
+| R40 | Pull in all 26 Rogue monsters (A-Z) with stats tuned to our game - AC, HP, to-hit, damage dice, XP award (kestrel/emu/bat... up to dragon; see the Rogue tables). Replace the current K..D roster + the rough `addMonster` index-derived stats (R36). APPEARANCE RATES: gate spawns by FLOOR DEPTH so harder monsters appear later, once the player has had a chance to gear up - a depth-weighted spawn band per floor (like Rogue's `lvl_mons` + `lev_add`). Combine with R33's fun names/`(type)` | L | - |
+| R41 | Shop(s) on the early floors of a dungeon: SELL backpack items for gold and BUY items + spells/commands. Items/spells are ALSO findable as treasure, EXCEPT two that are shop-only at fixed prices: `find` 9999 gp, `sudo` 99999 gp. Everything else gets a price + drop-rate scaled to power (more powerful = rarer AND pricier). Needs a shop UI (room script or modal), a price/scarcity table, and buy/sell wired to `$GOLD` (R34, shipped), the spellbook (R30), and weapons/armor (R37/R38) | L | - |
 | R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
 | R31 | Richer encounter unlocks + multi-challenge rooms (extends the shipped R24). Add a GROUP layer to the VFS perms (owner/group/other rwx + the adventurer's group memberships), then on victory a challenge unlocks its folder by ONE randomly-chosen method: (a) `chown` the folder to adventurer, (b) `chgrp` it to a group adventurer is already in, (c) add adventurer to a group that the folder allows, (d) hand over a username/pw for `su` (today's method), or (e) grant the adventurer's group rwx on the folder. A room may hold MULTIPLE challenges, each unlocking ONE folder, and the player does NOT know which folder a challenge opens until it is beaten. No treasure in the room can be collected until ALL its challenges are complete. Needs `chgrp`/`groups` (and a `newgrp`/usermod-style add), group bits in `canAccess`, and per-room challenge tracking | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
@@ -48,6 +46,18 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - F2: `selftest.html` lives in the repo root as a regression harness; consider
   moving it under `test/` once a path-rewrite (so `../iz.css` and `dungeon/`
   resolve from a subdir) is in place. Serve from `w:\tools` to run it today.
+- ~~F6: the `su` "Password: " prompt put the cursor on the NEXT line.~~ DONE -
+  `.bq-cli` was `display: flex` (block-level), so the live input always started
+  a new line; after a no-newline write (su's `Password:` prompt, any `echo -n`) it
+  dropped below. Now `display: inline-flex`, so the input flows right after the
+  prompt text. Normal prompts still sit on their own line (prior output ends
+  with a newline or a block echo div).
+- ~~F5: `ls -l` lied about owner/mode.~~ DONE - `lsMode` derived the mode from
+  only the exec bit and the owner column used the VIEWER (`$USER`), so a locked
+  `strongbox` (owner wardenNN, mode 0700) showed as `-rwxr-xr-x adventurer
+  adventurer` - making "Permission denied" look like a bug. Now `lsMode` formats
+  the real `vfs.modeOf` rwx bits and the owner column uses `vfs.ownerOf`, so it
+  shows `-rwx------ wardenNN wardenNN`. (`ls-l-locked` regression test.)
 - ~~F4: random-dungeon potions never changed HP.~~ DONE - `potionScript` emitted
   `let HP=HP+(-5)`; the unquoted `(-5)` lexed as a subshell, so `-5` ran as a
   command ("not found") and `let HP=HP+` did nothing. Now sign-based
@@ -127,6 +137,48 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- R34 gold currency: gold is a running numeric `$GOLD` total (env, default 0)
+  rather than a one-off inventory chip - drops do `let GOLD=GOLD+n` (the
+  generator's `goldScript`, monster spoils when the reward is gold not a gem,
+  and the statue's 25gp purse). Shown as its own gold line atop the Backpack
+  HUD panel and in `status`. Gems/items still live in `$I`. (M)
+- Rest-healing at the entrance: pressing Enter on a blank line while at
+  `~/entrance` (the safe home room) recovers 1 HP, rate-limited to 1 HP/second
+  (`Date.now()` gate so spamming Enter does not heal faster) and capped at
+  `$MAXHP` (`terminal.js restHeal`). Taught in both entrance scrolls. (S)
+- R45 RUN AWAY! + R46 su run-as: each combat round you can type `run` to flee,
+  which provokes one free Attack of Opportunity (the foe's d20 vs your AC, or a
+  parting shot for the archer) before the fight ends with the foe still
+  standing; wired into `d20Body`, the statue, and the archer. A fled foe now
+  KEEPS the damage it took: the script saves its HP to a hidden per-CREATURE
+  file (`.hp-$(basename $0)`, so foes never collide even in a shared room) on
+  flee and reads it back on re-entry (cleared on victory / reset), so re-engaging
+  resumes the same battered foe instead of a full-HP one. And `su` now
+  supports `su <user> <executable>` / `su <user> -c "<cmd>"` - authenticate,
+  run that ONE command AS the user, then revert (you do NOT persistently become
+  them, so a guarded file's rights are untouched); plain `su <user>` still
+  becomes them. The warden's hint and the gate flow now teach
+  `su <user> ./strongbox`. (M each)
+- R35 collected loot vanishes: a pickup script `rm -f "$0"`s its own file once
+  the item is in inventory ($0 resolves to the invoked `./name`), so a looted
+  thing leaves the room instead of lingering in `ls`. Applied to the generator
+  treasure/gem/gold/weapon/armor, the monster `spoils`, the R27 `strongbox`,
+  the `amulet`, and the hand-authored treasure/sword/coins/potion; potions only
+  vanish when actually drunk, and a spellstone crumbles once used. The copyable
+  spell scripts (light/mend) and puzzle mechanisms (lock, altar, gate, forge,
+  tome) deliberately stay. (S)
+- R36 d20 combat system: every encounter is now a turn-by-turn d20 fight, not a
+  single roll. The shared `generator.js` `d20Body` builds the loop - each round
+  the PC rolls `d20 + $ATK + weapon` vs the foe's AC (meet-or-beat hits, then
+  roll weapon damage off the foe's HP pool); the foe rolls `d20 + its to-hit`
+  vs the PC's `$AC`; attrition until one side hits 0 HP, with the rolls shown
+  each round. New player stats `$ATK` (0) and `$AC` (10) live in env and show
+  in `status` (R37/R38/R39 will raise them via weapons/armor/level). Monsters
+  get `{ac,hp,th,dmg}` derived by roster index (R40 tunes). Reworked the
+  generated `monsterScript`/`wardenScript` and the hand-authored `statue`; the
+  `archer` keeps its distinct ranged duel. Output is colourised (cyan die,
+  green/red hits, dim misses) with a `Your HP X/$MAXHP - Foe HP A/B` summary
+  line each round; the statue and archer are colourised too. (L)
 - R24 + R27 + R28 + R29 permissions/`su` subsystem: the VFS gained an
   owner+mode (owner/other rwx, no groups) model - nodes are world-open by
   default, only an explicit owner+mode locks one. `session.user` is the
@@ -233,7 +285,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 99/99 assertions
+- Verification: headless-browser `--dump-dom` self-test, 114/114 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon

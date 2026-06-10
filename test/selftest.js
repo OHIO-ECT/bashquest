@@ -70,6 +70,7 @@
 
     await T.submit('./treasure');
     check('amulet', S.hasItem('amulet'));
+    check('loot-vanishes', !V.exists('/entrance/cellar/treasure', {}));   // R35: collected loot leaves the room
 
     await T.submit('echo $I');
     check('echo-I-amulet', /amulet/.test(outText()));
@@ -88,19 +89,26 @@
     // mid-test (the fight stays winnable; this only removes RNG flakiness).
     await T.submit('cd chamber');
     await T.submit('export HP=999');
+    var sfStart = outText().length;
     var sf = T.submit('./statue'); await delay(40);
-    for (var k = 0; k < 30; k++) {
+    for (var k = 0; k < 40; k++) {
       if (!V.exists('/entrance/cellar/armoury/chamber/statue', {})) break;
       if (S.hp() != null && S.hp() <= 0) break;
       await T.submit('500'); await delay(20);
     }
     await sf.catch(function () {});
     check('statue-defeated', V.exists('/entrance/cellar/armoury/chamber/rubble', {}) && !V.exists('/entrance/cellar/armoury/chamber/statue', {}));
+    // R36: combat is d20-vs-AC with HP attrition; each round shows a HP summary
+    var sfText = outText().slice(sfStart);
+    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /Your HP \d+\/\d+/.test(sfText) && /Guardian HP \d+\/\d+/.test(sfText));
 
     if (V.exists('/entrance/cellar/armoury/chamber/treasure', {})) {
       await T.submit('./treasure');
-      check('coins', S.hasItem('coins'));
-    } else { check('coins', false); }
+      // R34: the purse adds to the numeric $GOLD total, shown atop the Backpack
+      check('gold-coins', (parseInt(S.session.env.GOLD, 10) || 0) >= 25 && /\bgp\b/.test(document.getElementById('bq-inv').innerHTML));
+      var sGoldStat = await seg('status');
+      check('status-gold', /Gold:\s+\d+ gp/.test(sGoldStat) && !V.exists('/entrance/cellar/armoury/chamber/treasure', {}));
+    } else { check('gold-coins', false); check('status-gold', false); }
 
     // hidden scriptorium branch (revealed by the cellar treasure earlier)
     check('scriptorium-revealed', V.isDirPath('/entrance/cellar/scriptorium', {}));
@@ -304,19 +312,36 @@
     await T.submit('cd ' + gate.room);
     var sLock = await seg('./strongbox');
     check('treasure-locked', /Permission denied/.test(sLock) && !S.hasItem(gate.reward));
+    // ls -l must tell the TRUTH: the strongbox is the guard's, mode rwx------
+    var sLsl = await seg('ls -l');
+    check('ls-l-locked', /-rwx------/.test(sLsl) && sLsl.indexOf(gate.user) >= 0);
     await T.submit('export HP=999');
+    // R45: a fled foe KEEPS its wounds. Pretend the warden was beaten down to 3
+    // HP, re-enter, and its first HP readout must resume at 3/10, not reset to
+    // 10/10. Then RUN AWAY! once -- the warden is NOT defeated, it still stands.
+    V.writeFile(gate.room + '/.hp-warden', '3', {});
+    var b45 = outText().length;
+    var flee = T.submit('./warden'); await delay(40);
+    var firstRound = outText().slice(b45);
+    await T.submit('run'); await flee.catch(function () {});
+    check('combat-flee', V.exists(gate.room + '/warden', {}) && !V.exists(gate.room + '/carcass', {}));
+    check('foe-keeps-damage', /Warden HP 3\/10/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
     var wf = T.submit('./warden'); await delay(30);
     for (var wk = 0; wk < 60; wk++) { if (V.exists(gate.room + '/carcass', {})) break; await T.submit('7'); await delay(10); }
     await wf.catch(function () {});
-    check('warden-defeated', V.exists(gate.room + '/carcass', {}));
-    var suBad = T.submit('su ' + gate.user); await delay(30); await T.submit('nope'); await suBad;
-    check('su-bad-pw', S.session.user === 'adventurer');
-    var suOk = T.submit('su ' + gate.user); await delay(30); await T.submit(gate.pw); await suOk;
-    check('su-effective', S.session.user === gate.user);
+    // victory clears the wound memory: carcass present, the per-creature .hp gone
+    check('warden-defeated', V.exists(gate.room + '/carcass', {}) && !V.exists(gate.room + '/.hp-warden', {}));
+    // R46: open the strongbox by RUNNING it as the guard (transient), not by
+    // persistently becoming them. Wrong password -> no loot, still yourself.
+    var suBad = T.submit('su ' + gate.user + ' ./strongbox'); await delay(30); await T.submit('nope'); await suBad;
+    check('su-bad-pw', S.session.user === 'adventurer' && !S.hasItem(gate.reward));
+    var suRun = T.submit('su ' + gate.user + ' ./strongbox'); await delay(30); await T.submit(gate.pw); await suRun;
+    check('su-runas-loot', S.hasItem(gate.reward) && !V.exists(gate.room + '/strongbox', {}));
+    check('su-reverts', S.session.user === 'adventurer');   // ran AS them, did not BECOME them
+    // plain `su <user>` still persistently becomes them (whoami confirms)
+    var suP = T.submit('su ' + gate.user); await delay(30); await T.submit(gate.pw); await suP;
     var sWho = await seg('whoami');
-    check('whoami-effective', sWho.indexOf(gate.user) >= 0 && S.session.user === gate.user);
-    await T.submit('./strongbox');
-    check('treasure-after-su', S.hasItem(gate.reward));
+    check('su-persistent', S.session.user === gate.user && sWho.indexOf(gate.user) >= 0);
     await T.submit('su adventurer');
     check('su-back', S.session.user === 'adventurer');
 
@@ -343,6 +368,19 @@
     var sSpells2 = await seg('spells');
     check('spell-learned', /\bsed\b/.test(sSpells2));
 
+    // a spellstone teaches its spell then crumbles to dust (consumed, like loot)
+    var stone = NS.generator.generate(42, { depth: 9, branch: 0.5 }).entries
+      .filter(function (e) { return /\/spellstone$/.test(e.path) && /bq-learn (\w+)/.test(e.content || ''); })[0];
+    check('spellstone-exists', !!stone);
+    if (stone) {
+      var stSpell = /bq-learn (\w+)/.exec(stone.content)[1];
+      NS.game.newRandom({ seed: 42, depth: 9, branch: 0.5 });
+      await delay(20);
+      await T.submit('cd ' + stone.path.slice(0, stone.path.lastIndexOf('/')));
+      await T.submit('.' + stone.path.slice(stone.path.lastIndexOf('/')));
+      check('spellstone-consumed', !V.exists(stone.path, {}) && !!(NS.state.session.spells || {})[stSpell]);
+    } else { check('spellstone-consumed', false); }
+
     // potion arithmetic regression: `let HP=HP+(-5)` parens broke the `let`,
     // leaving HP unchanged. A healing potion must actually move HP now.
     var gp = NS.generator.generate(123, { depth: 9, branch: 0.5 });
@@ -358,6 +396,18 @@
       await delay(30); await T.submit('y'); await pp.catch(function () {});
       check('potion-heals-hp', S.hp() > 10);
     }
+
+    // R36: generated monsters carry d20 stats (AC, HP pool, to-hit roll)
+    var gmon = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries
+      .filter(function (e) { return /MHP=\d/.test(e.content || '') && /RANDOM % 20/.test(e.content || ''); })[0];
+    check('monster-d20-stats', !!gmon && /vs AC \d/.test(gmon.content));
+    // R34: generated gold drops increment the numeric $GOLD total
+    var ggold = NS.generator.generate(7, { depth: 8, branch: 0.5 }).entries
+      .filter(function (e) { return /let GOLD=GOLD\+\d/.test(e.content || ''); })[0];
+    check('gold-script', !!ggold);
+    // R36: ATK/AC are tracked player stats, shown in status
+    var sStat = await seg('status');
+    check('status-atk-ac', /Attack:\s+\+\d/.test(sStat) && /AC:\s+\d/.test(sStat) && S.session.env.AC === '10');
 
     // ── R19/R20: adventure codes + difficulty setup screen ──────────────
     var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });
@@ -457,6 +507,16 @@
     var histText = NS.menu.buildHistoryText();
     check('history-download', /# Bashquest command history/.test(histText) && /man ls/.test(histText) &&
       !!document.querySelector('#bq-menu [data-act="download-history"]'));
+
+    // rest at the entrance: a blank Enter heals 1 HP, rate-limited to 1/sec
+    NS.game.startStarter(); await delay(20);
+    await T.submit('export HP=5'); await T.submit('export MAXHP=10');
+    await T.submit('');
+    check('rest-heal', S.hp() === 6);
+    await T.submit('');                       // immediate second Enter is rate-limited
+    check('rest-rate-limit', S.hp() === 6);
+    await T.submit('cd cellar'); await T.submit('');   // not the entrance -> no heal
+    check('rest-only-entrance', S.hp() === 6);
 
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();

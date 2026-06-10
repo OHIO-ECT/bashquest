@@ -6,8 +6,9 @@ it, a potion's vigour -- rouse it with:
 
     ./statue
 
-When it asks you to strike, type any number and press Enter -- fortune and
-your blade will do the rest.
+Combat is by the d20: each round you press Enter to swing, roll a d20, add
+your bonuses, and if you meet or beat the guardian's armour you wound it.
+It rolls back against your own armour. Trade blows until one of you falls.
 
 You begin the quest with 10 HP; the armoury potion mends you to 15. If your
 HP falls to zero, the dark drags you back to the mouth of the

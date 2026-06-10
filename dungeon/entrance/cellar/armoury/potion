@@ -5,6 +5,7 @@ read ANS
 if [ "$ANS" = "y" ] || [ "$ANS" = "yes" ]; then
   export HP=15
   echo "Warmth floods your limbs. Your HP is mended to 15."
+  rm -f "$0"   # R35: the vial is empty once drunk
 else
   echo "You leave the vial untouched."
 fi

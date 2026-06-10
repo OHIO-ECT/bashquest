@@ -162,26 +162,43 @@
     return 0;
   }
   function whoami(ctx) { ctx.io.write((NS.state.session.user || 'adventurer') + '\n'); return 0; }   // R29: EFFECTIVE user
-  // R24: become another user. Returning to your own self ('adventurer') is
-  // free; any other user needs the password (won from its guardian). The
-  // prompt's user@host updates so you can see who you currently are.
+  // R24/R46: become another user, OR run one command AS them then revert.
+  //   su <user>                  -> persistently become <user> (a subshell)
+  //   su <user> -c "<command>"   -> run <command> as <user>, then revert
+  //   su <user> <executable> ... -> same, the shorthand form
+  // Returning to your own self ('adventurer') is free; anyone else needs the
+  // password (won from their guardian). With the run-as forms you never BECOME
+  // the user, so a guarded file's rights stay as they are - you just run it.
   async function suB(ctx, args) {
-    var target = (args[0] && args[0].charAt(0) !== '-') ? args[0] : 'root';
-    if (target === 'adventurer') {
-      NS.state.session.user = 'adventurer'; ctx.env.USER = 'adventurer'; NS.state.emit();
-      return 0;
+    var i = 0;
+    var target = (args[i] && args[i].charAt(0) !== '-') ? args[i++] : 'root';
+    var runCmd = null;
+    if (args[i] === '-c') runCmd = (args[i + 1] != null) ? args[i + 1] : '';
+    else if (i < args.length) runCmd = args.slice(i).join(' ');     // su user exe args...
+
+    var prev = NS.state.session.user;
+    // authenticate (no password to become yourself, or who you already are)
+    if (target !== 'adventurer' && target !== prev) {
+      ctx.io.write('Password: ');
+      var pw = await ctx.io.readLine();
+      var users = NS.state.session.users || {};
+      if (!(Object.prototype.hasOwnProperty.call(users, target) && users[target] === String(pw))) {
+        ctx.io.writeErr('su: Authentication failure\n');
+        return 1;
+      }
     }
-    ctx.io.write('Password: ');
-    var pw = await ctx.io.readLine();
-    var users = NS.state.session.users || {};
-    if (Object.prototype.hasOwnProperty.call(users, target) && users[target] === String(pw)) {
-      NS.state.session.userStack.push(NS.state.session.user);
-      NS.state.session.user = target; ctx.env.USER = target; NS.state.emit();
-      return 0;
+
+    if (runCmd) {                                  // R46: run one command AS target, then revert
+      setUser(ctx, target);
+      try { return await NS.interpreter.runScriptContent(runCmd, ctx, 'su', []); }
+      finally { setUser(ctx, prev); }
     }
-    ctx.io.writeErr('su: Authentication failure\n');
-    return 1;
+    // persistent become
+    if (target !== prev) NS.state.session.userStack.push(prev);
+    setUser(ctx, target);
+    return 0;
   }
+  function setUser(ctx, u) { NS.state.session.user = u; ctx.env.USER = u; NS.state.emit(); }
   // Hidden hook (bq-*, excluded from help/completion): a defeated guardian
   // runs this to surrender the credentials that open what it guarded.
   function revealB(ctx, args) {
@@ -190,7 +207,8 @@
     ctx.io.write('\nYou tear from the guardian its name and word of power:\n' +
       '    username:  ' + u + '\n' +
       '    password:  ' + users[u] + '\n' +
-      'Use them to pass:  su ' + u + '   (then enter the password)\n');
+      'Open the strongbox by running it AS them:  su ' + u + ' ./strongbox\n' +
+      '(then enter the password). You run it as them; you do not become them.\n');
     return 0;
   }
   // R23: print the command history, right-aligned numbers like bash. The

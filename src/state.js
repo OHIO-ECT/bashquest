@@ -22,7 +22,11 @@
       OSTYPE: 'linux-gnu',
       PS1:    '',
       I:      '',              // inventory, comma-separated
+      GOLD:   '0',             // R34: gold currency, a running numeric total
       HP:     '10',            // every adventurer starts with 10 HP
+      MAXHP:  '10',            // max HP (for the combat X/Y readout); R39 level raises it
+      ATK:    '0',             // R36: attack bonus (to-hit); R37 weapons / R39 level add
+      AC:     '10',            // R36: armor class (d20 base 10); R38 armor adds
       IFS:    ' \t\n'
     };
   }

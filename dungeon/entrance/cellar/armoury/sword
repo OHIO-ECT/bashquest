@@ -6,3 +6,4 @@ else
   echo "You take up a worn but trusty short sword and belt it on."
   export I="sword,$I"
 fi
+rm -f "$0"   # R35: the rack is empty once you take the blade

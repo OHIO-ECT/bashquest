@@ -101,11 +101,63 @@ menu main`.
   mode 0700 (R27) - `game.gate()` exposes it for tests.
 - **Spellbook (R30):** `state.session.spells` is the set of known spell names,
   re-seeded with `game.BASIC_SPELLS` each load. `bq-learn` adds one;
-  `spellstone` pickups in random dungeons teach. NOT a hard gate - unknown
-  spells still run.
+  `spellstone` pickups in random dungeons teach (and crumble once used). NOT a
+  hard gate - unknown spells still run.
+- **Gold currency (R34):** `$GOLD` is a running numeric total (env, default 0),
+  NOT an inventory chip. Gold drops do `let GOLD=GOLD+n` (the generator's
+  `goldScript`, monster spoils with a null gem reward, the statue purse). Shown
+  as its own line atop the Backpack HUD panel (`hud.js renderInv`, `.bq-gold`)
+  and in `status`. Gems/items stay in `$I`. **Loot vanishes (R35):** every
+  pickup script ends with `rm -f "$0"` (`$0` is the invoked `./name`) so a
+  collected thing leaves the room; potions only `rm` when actually drunk, and a
+  `spellstone` crumbles once used. The COPYABLE spell scripts (light/mend) and
+  puzzle mechanisms (lock/altar/gate/forge/tome) keep their files.
+- **Combat is d20 (R36):** every fight is bash in the encounter script (no JS
+  combat engine). Player stats live in env: `$ATK` (to-hit bonus, default 0;
+  R37 weapons / R39 level raise it) and `$AC` (default 10; R38 armor raises it),
+  shown in `status`. The shared `generator.js` `d20Body(name, st, victory,
+  gameoverMsg)` builds the loop: each round the PC rolls `d20 + ATK + weapon`
+  vs the foe's AC (meet-or-beat hits, then roll weapon damage off the foe's
+  `MHP` pool); the foe rolls `d20 + its to-hit` vs `$AC`; attrition until one
+  HP <= 0. `addMonster` derives a monster's `{ac,hp,th,dmg}` from its roster
+  index (R40 will tune the full roster). `monsterScript`/`wardenScript` and the
+  hand-authored `statue` use this; the `archer` (R8) deliberately keeps its
+  DISTINCT ranged-duel mechanic, and `griffon` is a feed puzzle, not combat.
+  Weapon to-hit/damage are an in-script bridge (`grep $I` for a blade) until
+  R37 formalizes equipped weapons. Output is COLOURISED via `echo -e` ANSI
+  (cyan die, green your hits, red the foe's, dim misses), and each round opens
+  with a `Your HP X/$MAXHP  -  <Foe> HP A/B` summary line. `$MAXHP` (env, set
+  at dungeon load, clamped up at combat start) drives the player's X/Y.
+  **R45 RUN AWAY!:** typing `run` (a `case` on the read input) provokes one free
+  Attack of Opportunity (the foe's d20 vs `$AC`) then returns - the foe is NOT
+  defeated (the AoO is the cost). **A fled foe KEEPS its wounds:** the script
+  derives a PER-CREATURE wound file `HPF=".hp-$(basename $0)"` (so two foes in
+  one room never collide - though `populate` currently plants at most one
+  monster per directory, the vault's foe being a level down), writes its current
+  HP there on flee (`echo -n` so there is no trailing newline), reads it back at
+  the top of the next run (`if [ -f "$HPF" ]; then MHP=$(cat "$HPF")`), and
+  `rm -f "$HPF"` on victory. So re-engaging resumes the same battered foe, not a
+  fresh one. Death/`$SHELL`/reset wipes it for free (reseed restores the pristine
+  tree, which has no `.hp-*`). The hand-authored `statue` (`MHP`) and `archer`
+  (`FOE`) carry the same per-creature persistence. NOTE: `.hp-*` is a plain VFS
+  file, so a player who knows redirection can `echo 1 > .hp-warden` to cheat (or
+  `cat` it to peek) - acceptable for a teaching game (it only cheats yourself,
+  and the script runs AS the player so file perms can't lock it without also
+  locking the script); move it to JS-side state behind a `bq-*` builtin if real
+  tamper-resistance is ever wanted.
+- **`su` run-as (R46):** `su <user> <executable>` / `su <user> -c "<cmd>"`
+  authenticates, runs that ONE command as the user via
+  `interpreter.runScriptContent` (shared env, so its `export` persists), then
+  reverts `session.user`. You do NOT become them, so a guarded file's rights
+  are untouched - you just run it as the owner. Plain `su <user>` still becomes
+  them persistently; `su adventurer` returns home. The warden gate teaches
+  `su <user> ./strongbox`.
 - [src/terminal.js](src/terminal.js) - REPL, streamed ANSI renderer (incl.
   backspace `\b`: collapses in-chunk, erases rendered output across writes,
-  never past a newline/echo line), history (Up/Down), Tab completion (R2:
+  never past a newline/echo line), and **rest-healing**: pressing Enter on a
+  blank line while at `~/entrance` (the safe home room) recovers 1 HP, rate-
+  limited to 1 HP/second (`Date.now()` gate, so spamming Enter does not heal
+  faster) and capped at `$MAXHP` (`restHeal`). History (Up/Down), Tab completion (R2:
   first word completes COMMAND names from builtins/coreutils/aliases/functions,
   hidden `bq-*` excluded; otherwise filenames), and `io.readLine()` which suspends a running
   script for input. The live command line (`#bq-cli`) is the LAST child of the

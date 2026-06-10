@@ -18,4 +18,7 @@ to reveal what lurks unseen (names that begin with a dot), ask:
 
     ls -a
 
+This entrance is a safe haven. When you are wounded, return here and rest:
+press Enter on an empty line to recover 1 HP a second until you are whole.
+
 (Stuck? Type  help  for a list of spells, or  quest  to recall your aim.)

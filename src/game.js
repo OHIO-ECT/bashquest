@@ -82,7 +82,7 @@
   function afterLoad(message, clearScreen) {
     resetSession();
     // difficulty-scaled starting HP (survives the $SHELL death reset)
-    if (current.random && current.hp) NS.state.session.env.HP = String(current.hp);
+    if (current.random && current.hp) { NS.state.session.env.HP = String(current.hp); NS.state.session.env.MAXHP = String(current.hp); }
     // R24: restore the dungeon's credential store (so a death-reset doesn't
     // strand the player behind a gate -- re-fighting the guardian works again).
     NS.state.session.users = current.users ? cloneMap(current.users) : {};
@@ -149,7 +149,10 @@
     ctx.io.write('\x1b[1m-- Adventurer --\x1b[0m\n');
     ctx.io.write('  Name:      ' + (ctx.env.USER || 'adventurer') + '\n');
     ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' HP') + '\n');
+    ctx.io.write('  Attack:    +' + (parseInt(ctx.env.ATK, 10) || 0) + ' to hit\n');   // R36 (R37/R39 raise it)
+    ctx.io.write('  AC:        ' + (parseInt(ctx.env.AC, 10) || 10) + '\n');             // R36 (R38 raises it)
     ctx.io.write('  Location:  ' + NS.state.session.cwd + '\n');
+    ctx.io.write('  Gold:      ' + (parseInt(ctx.env.GOLD, 10) || 0) + ' gp\n');   // R34
     ctx.io.write('  Backpack:  ' + (inv.length ? inv.join(', ') : '(empty)') + '\n');
     if (current.random) ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
     return 0;

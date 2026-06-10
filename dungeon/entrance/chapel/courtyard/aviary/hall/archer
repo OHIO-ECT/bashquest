@@ -2,41 +2,59 @@
 # High-hall archer (R8): a RANGED duel, deliberately distinct from the melee
 # statue. You call your aim (1/2/3); $RANDOM is the wind. Match the wind and
 # your arrow bites for 3; miss and the archer answers for a random wound. The
-# foe has its own HP, so it is a war of attrition, not a single roll.
+# foe has its own HP, so it is a war of attrition, not a single roll. Output is
+# colourised, with a HP summary line each round.
 if grep --quiet quiver <<< "$I"; then
   echo "The hall is still -- the spectral archer is already scattered to smoke."
   exit 0
 fi
+HPF=".hp-$(basename $0)"                 # R45: per-creature wound file
 FOE=6
+if [ -f "$HPF" ]; then FOE=$(cat "$HPF"); fi   # R45: resume an archer you wounded then fled
+if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
 echo "A spectral archer nocks an arrow across the hall. Loose your own!"
 
 gameover() {
   echo
-  echo "The archer's shaft finds your heart. The dark takes you..."
+  echo -e "\e[1;31mThe archer's shaft finds your heart. The dark takes you...\e[0m"
   unset I
   unset HP
   $SHELL
 }
 
 duel() {
-  echo -n "Call your aim -- 1 high, 2 level, 3 low:  "
+  echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mArcher HP\e[0m \e[1;31m$FOE/6\e[0m"
+  echo -n "Call your aim -- 1 high, 2 level, 3 low (or  run  to flee):  "
   read AIM
+  case "$AIM" in
+    run|RUN|Run|r|R|flee|Flee)
+      HURT=$(( RANDOM % 4 + 1 ))
+      let HP=HP-HURT
+      export HP
+      echo -e "\e[1;31mYou turn to run -- the archer looses a parting shot for $HURT!\e[0m  HP now $HP."
+      if [ "$HP" -le 0 ]; then gameover; return; fi
+      echo -n "$FOE" > "$HPF"   # R45: the archer keeps its wounds
+      echo -e "\e[1;33mYou flee the high hall. The spectral archer still paces it.\e[0m"
+      return
+    ;;
+  esac
   WIND=$(( RANDOM % 3 + 1 ))
   if [ "$AIM" = "$WIND" ]; then
     FOE=$(( FOE - 3 ))
-    echo "You read the wind true! Your arrow bites deep. The archer's vigour: $FOE."
+    echo -e "\e[1;32mYou read the wind true! Your arrow bites deep.\e[0m"
   else
     HURT=$(( RANDOM % 4 + 1 ))
     let HP=HP-HURT
     export HP
-    echo "Your shaft drifts on the wind ($WIND); the archer answers for $HURT. HP: $HP."
+    echo -e "Your shaft drifts on the wind (\e[36m$WIND\e[0m); \e[1;31mthe archer answers for $HURT.\e[0m"
     if [ "$HP" -le 0 ]; then gameover; return; fi
   fi
   if [ "$FOE" -le 0 ]; then
     echo
-    echo "The spectral archer disperses like smoke. The high hall is yours!"
+    echo -e "\e[1;33mThe spectral archer disperses like smoke. The high hall is yours!\e[0m"
     echo "Among the drifting feathers lies an enchanted  quiver . You take it."
     export I="quiver,$I"
+    rm -f "$HPF"   # R45: clear the wound memory once it is scattered
   else
     duel
   fi

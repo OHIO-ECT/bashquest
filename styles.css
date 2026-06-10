@@ -231,7 +231,9 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
    #bq-output), so the prompt + cursor sit right after the latest output and
    scroll with it - like a real terminal. A transparent <input> captures
    keystrokes while the mirror span draws the text + a block cursor. */
-.bq-cli { display: flex; align-items: baseline; }
+/* inline-flex so the live input flows right after a no-newline prompt
+   (e.g. su's "Password: " / an `echo -n` question), not on the next line (F6) */
+.bq-cli { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: baseline; }
 .bq-prompt { white-space: pre; flex-shrink: 0; }
 .bq-cli-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
 .bq-mirror {
@@ -320,6 +322,15 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 /* Inventory chips */
 .bq-inv { display: flex; flex-wrap: wrap; gap: 6px; }
 .bq-inv-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
+/* R34: gold total, its own line at the top of the Backpack panel */
+.bq-gold {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 8px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--bq-line);
+  font-size: 0.95rem; color: #c8a13a;   /* gold */
+}
+.bq-gold svg { width: 16px; height: 16px; }
+.bq-gold b { color: var(--bq-ink); }
 .bq-chip {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 8px 3px 4px; border-radius: 12px;

@@ -1,53 +1,85 @@
 #!/bin/bash
-# The chamber guardian. A turn-based fight using $RANDOM, arithmetic, and
-# your $HP. Losing all HP runs $SHELL -- a fresh shell at the entrance.
-
+# The chamber guardian (R36 d20 combat). You and the guardian trade attack
+# rolls: d20 + your bonus vs its AC to hit, then roll damage off its HP pool;
+# it answers with its own d20 vs your $AC. Needs a sword. Losing all HP runs
+# $SHELL -- a fresh shell at the entrance. Output is colourised; each round
+# opens with a HP summary line.
 if ! grep --quiet sword <<< "$I"; then
   echo "The stone guardian stirs -- and you carry no blade. You would be crushed."
   echo "Flee to the armoury and run  ./sword  before you wake it."
   exit 1
 fi
-echo "You face the guardian with $HP HP. (A potion in the armoury mends you to 15.)"
+HPF=".hp-$(basename $0)"                 # R45: per-creature wound file
+MHP=18
+if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi   # R45: resume a guardian you wounded then fled
+BON=$(( ATK + 2 ))     # the short sword grants +2 to hit
+if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
+echo "You face the guardian. (A potion in the armoury mends you to 15.)"
 
 gameover() {
   echo
-  echo "The guardian's fist falls like a collapsing wall. The dark takes you..."
+  echo -e "\e[1;31mThe guardian's fist falls like a collapsing wall. The dark takes you...\e[0m"
   unset I
   unset HP
   $SHELL
 }
 
 fight() {
-  echo -n "Strike!  (type a number and press Enter)  "
-  read NUM
-  YOU=$(( NUM % 7 + RANDOM % 6 + 2 ))
-  FOE=$(( RANDOM % 10 ))
-  echo "Your blow lands for $YOU.  The guardian answers for $FOE."
-  if [ "$YOU" -gt "$FOE" ]; then
+  echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mGuardian HP\e[0m \e[1;31m$MHP/18\e[0m"
+  echo -n "Strike  (Enter to swing, type  run  to flee):  "
+  read SWING
+  case "$SWING" in
+    run|RUN|Run|r|R|flee|Flee)
+      AOO=$(( RANDOM % 20 + 1 ))
+      if [ "$(( AOO + 3 ))" -ge AC ]; then
+        let HP=HP-5
+        export HP
+        echo -e "\e[1;31mYou turn to flee -- the guardian's fist catches you for 5!\e[0m  HP now $HP."
+        if [ "$HP" -le 0 ]; then gameover; return; fi
+      else
+        echo -e "\e[2mYou break away clean; the guardian's swing misses.\e[0m"
+      fi
+      echo -n "$MHP" > "$HPF"   # R45: the guardian keeps its wounds
+      echo -e "\e[1;33mYou flee the chamber guardian. It still looms in the dark.\e[0m"
+      return
+    ;;
+  esac
+  ROLL=$(( RANDOM % 20 + 1 ))
+  TOTAL=$(( ROLL + BON ))
+  if [ "$TOTAL" -ge 12 ]; then
+    HIT=$(( RANDOM % 6 + 1 ))
+    MHP=$(( MHP - HIT ))
+    echo -e "You roll \e[36md20=$ROLL\e[0m +$BON = $TOTAL vs AC 12  \e[1;32m->  HIT for $HIT!\e[0m"
+  else
+    echo -e "You roll \e[36md20=$ROLL\e[0m +$BON = $TOTAL vs AC 12  \e[2m->  miss.\e[0m"
+  fi
+  if [ "$MHP" -le 0 ]; then
     echo
-    echo "CRACK -- the stone guardian shatters into rubble!"
+    echo -e "\e[1;33mCRACK -- the stone guardian shatters into rubble!\e[0m"
     cat << 'EOF' > treasure
 #!/bin/bash
-if grep --quiet coins <<< "$I"; then
-  echo "Only grey dust remains among the rubble."
-else
-  echo "Among the broken stone: a purse of gold coins! Into the backpack they go."
-  export I="coins,$I"
-fi
+let GOLD=GOLD+25
+export GOLD
+echo "Among the broken stone: a purse of 25 gold coins! (Total: $GOLD gp.)"
+rm -f "$0"
 EOF
     chmod +x treasure
+    rm -f "$HPF"   # R45: clear the wound memory once it is rubble
     mv statue rubble
     echo "Something glints in the debris. Try:   ./treasure"
-  else
+    return
+  fi
+  MROLL=$(( RANDOM % 20 + 1 ))
+  MTOTAL=$(( MROLL + 3 ))
+  if [ "$MTOTAL" -ge AC ]; then
     let HP=HP-5
     export HP
-    echo "Stone smashes through your guard. HP is now $HP."
-    if [ "$HP" -le 0 ]; then
-      gameover
-    else
-      fight
-    fi
+    echo -e "The guardian rolls \e[36md20=$MROLL\e[0m +3 = $MTOTAL vs your AC $AC  \e[1;31m->  HIT for 5!\e[0m"
+    if [ "$HP" -le 0 ]; then gameover; return; fi
+  else
+    echo -e "The guardian rolls \e[36md20=$MROLL\e[0m +3 = $MTOTAL vs your AC $AC  \e[2m->  miss.\e[0m"
   fi
+  fight
 }
 
 fight

@@ -56,9 +56,11 @@
   function z2(n) { return (n < 10 ? '0' : '') + n; }
   function lsDate(d) { return MON[d.getMonth()] + ' ' + padL(d.getDate(), 2) + ' ' + z2(d.getHours()) + ':' + z2(d.getMinutes()); }
   function lsMode(node) {
-    if (NS.vfs.isDir(node)) return 'drwxr-xr-x';
     if (NS.vfs.isLink(node)) return 'lrwxrwxrwx';
-    return NS.vfs.isExec(node) ? '-rwxr-xr-x' : '-rw-r--r--';
+    var type = NS.vfs.isDir(node) ? 'd' : '-';
+    var m = NS.vfs.modeOf(node);                    // R24: reflect the REAL owner/other rwx bits
+    function rwx(b) { return (b & 4 ? 'r' : '-') + (b & 2 ? 'w' : '-') + (b & 1 ? 'x' : '-'); }
+    return type + rwx((m >> 6) & 7) + rwx((m >> 3) & 7) + rwx(m & 7);
   }
   function lsSize(node) { return NS.vfs.isDir(node) ? 4096 : NS.vfs.isLink(node) ? (node.target || '').length : (node.content || '').length; }
   function lsNlink(node) { if (!NS.vfs.isDir(node)) return 1; var n = 2, ch = node.children; for (var k in ch) if (NS.vfs.isDir(ch[k])) n++; return n; }
@@ -123,10 +125,10 @@
     }
     function renderLong(entries) {
       if (!entries.length) return '';
-      var owner = ctx.env.USER || 'adventurer';
       var rows = entries.map(function (e) {
+        var own = NS.vfs.ownerOf(e.node);           // R24: the node's real owner, not the viewer
         return {
-          mode: lsMode(e.node), nlink: String(lsNlink(e.node)), owner: owner, group: owner,
+          mode: lsMode(e.node), nlink: String(lsNlink(e.node)), owner: own, group: own,
           size: human ? humanSize(lsSize(e.node)) : String(lsSize(e.node)), date: lsDate(LS_TIME),
           name: lsPaint(e.name, e.node, useColor) + lsClass(e.node, classifyOn) + (NS.vfs.isLink(e.node) ? ' -> ' + e.node.target : '')
         };

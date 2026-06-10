@@ -54,7 +54,9 @@
 
   function renderInv() {
     var items = NS.state.inventory();
-    invEl.innerHTML = items.length ? items.map(chip).join('') : '<div class="bq-inv-empty">empty</div>';
+    var gold = parseInt(NS.state.session.env.GOLD, 10) || 0;     // R34: gold sits atop the backpack
+    var goldRow = '<div class="bq-gold"><svg viewBox="0 0 16 16" aria-hidden="true">' + glyph('coins') + '</svg><b>' + gold + '</b> gp</div>';
+    invEl.innerHTML = goldRow + (items.length ? items.map(chip).join('') : '<div class="bq-inv-empty">empty</div>');
   }
 
   // ── minimap (R16): discovered rooms as a `tree`-style directory listing,

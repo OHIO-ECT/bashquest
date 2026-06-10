@@ -14,8 +14,9 @@
 (function (NS) {
   'use strict';
 
-  // Rogue's monster line-up, easy -> deadly (lvl_mons order). roll = the foe's
-  // attack die; dmg = HP lost on a miss.
+  // Rogue's monster line-up, easy -> deadly (lvl_mons order). The 3rd value is
+  // the foe's damage magnitude; d20 AC/HP/to-hit (R36) are derived by index in
+  // addMonster (the 2nd value is legacy and no longer read).
   var MONSTERS = [
     ['kestrel', 5, 2], ['emu', 5, 2], ['bat', 6, 2], ['snake', 6, 3], ['hobgoblin', 7, 3],
     ['ice monster', 7, 3], ['rattlesnake', 7, 4], ['orc', 8, 4], ['zombie', 8, 4], ['leprechaun', 8, 3],
@@ -214,16 +215,23 @@
     function addMonster(roomPath, i, total, mult) {
       var idx = Math.floor((i / Math.max(1, total - 1)) * (MONSTERS.length - 1)) + rng.range(-1, 2);
       if (idx < 0) idx = 0; if (idx >= MONSTERS.length) idx = MONSTERS.length - 1;
-      var m = MONSTERS[idx], name = m[0], roll = m[1], dmg = Math.max(1, Math.round(m[2] * dmgScale * (mult || 1)));
-      var reward = rng.chance(0.5) ? rng.pick(GEMS) : 'gold';
-      exe(roomPath + '/' + fileize(name), monsterScript(name, fileize(name), roll, dmg, reward));
+      var m = MONSTERS[idx], name = m[0];
+      var st = {                                                            // R36 d20 stats (R40 will tune the full roster)
+        ac: 11 + Math.round(idx * 0.36),                                    // ascending AC 11..20
+        hp: Math.max(2, Math.round((3 + idx * 0.9) * (mult || 1))),         // HP pool
+        th: Math.floor(idx / 3),                                           // to-hit bonus 0..8
+        dmg: Math.max(1, Math.round(m[2] * dmgScale * (mult || 1)))         // damage magnitude
+      };
+      var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;       // null reward => a gold drop (R34)
+      var goldAmt = 3 + rng.range(0, 6 + idx);
+      exe(roomPath + '/' + fileize(name), monsterScript(name, fileize(name), st, reward, goldAmt));
     }
     function addPotion(roomPath) {
       var color = rng.pick(potionColors);
       exe(roomPath + '/' + color + '-potion', potionScript(color, potionMap[color]));
     }
     function addTreasure(roomPath, i) {
-      if (rng.chance(0.4)) { exe(roomPath + '/gold', treasureScript('a scatter of gold coins', 'gold')); }
+      if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(rng.range(5, 20 + i * 3))); }   // R34: numeric gold
       else { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript('a glittering ' + g, g)); }
     }
     function addWeapon(roomPath) { var w = rng.pick(WEAPONS); exe(roomPath + '/' + w, pickupScript('a well-balanced ' + w, w, 'You heft it. Your strikes will bite harder.')); }
@@ -244,7 +252,9 @@
       ' cd  into a room,  cd ..  to return -- and descend, floor by floor.\n\n' +
       'Far below waits the Amulet of Bash. Take it, then carry it back to these\n' +
       ' stairs*  and climb out to win. Some rooms hold a  hint  -- read it with\n' +
-      ' cat hint . Beware: the deeper you go, the deadlier the dark.\n';
+      ' cat hint . Beware: the deeper you go, the deadlier the dark.\n\n' +
+      'This entrance is safe. Wounded? Rest here -- press Enter on an empty line\n' +
+      'to recover 1 HP a second, until you are whole again.\n';
   }
   // A floor landing (Floor 2+). Identical in tone whether it is the true
   // descent or not, so the maze stays real (R25); it just frames the floor.
@@ -287,51 +297,101 @@
       '  echo\n' +
       '  echo "Now retrace your steps ( cd .. , again and again ) to the entrance"\n' +
       '  echo "and run  ./stairs  to climb out and win."\n' +
-      'fi\n';
+      'fi\n' +
+      'rm -f "$0"\n';                            // R35: the pedestal is bare once taken
   }
-  function monsterScript(name, fname, roll, dmg, reward) {
+  // R36 d20 combat body, shared by generated monsters and the warden gate.
+  // st = {ac, hp, th, dmg}. Each round: PC rolls d20 + ATK + weapon bonus vs
+  // the foe's AC; on a hit, roll weapon damage off its HP pool. Then the foe
+  // rolls d20 + its to-hit vs the PC's $AC. Attrition until one HP <= 0.
+  // `victory` is the bash that runs the instant the foe drops (before return).
+  function d20Body(name, st, victory, gameoverMsg) {
+    // ANSI colours (rendered by terminal.js SGR): green = your hits, red = the
+    // foe's, cyan = the die, dim = misses, bold = the HP summary line.
+    var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
     return '#!/bin/bash\n' +
-      'WEAPON=0; ARMOR=0\n' +
-      'if grep --quiet -E "sword|blade|mace|axe|spear|rapier" <<< "$I"; then WEAPON=3; fi\n' +
-      'if grep --quiet -E "leather|mail|plate|armour" <<< "$I"; then ARMOR=2; fi\n' +
-      'gameover() {\n' +
-      '  echo\n' +
-      '  echo "You were slain by a ' + name + '. The dark claims you..."\n' +
-      '  unset I\n' +
-      '  unset HP\n' +
-      '  $SHELL\n' +
-      '}\n' +
+      '# d20 combat (R36): you and the ' + name + ' trade attack rolls vs AC.\n' +
+      'HPF=".hp-$(basename $0)"\n' +                         // R45: per-creature wound file, unique even if a room holds several foes
+      'MHP=' + st.hp + '\n' +
+      'if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi\n' +     // R45: resume a foe you wounded then fled
+      'WATK=0; WDMG=3\n' +                                   // unarmed: +0 to hit, 1d3 damage
+      'if grep --quiet -E "sword|blade|mace|axe|spear|rapier|dagger" <<< "$I"; then WATK=2; WDMG=6; fi\n' +
+      'BON=$(( ATK + WATK ))\n' +
+      'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
-      '  echo -n "Strike the ' + name + '! (type a number) "\n' +
-      '  read NUM\n' +
-      '  YOU=$(( NUM % 5 + RANDOM % 6 + WEAPON + 1 ))\n' +
-      '  FOE=$(( RANDOM % ' + roll + ' ))\n' +
-      '  echo "You hit for $YOU.  The ' + name + ' hits for $FOE."\n' +
-      '  if [ "$YOU" -gt "$FOE" ]; then\n' +
+      '  echo -e "  ' + DIM + 'Your HP' + RST + ' ' + GRN + '$HP/$MAXHP' + RST + '     -     ' + DIM + cap(name) + ' HP' + RST + ' ' + RED + '$MHP/' + st.hp + RST + '"\n' +
+      '  echo -n "Strike the ' + name + '   (Enter to swing, type  run  to flee):  "\n' +
+      '  read SWING\n' +
+      // R45: RUN AWAY! -- fleeing provokes one free Attack of Opportunity
+      '  case "$SWING" in\n' +
+      '    run|RUN|Run|r|R|flee|Flee)\n' +
+      '      AOO=$(( RANDOM % 20 + 1 ))\n' +
+      '      if [ "$(( AOO + ' + st.th + ' ))" -ge AC ]; then\n' +
+      '        WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
+      '        let HP=HP-WOUND\n' +
+      '        export HP\n' +
+      '        echo -e "' + RED + 'You turn to flee -- the ' + name + ' takes a free swing and HITS for $WOUND!' + RST + '  HP now $HP."\n' +
+      '        if [ "$HP" -le 0 ]; then gameover; return; fi\n' +
+      '      else\n' +
+      '        echo -e "' + DIM + 'You break away clean; the ' + name + "'s parting blow misses." + RST + '"\n' +
+      '      fi\n' +
+      '      echo -n "$MHP" > "$HPF"\n' +                     // R45: the foe keeps the damage it took
+      '      echo -e "' + YEL + 'You flee the ' + name + '. It still stands, watching you go.' + RST + '"\n' +
+      '      return\n' +
+      '    ;;\n' +
+      '  esac\n' +
+      '  ROLL=$(( RANDOM % 20 + 1 ))\n' +
+      '  TOTAL=$(( ROLL + BON ))\n' +
+      '  if [ "$TOTAL" -ge ' + st.ac + ' ]; then\n' +
+      '    HIT=$(( RANDOM % WDMG + 1 ))\n' +
+      '    MHP=$(( MHP - HIT ))\n' +
+      '    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + st.ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n' +
+      '  else\n' +
+      '    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + st.ac + '  ' + DIM + '->  miss.' + RST + '"\n' +
+      '  fi\n' +
+      '  if [ "$MHP" -le 0 ]; then\n' +
       '    echo\n' +
-      '    echo "The ' + name + ' falls!"\n' +
+      victory +
+      '    rm -f "$HPF"\n' +                                 // R45: clear the wound memory on death
+      '    return\n' +
+      '  fi\n' +
+      '  MROLL=$(( RANDOM % 20 + 1 ))\n' +
+      '  MTOTAL=$(( MROLL + ' + st.th + ' ))\n' +
+      '  if [ "$MTOTAL" -ge AC ]; then\n' +
+      '    WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
+      '    let HP=HP-WOUND\n' +
+      '    export HP\n' +
+      '    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + st.th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '"\n' +
+      '    if [ "$HP" -le 0 ]; then gameover; return; fi\n' +
+      '  else\n' +
+      '    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + st.th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n' +
+      '  fi\n' +
+      '  fight\n' +
+      '}\n' +
+      'fight\n';
+  }
+  function monsterScript(name, fname, st, reward, goldAmt) {
+    var spoils = reward
+      ? 'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
+        '  echo "You have already taken the ' + reward + '."\n' +
+        'else\n' +
+        '  echo "You loot ' + reward + ' from the ' + name + '."\n' +
+        '  export I="' + reward + ',$I"\n' +
+        'fi\n'
+      : 'let GOLD=GOLD+' + goldAmt + '\n' +                       // R34: gold drop
+        'export GOLD\n' +
+        'echo "You loot ' + goldAmt + ' gold from the ' + name + '. (Total: $GOLD gp.)"\n';
+    var victory = '    echo "The ' + name + ' falls!"\n' +
       "    cat << 'EOF' > spoils\n" +
       '#!/bin/bash\n' +
-      'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
-      '  echo "You have already taken the ' + reward + '."\n' +
-      'else\n' +
-      '  echo "You loot ' + reward + ' from the ' + name + '."\n' +
-      '  export I="' + reward + ',$I"\n' +
-      'fi\n' +
+      spoils +
+      'rm -f "$0"\n' +                          // R35: the spoils vanish once collected
       'EOF\n' +
       '    chmod +x spoils\n' +
       '    mv ' + fname + ' carcass\n' +
-      '    echo "It dropped something. Try:  ./spoils"\n' +
-      '  else\n' +
-      '    let "WOUND = ' + dmg + ' - ARMOR"\n' +
-      '    if [ "$WOUND" -lt 1 ]; then WOUND=1; fi\n' +
-      '    let HP=HP-WOUND\n' +
-      '    export HP\n' +
-      '    echo "Wounded for $WOUND!  HP now $HP."\n' +
-      '    if [ "$HP" -le 0 ]; then gameover; else fight; fi\n' +
-      '  fi\n' +
-      '}\n' +
-      'fight\n';
+      '    echo "It dropped something. Try:  ./spoils"\n';
+    return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...');
   }
   function potionScript(color, fx) {
     var name = fx[0], hp = fx[1], msg = fx[2], harm = fx[3];
@@ -353,7 +413,8 @@
           '  fi\n';
       }
     }
-    body += 'else\n  echo "You leave the ' + color + ' potion untouched."\nfi\n';
+    body += '  rm -f "$0"\n' +                  // R35: a drunk potion is consumed
+      'else\n  echo "You leave the ' + color + ' potion untouched."\nfi\n';
     return body;
   }
   function treasureScript(flavor, item) {
@@ -363,7 +424,16 @@
       'else\n' +
       '  echo "You find ' + flavor + ' and pocket it."\n' +
       '  export I="' + item + ',$I"\n' +
-      'fi\n';
+      'fi\n' +
+      'rm -f "$0"\n';                            // R35: collected loot leaves the room
+  }
+  // R34: a pile of gold adds to the running $GOLD total (a currency, not a chip).
+  function goldScript(amount) {
+    return '#!/bin/bash\n' +
+      'let GOLD=GOLD+' + amount + '\n' +
+      'export GOLD\n' +
+      'echo "You scoop up ' + amount + ' gold. (Total: $GOLD gp.)"\n' +
+      'rm -f "$0"\n';
   }
   function pickupScript(flavor, item, note) {
     return '#!/bin/bash\n' +
@@ -372,43 +442,26 @@
       'else\n' +
       '  echo "You find ' + flavor + '. ' + note + '"\n' +
       '  export I="' + item + ',$I"\n' +
-      'fi\n';
+      'fi\n' +
+      'rm -f "$0"\n';                            // R35
   }
   // R30: a spellstone teaches one command (a "spell") when touched.
   function spellstoneScript(spell) {
     return '#!/bin/bash\n' +
       'echo "A rune-etched spellstone hums underfoot. As you touch it, knowledge floods in."\n' +
-      'bq-learn ' + spell + '\n';
+      'bq-learn ' + spell + '\n' +
+      'echo "The spellstone crumbles to dust, its lesson spent."\n' +
+      'rm -f "$0"\n';                            // R35: the spellstone is consumed once used
   }
   // R24/R27: a warden guards a locked strongbox. Beating it surrenders the
   // username + password (bq-reveal); the strongbox itself is owned by that
   // user with mode 0700, so only after  su <user>  can you  ./strongbox .
   function wardenScript(guard, floor, total, dmgScale) {
-    var dmg = Math.max(2, Math.round(4 * dmgScale));
-    return '#!/bin/bash\n' +
-      'WEAPON=0\n' +
-      'if grep --quiet -E "sword|blade|mace|axe|spear|rapier" <<< "$I"; then WEAPON=3; fi\n' +
-      'gameover() { echo; echo "The warden cuts you down. The dark claims you..."; unset I; unset HP; $SHELL; }\n' +
-      'fight() {\n' +
-      '  echo -n "Strike the warden! (type a number) "\n' +
-      '  read NUM\n' +
-      '  YOU=$(( NUM % 5 + RANDOM % 6 + WEAPON + 1 ))\n' +
-      '  FOE=$(( RANDOM % 9 ))\n' +
-      '  echo "You hit for $YOU.  The warden answers for $FOE."\n' +
-      '  if [ "$YOU" -gt "$FOE" ]; then\n' +
-      '    echo\n' +
-      '    echo "The warden falls, and with its last breath surrenders its secret."\n' +
+    var st = { ac: 12, hp: 10, th: 2, dmg: Math.max(2, Math.round(3 * dmgScale)) };
+    var victory = '    echo "The warden falls, and with its last breath surrenders its secret."\n' +
       '    bq-reveal ' + guard + '\n' +
-      '    mv warden carcass\n' +
-      '  else\n' +
-      '    let HP=HP-' + dmg + '\n' +
-      '    if [ "$HP" -lt 0 ]; then HP=0; fi\n' +
-      '    export HP\n' +
-      '    echo "Wounded for ' + dmg + '!  HP now $HP."\n' +
-      '    if [ "$HP" -le 0 ]; then gameover; else fight; fi\n' +
-      '  fi\n' +
-      '}\n' +
-      'fight\n';
+      '    mv warden carcass\n';
+    return d20Body('warden', st, victory, 'The warden cuts you down. The dark claims you...');
   }
   function strongboxScript(reward, guard) {
     return '#!/bin/bash\n' +
@@ -417,7 +470,8 @@
       'else\n' +
       '  echo "The strongbox knows the hand of ' + guard + ' and clicks open: a ' + reward + '!"\n' +
       '  export I="' + reward + ',$I"\n' +
-      'fi\n';
+      'fi\n' +
+      'rm -f "$0"\n';                            // R35: the emptied strongbox is gone
   }
 
   NS.generator = { generate: generate };
