@@ -9,7 +9,7 @@
   'use strict';
   var U = NS.util;
 
-  var outEl, inputEl, promptEl, formEl;
+  var outEl, inputEl, promptEl, formEl, cliEl, mirrorEl;
   var history = [], histIdx = 0, pending = '';
   var running = false;
   var awaitingRead = null;     // resolver fn while a script is blocked on read
@@ -97,7 +97,7 @@
       if (m[2] === 'm') applySGR(m[1]);
     }
     html += spanFor(text.slice(last));
-    outEl.insertAdjacentHTML('beforeend', html);
+    cliEl.insertAdjacentHTML('beforebegin', html);   // output flows in ABOVE the live input line
     scrollToEnd();
   }
   function scrollToEnd() { outEl.scrollTop = outEl.scrollHeight; }
@@ -135,10 +135,22 @@
   function hidePrompt() { promptEl.innerHTML = ''; }
 
   function echoCommand(line) {
-    outEl.insertAdjacentHTML('beforeend', '<div class="bq-echo">' + promptHtml() + U.escapeHtml(line) + '</div>');
+    cliEl.insertAdjacentHTML('beforebegin', '<div class="bq-echo">' + promptHtml() + U.escapeHtml(line) + '</div>');
     scrollToEnd();
   }
-  function echoRead(line) { render(U.escapeHtml ? line + '\n' : line + '\n', ''); }
+
+  // The block cursor: a transparent <input> captures keys while the mirror
+  // span renders the typed text with a reverse-video block at the caret.
+  function updateMirror() {
+    if (!mirrorEl || !inputEl) return;
+    var v = inputEl.value;
+    var pos = inputEl.selectionStart;
+    if (pos == null || pos < 0) pos = v.length;
+    var before = v.slice(0, pos), at = v.slice(pos, pos + 1), after = v.slice(pos + 1);
+    mirrorEl.innerHTML = U.escapeHtml(before) +
+      '<span class="bq-cursor">' + (at ? U.escapeHtml(at) : ' ') + '</span>' +
+      U.escapeHtml(after);
+  }
 
   // ── submit ──────────────────────────────────────────────────────────
   async function onSubmit(e) {
@@ -146,7 +158,7 @@
     var val = inputEl.value;
 
     if (awaitingRead) {                               // feed a blocked `read`
-      inputEl.value = '';
+      inputEl.value = ''; updateMirror();
       render(U.escapeHtml(val) + '\n', '');
       var r = awaitingRead; awaitingRead = null;
       r(val);
@@ -154,7 +166,7 @@
     }
     if (running) return;
 
-    inputEl.value = '';
+    inputEl.value = ''; updateMirror();
     echoCommand(val);
     if (val.trim() !== '') { history.push(val); }
     histIdx = history.length; pending = '';
@@ -184,7 +196,7 @@
       complete();
     }
   }
-  function moveCaretEnd() { var v = inputEl.value; setTimeout(function () { inputEl.setSelectionRange(v.length, v.length); }, 0); }
+  function moveCaretEnd() { var v = inputEl.value; try { inputEl.setSelectionRange(v.length, v.length); } catch (e) {} updateMirror(); }
 
   function complete() {
     var val = inputEl.value;
@@ -220,21 +232,29 @@
   }
 
   // ── public ──────────────────────────────────────────────────────────
-  function clear() { outEl.innerHTML = ''; }
+  // Clear the transcript but keep the live CLI line (the last child).
+  function clear() { var n; while ((n = outEl.firstChild) && n !== cliEl) outEl.removeChild(n); scrollToEnd(); }
   function focus() { if (inputEl) inputEl.focus(); }
 
   function init() {
     outEl = document.getElementById('bq-output');
     inputEl = document.getElementById('bq-input');
     promptEl = document.getElementById('bq-prompt');
-    formEl = document.getElementById('bq-input-form');
+    cliEl = document.getElementById('bq-cli');
+    mirrorEl = document.getElementById('bq-mirror');
+    formEl = cliEl;
     formEl.addEventListener('submit', onSubmit);
     inputEl.addEventListener('keydown', onKeyDown);
+    // keep the mirror/cursor synced with typing, caret moves, and selection
+    ['input', 'keyup', 'click', 'select'].forEach(function (ev) { inputEl.addEventListener(ev, updateMirror); });
+    inputEl.addEventListener('focus', function () { cliEl.classList.add('focused'); updateMirror(); });
+    inputEl.addEventListener('blur', function () { cliEl.classList.remove('focused'); });
     // clicking anywhere in the terminal focuses the input (unless selecting text)
     document.getElementById('bq-terminal-pane').addEventListener('mouseup', function () {
       if (!String(window.getSelection())) focus();
     });
     refreshPrompt();
+    updateMirror();
     focus();
   }
 

@@ -11,12 +11,14 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | R3 | HUD "status panel" toggle in the menu (show/hide the sidebar) | - | S |
 | R4 | `man <cmd>` shows a one-paragraph in-world man page per taught command | - | S |
 | R5 | Backspace (`\b`) animation support in the renderer (for countdown effects) | - | S |
+| R16 | Make the minimap look like an actual directory tree (indented rows with `├──`/`└──` connectors, like `tree` output) instead of the current depth-column graph - the dungeon IS a directory tree (rework `hud.js` `renderMap`) | - | S |
 | R6 | Vault/Forge branch (hidden, off the entrance): teaches `cp`/`mv`/`rm` via an orb-duplication puzzle + a forge that reforges a blade | - | M |
 | R7 | Garden branch (chapel -> courtyard -> aviary): blessing/curse state files (`.bless`/`.curse`), a fountain that heals or harms, a creature you must feed | R6 | M |
 | R8 | A second combat style (ranged/`$RANDOM` duel) distinct from the statue, in the aviary `hall` | R7 | M |
 | R9 | Library room: a `tome` that teaches `grep`/`find`/`tree` with a randomized multi-page lesson (uses `read` loop + `case`) | R7 | M |
 | R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | - | M |
 | R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | - | M |
+| R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | - | M |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | R6,R7 | L |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | R11 | L |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | R12 | M |
@@ -90,6 +92,10 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   GNU column layout, locale-style sort, colour gated to a TTY (no ANSI leak in
   pipes, single-column when piped); GNU messages/format for `mkdir` / `cp` /
   `mv` / `grep` (multi-file `file:` prefixes) / `wc`. (M)
+- Real terminal feel: the live command line is inline at the END of the output
+  flow (prompt + cursor sit right after the latest output and scroll with it,
+  not a detached bottom bar), with an Ubuntu-coloured prompt and a blinking
+  reverse-video block cursor (transparent input over a mirror span). (M)
 - R1: full SGR set in the terminal renderer - 16 standard/bright colours,
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape

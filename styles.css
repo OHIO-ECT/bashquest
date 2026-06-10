@@ -182,27 +182,31 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
   outline: none;
 }
 
-.bq-input-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 8px 16px 12px;
-  border-top: 1px solid rgba(255,255,255,0.06);
-  font-family: "Cascadia Code", "Consolas", "SF Mono", ui-monospace, "DejaVu Sans Mono", monospace;
-  font-size: 0.95rem;
-}
-.bq-prompt { color: var(--bq-term-dir); white-space: pre; flex-shrink: 0; }
-.bq-input {
-  flex: 1 1 auto;
-  background: transparent;
-  border: none;
-  outline: none;
+/* The command line lives at the END of the output flow (last child of
+   #bq-output), so the prompt + cursor sit right after the latest output and
+   scroll with it - like a real terminal. A transparent <input> captures
+   keystrokes while the mirror span draws the text + a block cursor. */
+.bq-cli { display: flex; align-items: baseline; }
+.bq-prompt { white-space: pre; flex-shrink: 0; }
+.bq-cli-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
+.bq-mirror {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 1.5em;
   color: var(--bq-term-fg);
-  font: inherit;
-  caret-color: var(--bq-term-cursor);
-  min-width: 0;
 }
-.bq-input:disabled { opacity: 0.55; }
+.bq-input {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  background: transparent; border: none; outline: none;
+  color: transparent; caret-color: transparent;   /* real text + caret hidden; mirror shows them */
+  font: inherit; padding: 0; margin: 0;
+}
+.bq-cursor { background: var(--bq-term-fg); color: var(--bq-term-bg); }
+.bq-cli.focused .bq-cursor { animation: bq-blink 1.1s steps(1, end) infinite; }
+.bq-cli:not(.focused) .bq-cursor { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px var(--bq-term-fg); }
+@keyframes bq-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 
 /* echoed command line + output classes */
 .bq-line { white-space: pre-wrap; }

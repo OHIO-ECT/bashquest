@@ -31,12 +31,13 @@
 
   <main id="bq-app" class="bq-app">
     <section class="bq-terminal-pane" id="bq-terminal-pane">
-      <div id="bq-output" class="bq-output" role="log" aria-live="polite" tabindex="0"></div>
-      <form id="bq-input-form" class="bq-input-line" autocomplete="off">
-        <span id="bq-prompt" class="bq-prompt"></span>
-        <input id="bq-input" class="bq-input" type="text" spellcheck="false"
-               autocapitalize="off" autocomplete="off" aria-label="terminal input">
-      </form>
+      <div id="bq-output" class="bq-output" role="log" aria-live="polite" tabindex="0">
+        <form id="bq-cli" class="bq-cli" autocomplete="off"
+          ><span id="bq-prompt" class="bq-prompt"></span><span class="bq-cli-wrap"
+          ><span id="bq-mirror" class="bq-mirror" aria-hidden="true"></span><input
+          id="bq-input" class="bq-input" type="text" spellcheck="false"
+          autocapitalize="off" autocomplete="off" aria-label="terminal input"></span></form>
+      </div>
     </section>
 
     <aside id="bq-hud" class="bq-hud" aria-label="Adventurer status">

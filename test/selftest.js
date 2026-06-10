@@ -8,7 +8,12 @@
   'use strict';
   var NS = window.bashquest;
   function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function outText() { return document.getElementById('bq-output').innerText; }
+  // transcript text only - exclude the live CLI line (now the last child of #bq-output)
+  function outText() {
+    var o = document.getElementById('bq-output'), t = '';
+    for (var n = o.firstChild; n; n = n.nextSibling) { if (n.id === 'bq-cli') continue; t += (n.innerText || n.textContent || ''); }
+    return t;
+  }
 
   async function ready() {
     for (var i = 0; i < 300; i++) { if (NS.ready || NS.bootError) return; await delay(50); }

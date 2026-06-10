@@ -67,9 +67,13 @@ coreutils builtins interpreter game hud terminal theme menu main`.
   'continue'|'reset'}`. `runLine` (terminal) and `runCaptured` (command sub).
 - [src/builtins.js](src/builtins.js) / [src/coreutils.js](src/coreutils.js) -
   shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
-- [src/terminal.js](src/terminal.js) - REPL, streamed ANSI-aware renderer
-  (maps ls's SGR codes to themed spans), history (Up/Down), Tab completion, and
-  `io.readLine()` which suspends a running script for input.
+- [src/terminal.js](src/terminal.js) - REPL, streamed ANSI renderer, history
+  (Up/Down), Tab completion, and `io.readLine()` which suspends a running
+  script for input. The live command line (`#bq-cli`) is the LAST child of the
+  scrolling `#bq-output`, so the prompt + cursor sit at the end of the output
+  flow like a real terminal; output is inserted with
+  `cliEl.insertAdjacentHTML('beforebegin', ...)`. A transparent `<input>` over a
+  mirror span draws the typed text + a reverse-video block cursor (`updateMirror`).
 - [src/hud.js](src/hud.js) - HP bar, inventory chips (procedural SVG), and the
   discovered-rooms minimap (reveals only visited rooms - no pre-spoiling).
 - [src/game.js](src/game.js) - room discovery, `status`/`quest` builtins, the
@@ -98,6 +102,10 @@ coreutils builtins interpreter game hud terminal theme menu main`.
 5. **Authored content stays within the interpreter's supported subset.** We
    control the scripts, so write them to parse cleanly; unsupported syntax must
    degrade to a friendly message, never a crash.
+6. **No whitespace between the `#bq-cli` child tags** in the HTML. `#bq-output`
+   is `white-space: pre-wrap`, so inter-tag newlines/indentation become rendered
+   text nodes that push the input cursor onto its own indented line. Keep the
+   prompt/wrap/mirror/input tags adjacent (see index.html).
 
 ## UX decisions the user has made (don't reverse without asking)
 
