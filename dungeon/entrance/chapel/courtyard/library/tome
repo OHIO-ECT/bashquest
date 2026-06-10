@@ -25,7 +25,7 @@ bq-learn grep
 bq-learn find
 bq-learn tree
 if grep --quiet lore <<< "$I"; then
-  echo "The pressed flower of  lore  is already in your satchel."
+  echo "The pressed flower of  lore  is already in your backpack."
 else
   echo "A pressed flower slips from the pages -- a token of  lore . You keep it."
   export I="lore,$I"

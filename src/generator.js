@@ -15,7 +15,7 @@
   'use strict';
 
   // Rogue's monster line-up, easy -> deadly (lvl_mons order). roll = the foe's
-  // attack die; dmg = vitality lost on a miss.
+  // attack die; dmg = HP lost on a miss.
   var MONSTERS = [
     ['kestrel', 5, 2], ['emu', 5, 2], ['bat', 6, 2], ['snake', 6, 3], ['hobgoblin', 7, 3],
     ['ice monster', 7, 3], ['rattlesnake', 7, 4], ['orc', 8, 4], ['zombie', 8, 4], ['leprechaun', 8, 3],
@@ -327,7 +327,7 @@
       '    if [ "$WOUND" -lt 1 ]; then WOUND=1; fi\n' +
       '    let HP=HP-WOUND\n' +
       '    export HP\n' +
-      '    echo "Wounded for $WOUND!  Vitality now $HP."\n' +
+      '    echo "Wounded for $WOUND!  HP now $HP."\n' +
       '    if [ "$HP" -le 0 ]; then gameover; else fight; fi\n' +
       '  fi\n' +
       '}\n' +
@@ -345,7 +345,7 @@
       // sign-based, NO parens: unquoted "(-5)" lexes as a subshell and breaks
       body += '  let HP=HP' + (hp < 0 ? '-' + Math.abs(hp) : '+' + hp) + '\n' +
         '  export HP\n' +
-        '  echo "Vitality is now $HP."\n';
+        '  echo "HP is now $HP."\n';
       if (harm) {
         body += '  if [ "$HP" -le 0 ]; then\n' +
           '    echo "The poison stops your heart. The dark claims you..."\n' +
@@ -404,7 +404,7 @@
       '    let HP=HP-' + dmg + '\n' +
       '    if [ "$HP" -lt 0 ]; then HP=0; fi\n' +
       '    export HP\n' +
-      '    echo "Wounded for ' + dmg + '!  Vitality now $HP."\n' +
+      '    echo "Wounded for ' + dmg + '!  HP now $HP."\n' +
       '    if [ "$HP" -le 0 ]; then gameover; else fight; fi\n' +
       '  fi\n' +
       '}\n' +

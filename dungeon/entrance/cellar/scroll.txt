@@ -21,4 +21,4 @@ See what you are carrying at any time with:
 
     echo $I
 
-When your satchel is heavier, press on into the  armoury.
+When your backpack is heavier, press on into the  armoury.

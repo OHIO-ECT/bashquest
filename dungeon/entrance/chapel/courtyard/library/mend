@@ -1,5 +1,5 @@
 #!/bin/bash
-# Spell of Mending (R10): a copyable script. Cast it to restore vitality, up
+# Spell of Mending (R10): a copyable script. Cast it to restore HP, up
 # to a ceiling of 20 so it cannot trivialise the deeper fights.
 if [ -z "$HP" ]; then
   echo "You speak the word of mending, but feel no wounds to close."
@@ -8,4 +8,4 @@ fi
 let HP=HP+6
 if [ "$HP" -gt 20 ]; then HP=20; fi
 export HP
-echo "Soft light pours into your wounds and they close. Vitality is now $HP."
+echo "Soft light pours into your wounds and they close. HP is now $HP."

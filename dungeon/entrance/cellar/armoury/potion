@@ -1,10 +1,10 @@
 #!/bin/bash
 # A healing draught. You begin the quest with 10 HP; drinking mends you to 15.
-echo -n "A vial of green draught sits on the rack. Your vitality is $HP HP. Drink it? (y/n) "
+echo -n "A vial of green draught sits on the rack. Your HP is $HP. Drink it? (y/n) "
 read ANS
 if [ "$ANS" = "y" ] || [ "$ANS" = "yes" ]; then
   export HP=15
-  echo "Warmth floods your limbs. Your vitality is mended to 15 HP."
+  echo "Warmth floods your limbs. Your HP is mended to 15."
 else
   echo "You leave the vial untouched."
 fi

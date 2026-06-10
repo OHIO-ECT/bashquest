@@ -9,5 +9,5 @@ the wind draws blood. Loose your first arrow with:
 
 When it asks your aim, answer 1 (high), 2 (level), or 3 (low). Read the
 wind right and your shaft bites deep; read it wrong and the archer
-answers. Bring vitality to spare -- a  mend  spell from the library
+answers. Bring HP to spare -- a  mend  spell from the library
 would not go amiss.

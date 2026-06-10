@@ -1,6 +1,6 @@
 /*
  * Bashquest session state: the shell environment that persists across
- * commands within a single playthrough - inventory ($I), vitality ($HP),
+ * commands within a single playthrough - inventory ($I), HP ($HP),
  * working directory ($PWD), identity ($USER), history, aliases, the
  * directory stack (pushd/popd), and a generation counter bumped on reset.
  *
@@ -22,7 +22,7 @@
       OSTYPE: 'linux-gnu',
       PS1:    '',
       I:      '',              // inventory, comma-separated
-      HP:     '10',            // every adventurer starts with 10 vitality
+      HP:     '10',            // every adventurer starts with 10 HP
       IFS:    ' \t\n'
     };
   }

@@ -1,8 +1,8 @@
 /*
  * Bashquest HUD - the right sidebar. Three panels derived from session
  * state + the VFS, re-rendered on every change event:
- *   - Vitality: an HP bar from $HP (green -> marigold -> red, flash on hit)
- *   - Satchel:  inventory chips from $I, each with a procedural SVG glyph
+ *   - HP:       an HP bar from $HP (green -> marigold -> red, flash on hit)
+ *   - Backpack:  inventory chips from $I, each with a procedural SVG glyph
  *   - Map:      a graph of DISCOVERED rooms only (no pre-spoiling)
  *
  * These mirror the `status` / `quest` builtins, so the CLI and the GUI read

@@ -2,7 +2,7 @@
 # High-hall archer (R8): a RANGED duel, deliberately distinct from the melee
 # statue. You call your aim (1/2/3); $RANDOM is the wind. Match the wind and
 # your arrow bites for 3; miss and the archer answers for a random wound. The
-# foe has its own vitality, so it is a war of attrition, not a single roll.
+# foe has its own HP, so it is a war of attrition, not a single roll.
 if grep --quiet quiver <<< "$I"; then
   echo "The hall is still -- the spectral archer is already scattered to smoke."
   exit 0
@@ -29,7 +29,7 @@ duel() {
     HURT=$(( RANDOM % 4 + 1 ))
     let HP=HP-HURT
     export HP
-    echo "Your shaft drifts on the wind ($WIND); the archer answers for $HURT. Vitality: $HP."
+    echo "Your shaft drifts on the wind ($WIND); the archer answers for $HURT. HP: $HP."
     if [ "$HP" -le 0 ]; then gameover; return; fi
   fi
   if [ "$FOE" -le 0 ]; then

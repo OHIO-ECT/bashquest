@@ -25,7 +25,7 @@ cat scroll.txt
 
 Then look around with `ls`, walk into rooms with `cd`, and follow the scrolls.
 Type `help` for the spell list, `quest` for your current aim, and `status` to
-check your vitality and satchel. The right-hand panels track your HP, what you
+check your HP and backpack. The right-hand panels track your HP, what you
 carry, and a map of where you have been.
 
 ## Run locally

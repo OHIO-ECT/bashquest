@@ -1,6 +1,6 @@
 #!/bin/bash
 # The chamber guardian. A turn-based fight using $RANDOM, arithmetic, and
-# your $HP. Losing all vitality runs $SHELL -- a fresh shell at the entrance.
+# your $HP. Losing all HP runs $SHELL -- a fresh shell at the entrance.
 
 if ! grep --quiet sword <<< "$I"; then
   echo "The stone guardian stirs -- and you carry no blade. You would be crushed."
@@ -31,7 +31,7 @@ fight() {
 if grep --quiet coins <<< "$I"; then
   echo "Only grey dust remains among the rubble."
 else
-  echo "Among the broken stone: a purse of gold coins! Into the satchel they go."
+  echo "Among the broken stone: a purse of gold coins! Into the backpack they go."
   export I="coins,$I"
 fi
 EOF
@@ -41,7 +41,7 @@ EOF
   else
     let HP=HP-5
     export HP
-    echo "Stone smashes through your guard. Vitality is now $HP."
+    echo "Stone smashes through your guard. HP is now $HP."
     if [ "$HP" -le 0 ]; then
       gameover
     else
