@@ -41,7 +41,7 @@
 
   function renderHp() {
     var hp = NS.state.hp();
-    if (hp == null) { hpFill.style.width = '0%'; hpNum.innerHTML = '&mdash;'; lastHp = null; return; }
+    if (hp == null) { hpFill.style.width = '0%'; hpNum.innerHTML = '-'; lastHp = null; return; }
     if (hp > maxHp) maxHp = hp;
     var denom = Math.max(maxHp, 1);
     var ratio = Math.max(0, Math.min(1, hp / denom));

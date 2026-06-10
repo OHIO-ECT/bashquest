@@ -1,12 +1,12 @@
 # Bashquest
 
-**Plundering the CLI** — a fantasy questing game that teaches the Linux/POSIX
+**Plundering the CLI** - a fantasy questing game that teaches the Linux/POSIX
 command line by letting you explore a dungeon with a real shell.
 
 Directories are rooms, `scroll.txt` files are lore, and the glowing items are
 little programs you run. You learn `ls`, `cd`, `cat`, `ls -F`, aliases,
 `./script`, `pwd`, `export` / `$VARS`, `grep`, `find`, `cp`, `mv`, `rm`,
-`chmod` and more — by *doing*, not by reading a manual. Every command you type
+`chmod` and more - by *doing*, not by reading a manual. Every command you type
 is a real command you can use on a real system.
 
 It runs entirely in your browser on a small bash interpreter written in
@@ -30,7 +30,7 @@ carry, and a map of where you have been.
 
 ## Run locally
 
-It is a static site — no build step. Serve the **parent** folder (so the shared
+It is a static site - no build step. Serve the **parent** folder (so the shared
 `../iz.css` resolves the same way it does in production) and open the app:
 
 ```powershell

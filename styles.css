@@ -165,7 +165,17 @@ html[data-theme="dark"] .ect-hamburger-btn:hover { background: var(--bq-accent);
 html[data-theme="dark"] .ect-nav-menu a { color: var(--bq-accent); }
 @media (prefers-color-scheme: dark) { html[data-theme="auto"] .ect-nav-menu a { color: var(--bq-accent); } }
 .ect-nav-menu a:hover { background: var(--sycamore); color: var(--bq-accent-dk); }
-.ect-nav-menu .nav-divider { border-top: 1px solid var(--bq-line); margin: 4px 0; }
+
+/* Settings flyout (opens to the LEFT of the menu, same surface) */
+.bq-menu-sub { position: relative; }
+.bq-menu-sub > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bq-sub-arrow { color: var(--bq-ink-muted); }
+.bq-submenu {
+  display: none; position: absolute; top: -8px; right: 100%; margin-right: 10px;
+  background: var(--bq-surface); border: 2px solid var(--bq-accent);
+  border-radius: 8px; padding: 6px; min-width: 230px; box-shadow: var(--bq-shadow);
+}
+.bq-submenu.open { display: block; }
 
 .ect-nav-menu a[data-act="cycle-dark-mode"],
 .ect-nav-menu a[data-act="hivis"] {
@@ -368,6 +378,17 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
   background: var(--bq-surface); color: var(--bq-ink);
 }
 .bq-ng-err { color: var(--bq-err-fg); font-weight: 600; }
+
+/* ── About modal (hostbound-style centered card) ───────────── */
+.bq-about { text-align: center; }
+.bq-about-logo { height: 44px; display: block; margin: 0 auto 6px; }
+.bq-about h3 { font-size: 0.95rem; margin: 14px 0 4px; color: var(--bq-ink); }
+.bq-about p { margin: 5px 0; color: var(--bq-ink-muted); }
+.bq-about-list { list-style: none; margin: 4px 0; padding: 0; color: var(--bq-ink); }
+.bq-about a { color: var(--bq-accent); text-decoration: none; }
+.bq-about a:hover { text-decoration: underline; }
+.bq-about-cr { font-size: 0.82rem; margin-top: 12px; }
+.bq-about .bq-modal-actions { text-align: center; margin-top: 12px; }
 
 /* ── boot states ───────────────────────────────────────────── */
 .bq-boot-loading, .bq-boot-error {

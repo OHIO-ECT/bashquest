@@ -96,7 +96,7 @@
   // background at boot; the random dungeon is the default adventure).
   function startStarter() {
     if (!starterEntries) {
-      NS.terminal.sys('The original quest is still loading' +
+      NS.terminal.sys('The Bashcrawl quest is still loading' +
         (NS.bootError ? ' (it failed to fetch: ' + NS.bootError + ')' : '') +
         ' - try again in a moment.');
       return;

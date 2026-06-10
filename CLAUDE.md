@@ -104,7 +104,7 @@ menu main`.
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play
-  Original Quest" menu entry can swap dungeons. `NS.ready` is set (and
+  Bashcrawl Quest" menu entry can swap dungeons. `NS.ready` is set (and
   `NS.bootError` on failure) after that fetch settles.
 - **Content** lives in [dungeon/](dungeon/) as plain files + a manifest, NOT in
   JS. It is **clean-room original, MIT** - reproduce mechanics, never copy the
@@ -145,19 +145,31 @@ menu main`.
   fallback, 1.2s checkmark feedback). Shown for random dungeons only
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
+- **Menu rows (top to bottom, NO dividers):** `New Quest`, `Play Bashcrawl
+  Quest`, `Show Quest`, `Show Status`, `Settings` (flyout), `Getting Started`,
+  `About` (user 2026-06-10).
+- **Settings is a flyout submenu** opening to the LEFT of the menu (same
+  ENE-light surface), holding Dark Mode, High Visibility, and Clear All Local
+  Data; it closes whenever the main menu closes (user 2026-06-10).
 - **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on one menu row
   with a state pill.
 - **Menu surface is ENE-light** (white/dark-surface, green border, sycamore
   hover), not iz.css's solid dark-green dropdown.
 - **Never use `…` (ellipsis) in menu entries.** Modal prose may; menu rows
   must not.
-- **Title-case every word in a menu entry** (`New Game`, `Show Quest`,
+- **Title-case every word in a menu entry** (`New Quest`, `Show Quest`,
   `Clear All Local Data`).
 - **Clear All Local Data renders in red** (`.hr-menu-danger`).
+- **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
+  (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
+  2026-06-10), an Inspirations section linking Bashcrawl
+  (gitlab.com/slackermedia/bashcrawl) and Rogue (Wikipedia + the
+  github.com/Davidslv/rogue source mirror), the McClure School
+  link, and a copyright line.
 - **The random dungeon is the default adventure** (boot rolls a fresh Normal
-  one); the hand-authored starter lives behind the `Play Original Quest` menu
+  one); the hand-authored starter lives behind the `Play Bashcrawl Quest` menu
   entry (user 2026-06-10).
-- **`New Game` opens the R20 setup screen** (difficulty ladder + adventure-code
+- **`New Quest` opens the R20 setup screen** (difficulty ladder + adventure-code
   entry), it does NOT start a dungeon directly; boot stays frictionless (no
   modal). The current dungeon's code shows in its banner and in `status`.
 
@@ -205,6 +217,10 @@ $edge='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 
 ## Working style with this user
 
+- **NEVER USE EM DASHES or EN DASHES. EVER.** (user 2026-06-10, emphatic). Not
+  in UI text, docs, comments, or replies - and no `&mdash;`/`&ndash;` HTML
+  entities either (they render as the banned characters). Use a hyphen "-" or
+  rewrite the sentence.
 - **Never commit/push** - the user always does it. (See top of file.)
 - **Auto mode = make the reasonable call and keep going.** Don't ask clarifying
   questions; the user will redirect.

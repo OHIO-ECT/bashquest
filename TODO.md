@@ -118,6 +118,11 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- Menu rework: rows are New Quest / Play Bashcrawl Quest / Show Quest / Show
+  Status / Settings / Getting Started / About - no dividers; Settings is a
+  flyout (opens left) holding Dark Mode, High Visibility, Clear All Local
+  Data. About rebuilt as a hostbound-style centered card with Authors (Bowie,
+  Tong) and an Inspirations section linking Bashcrawl and Rogue. (S)
 - Header rework: tagline "Plundering the CLI" moved to the LEFT next to the
   title (ellipsizes, hides <=720px - menu takes precedence); an Adventure Code
   widget (read-only field + copy icon, random dungeons only) sits left of the
@@ -126,7 +131,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 52/52 assertions
+- Verification: headless-browser `--dump-dom` self-test, 56/56 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon

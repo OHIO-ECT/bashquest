@@ -195,6 +195,33 @@
     check('ng-begin-code', NS.game.seed() === 777 && NS.game.code() === code777 && S.session.env.HP === '8');
     check('codebox-updates', document.getElementById('bq-code-field').value === code777);
 
+    // menu rework: Settings flyout + hostbound-style About with inspirations
+    document.querySelector('[data-act="settings-toggle"]').click();
+    var sub = document.getElementById('bq-settings-menu');
+    check('settings-flyout', sub.classList.contains('open') &&
+      !!sub.querySelector('[data-act="cycle-dark-mode"]') &&
+      !!sub.querySelector('[data-act="hivis"]') &&
+      !!sub.querySelector('[data-act="clear-local"]'));
+    document.querySelector('[data-act="settings-toggle"]').click();
+    check('settings-flyout-closes', !sub.classList.contains('open'));
+
+    document.querySelector('#bq-menu [data-act="about"]').click();
+    await delay(10);
+    var aboutBody = document.getElementById('bq-modal-body').innerHTML;
+    check('about-card', !document.getElementById('bq-modal').hidden &&
+      /slackermedia\/bashcrawl/.test(aboutBody) && /Rogue_\(video_game\)/.test(aboutBody) &&
+      /Davidslv\/rogue/.test(aboutBody) &&
+      /Bruce R\. Tong/.test(aboutBody) && /Douglas R\. Bowie/.test(aboutBody) &&
+      !/Saunders/.test(aboutBody));
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+
+    // user rule: NEVER any em/en dashes anywhere in the rendered app
+    document.querySelector('#bq-menu [data-act="getting-started"]').click();
+    await delay(10);
+    var noDash = !/[–—]/.test(document.body.innerHTML);
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+    check('no-em-en-dashes', noDash);
+
     finish(log, null);
   }
 
