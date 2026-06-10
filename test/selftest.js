@@ -326,11 +326,21 @@
     await T.submit('run'); await flee.catch(function () {});
     check('combat-flee', V.exists(gate.room + '/warden', {}) && !V.exists(gate.room + '/carcass', {}));
     check('foe-keeps-damage', /Warden HP 3\/10/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
+    // R47: defeat the warden via AUTO-ATTACK -- type `auto` once and the fight
+    // resolves itself, no more input. (Also exercises warden victory + cleanup.)
     var wf = T.submit('./warden'); await delay(30);
-    for (var wk = 0; wk < 60; wk++) { if (V.exists(gate.room + '/carcass', {})) break; await T.submit('7'); await delay(10); }
+    await T.submit('auto');
+    for (var wk = 0; wk < 200; wk++) { if (V.exists(gate.room + '/carcass', {})) break; await delay(25); }
     await wf.catch(function () {});
     // victory clears the wound memory: carcass present, the per-creature .hp gone
     check('warden-defeated', V.exists(gate.room + '/carcass', {}) && !V.exists(gate.room + '/.hp-warden', {}));
+    check('auto-attack', V.exists(gate.room + '/carcass', {}));   // it died with no further keypresses
+    // the corpse is plain-text lore (cat carcass), NOT the runnable fight -- so
+    // it cannot be re-run to re-farm XP/loot, and the live warden file is gone.
+    var carcN = V.resolve(gate.room + '/carcass', {});
+    var sCarc = await seg('cat carcass');
+    check('carcass-inert', carcN.ok && carcN.node.type === 'file' && !carcN.node.exec &&
+      /warden/.test(sCarc) && !V.exists(gate.room + '/warden', {}));
     // R46: open the strongbox by RUNNING it as the guard (transient), not by
     // persistently becoming them. Wrong password -> no loot, still yourself.
     var suBad = T.submit('su ' + gate.user + ' ./strongbox'); await delay(30); await T.submit('nope'); await suBad;
@@ -344,6 +354,29 @@
     check('su-persistent', S.session.user === gate.user && sWho.indexOf(gate.user) >= 0);
     await T.submit('su adventurer');
     check('su-back', S.session.user === 'adventurer');
+
+    // ── R39 XP/level + R37 weapons + R38 armor (equip + HUD stats) ──────
+    await T.submit('export XP=0'); await T.submit('export LVL=1'); await T.submit('export ATK=0');
+    await T.submit('export MAXHP=10'); await T.submit('export HP=10');
+    await T.submit('bq-xp 1000');                 // cross one level boundary
+    check('xp-levelup', S.session.env.LVL === '2' && parseInt(S.session.env.MAXHP, 10) === 20 &&
+      parseInt(S.session.env.ATK, 10) === 1 && parseInt(S.session.env.HP, 10) === 20);
+    await T.submit('bq-xp 2500');                 // total 3500 -> jump straight to level 4
+    check('xp-multilevel', S.session.env.LVL === '4' && parseInt(S.session.env.ATK, 10) === 3);
+    // R37: equip a weapon -> damage dice + to-hit land in env and status
+    await T.submit('bq-equip weapon mace 2 4 1 0');
+    check('equip-weapon', S.session.env.WEAPON === 'mace' && S.session.env.WDICE === '2' &&
+      S.session.env.WSIDES === '4' && S.session.env.WBONUS === '1');
+    var sStat = await seg('status');
+    check('status-weapon', /mace 2d4\+1/.test(sStat) && /Level:\s+4/.test(sStat) && /\+3 to hit/.test(sStat));
+    // R38: armor + shield raise AC cumulatively over base 10
+    await T.submit('bq-equip armor leather 2');
+    check('equip-armor', parseInt(S.session.env.AC, 10) === 12 && S.session.env.ARMOR === 'leather');
+    await T.submit('bq-equip shield shield 1');
+    check('equip-shield', parseInt(S.session.env.AC, 10) === 13);
+    // the HUD stat block reflects level / weapon / AC
+    var statsTxt = document.getElementById('bq-stats').textContent;
+    check('hud-stats', /Lv/.test(statsTxt) && /mace/.test(statsTxt) && /13/.test(statsTxt));
 
     // ── R28: find/tree/cat honour permissions on a locked directory ─────
     NS.vfs.mkdirp('/entrance/lockbox', {});

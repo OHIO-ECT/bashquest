@@ -14,15 +14,23 @@
 (function (NS) {
   'use strict';
 
-  // Rogue's monster line-up, easy -> deadly (lvl_mons order). The 3rd value is
-  // the foe's damage magnitude; d20 AC/HP/to-hit (R36) are derived by index in
-  // addMonster (the 2nd value is legacy and no longer read).
+  // R40: the full A-Z Rogue line-up (all 26 letters), tuned for our d20 model
+  // and ordered easy -> deadly (tier 0 = weakest). Each row is
+  // [name, AC, HP, to-hit, dmg-die-sides, XP]. HIGHER AC = harder to hit
+  // (meet-or-beat). XP is the award on defeat (R39: 1000 XP = a level).
+  // Stats are clean-room tuned (inspired by Rogue's relative difficulty, not
+  // copied). addMonster picks a depth-weighted tier so deadlier foes lurk
+  // deeper, once the player has had a chance to gear up.
   var MONSTERS = [
-    ['kestrel', 5, 2], ['emu', 5, 2], ['bat', 6, 2], ['snake', 6, 3], ['hobgoblin', 7, 3],
-    ['ice monster', 7, 3], ['rattlesnake', 7, 4], ['orc', 8, 4], ['zombie', 8, 4], ['leprechaun', 8, 3],
-    ['centaur', 9, 5], ['quagga', 9, 5], ['aquator', 9, 5], ['nymph', 10, 4], ['yeti', 10, 6],
-    ['venus flytrap', 10, 6], ['troll', 11, 7], ['wraith', 11, 6], ['phantom', 12, 7], ['xeroc', 12, 7],
-    ['black unicorn', 12, 8], ['medusa', 13, 8], ['vampire', 13, 9], ['griffin', 14, 9], ['jabberwock', 15, 10], ['dragon', 16, 12]
+    ['kestrel', 11, 3, 0, 2, 1],        ['bat', 11, 3, 0, 2, 2],          ['emu', 11, 4, 0, 3, 2],
+    ['snake', 12, 5, 0, 3, 3],          ['hobgoblin', 12, 6, 1, 4, 4],    ['ice monster', 13, 6, 1, 3, 6],
+    ['orc', 13, 7, 1, 4, 6],            ['zombie', 12, 9, 1, 4, 8],       ['rattlesnake', 13, 7, 2, 4, 10],
+    ['leprechaun', 14, 6, 2, 3, 12],    ['centaur', 14, 9, 2, 5, 17],     ['quagga', 14, 10, 2, 5, 20],
+    ['aquator', 15, 10, 2, 4, 24],      ['nymph', 15, 8, 3, 4, 37],       ['yeti', 15, 11, 3, 6, 50],
+    ['wraith', 16, 11, 3, 5, 55],       ['venus flytrap', 16, 12, 3, 5, 80], ['xeroc', 16, 12, 4, 6, 100],
+    ['phantom', 17, 13, 4, 6, 120],     ['troll', 17, 15, 4, 7, 120],     ['black unicorn', 18, 14, 5, 7, 190],
+    ['medusa', 18, 14, 5, 7, 200],      ['vampire', 18, 16, 5, 8, 350],   ['griffin', 19, 18, 6, 9, 2000],
+    ['jabberwock', 19, 20, 6, 10, 3000],['dragon', 20, 24, 7, 12, 5000]
   ];
   // NOTE: 'vault' is reserved for side-branch rooms, so it must NOT appear here.
   var ROOM_NAMES = ['crypt', 'cavern', 'gallery', 'ossuary', 'hollow', 'warren', 'catacomb', 'grotto', 'reliquary',
@@ -43,8 +51,24 @@
     ['levitation', 0, 'Oh wow -- you are floating in the air!', false]
   ];
   var GEMS = ['agate', 'amethyst', 'carnelian', 'diamond', 'emerald', 'garnet', 'jade', 'opal', 'pearl', 'peridot', 'ruby', 'sapphire', 'topaz', 'zircon'];
-  var WEAPONS = ['blade', 'mace', 'axe', 'spear', 'rapier'];
-  var ARMORS = ['leather', 'ring-mail', 'chain-mail', 'plate'];
+  // R37 weapons: name, damage dice (d s), damage bonus (base +1 plus magical),
+  // to-hit bonus (magical), shop price. Found weapons are non-magical (b=1,h=0);
+  // the shop (R41) will sell magical variants. Drives the d20 damage roll.
+  var WEAPONS = [
+    { n: 'dagger', d: 1, s: 6, b: 1, h: 0, gp: 3 },
+    { n: 'shuriken', d: 1, s: 2, b: 1, h: 0, gp: 5 },
+    { n: 'spear', d: 2, s: 3, b: 1, h: 0, gp: 5 },
+    { n: 'mace', d: 2, s: 4, b: 1, h: 0, gp: 8 },
+    { n: 'short-bow', d: 1, s: 6, b: 1, h: 0, gp: 15 },
+    { n: 'long-sword', d: 3, s: 4, b: 1, h: 0, gp: 15 },
+    { n: 'two-handed-sword', d: 4, s: 4, b: 1, h: 0, gp: 75 }
+  ];
+  // R38 armor + shields: name, AC bonus (cumulative over base 10), shop price.
+  var ARMORS = [
+    { n: 'leather', ac: 2, gp: 5 }, { n: 'ring-mail', ac: 3, gp: 30 }, { n: 'scale-mail', ac: 4, gp: 75 },
+    { n: 'chain-mail', ac: 5, gp: 150 }, { n: 'half-plate', ac: 6, gp: 300 }, { n: 'plate', ac: 8, gp: 700 }
+  ];
+  var SHIELDS = [{ n: 'shield', ac: 1, gp: 10 }, { n: 'large-shield', ac: 2, gp: 40 }];
   var ATMOS = ['damp and echoing', 'cold as a tomb', 'thick with dust', 'lit by no torch', 'silent as the grave',
     'reeking of mildew', 'choked with cobwebs', 'carved from black rock', 'strewn with old bones', 'slick with cave-slime'];
   var SENSE = ['Something skitters in the dark.', 'Water drips somewhere far off.', 'The air tastes of iron.',
@@ -212,18 +236,32 @@
       exe(v + '/hoard', treasureScript('a heap of ' + g1 + 's and ' + g2 + 's', g1));
     }
 
+    // R40: a depth-weighted spawn band (like Rogue's lvl_mons + lev_add). The
+    // band centres on the floor's difficulty, usually picks on-tier, sometimes
+    // easier, rarely a notch harder - and a hard cap keeps end-game horrors off
+    // the early floors.
+    function pickTier(i, total) {
+      var span = MONSTERS.length - 1;
+      var center = (total <= 1) ? span : Math.round(((i - 1) / (total - 1)) * span);
+      var t = center + rng.range(-3, 1);
+      var cap = Math.min(span, center + 2);
+      if (t > cap) t = cap;
+      if (t < 0) t = 0;
+      return t;
+    }
     function addMonster(roomPath, i, total, mult) {
-      var idx = Math.floor((i / Math.max(1, total - 1)) * (MONSTERS.length - 1)) + rng.range(-1, 2);
-      if (idx < 0) idx = 0; if (idx >= MONSTERS.length) idx = MONSTERS.length - 1;
-      var m = MONSTERS[idx], name = m[0];
-      var st = {                                                            // R36 d20 stats (R40 will tune the full roster)
-        ac: 11 + Math.round(idx * 0.36),                                    // ascending AC 11..20
-        hp: Math.max(2, Math.round((3 + idx * 0.9) * (mult || 1))),         // HP pool
-        th: Math.floor(idx / 3),                                           // to-hit bonus 0..8
-        dmg: Math.max(1, Math.round(m[2] * dmgScale * (mult || 1)))         // damage magnitude
+      var tier = pickTier(i, total);
+      if ((mult || 1) > 1) tier = Math.min(MONSTERS.length - 1, tier + 2);   // R40: vault foes are a notch deadlier
+      var m = MONSTERS[tier], name = m[0];
+      var st = {                                                            // R40 d20 stats straight from the tuned roster
+        ac: m[1],
+        hp: Math.max(2, Math.round(m[2] * (mult || 1))),
+        th: m[3],
+        dmg: Math.max(1, Math.round(m[4] * dmgScale * (mult || 1))),
+        xp: Math.max(1, Math.round(m[5] * (mult || 1)))                     // R39: XP award on defeat
       };
       var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;       // null reward => a gold drop (R34)
-      var goldAmt = 3 + rng.range(0, 6 + idx);
+      var goldAmt = 3 + rng.range(0, 6 + tier);
       exe(roomPath + '/' + fileize(name), monsterScript(name, fileize(name), st, reward, goldAmt));
     }
     function addPotion(roomPath) {
@@ -234,8 +272,11 @@
       if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(rng.range(5, 20 + i * 3))); }   // R34: numeric gold
       else { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript('a glittering ' + g, g)); }
     }
-    function addWeapon(roomPath) { var w = rng.pick(WEAPONS); exe(roomPath + '/' + w, pickupScript('a well-balanced ' + w, w, 'You heft it. Your strikes will bite harder.')); }
-    function addArmor(roomPath) { var a = rng.pick(ARMORS); exe(roomPath + '/' + a, pickupScript('a suit of ' + a.replace('-', ' '), a, 'You buckle it on. Blows will hurt less.')); }
+    function addWeapon(roomPath) { var w = rng.pick(WEAPONS); exe(roomPath + '/' + w.n, weaponScript(w)); }
+    function addArmor(roomPath) {
+      if (rng.chance(0.3)) { var s = rng.pick(SHIELDS); exe(roomPath + '/' + s.n, shieldScript(s)); }
+      else { var a = rng.pick(ARMORS); exe(roomPath + '/' + a.n, armorScript(a)); }
+    }
   }
 
   // ── script templates (plain bash, run by the interpreter) ──────────────
@@ -314,15 +355,22 @@
       'HPF=".hp-$(basename $0)"\n' +                         // R45: per-creature wound file, unique even if a room holds several foes
       'MHP=' + st.hp + '\n' +
       'if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi\n' +     // R45: resume a foe you wounded then fled
-      'WATK=0; WDMG=3\n' +                                   // unarmed: +0 to hit, 1d3 damage
-      'if grep --quiet -E "sword|blade|mace|axe|spear|rapier|dagger" <<< "$I"; then WATK=2; WDMG=6; fi\n' +
-      'BON=$(( ATK + WATK ))\n' +
+      'WDICE=${WDICE:-1}; WSIDES=${WSIDES:-3}; WBONUS=${WBONUS:-0}; WHIT=${WHIT:-0}\n' +   // R37: equipped weapon (unarmed = 1d3)
+      'BON=$(( ATK + WHIT ))\n' +
+      'AUTO=0\n' +                                           // R47: auto-attack flag
       'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
       '  echo -e "  ' + DIM + 'Your HP' + RST + ' ' + GRN + '$HP/$MAXHP' + RST + '     -     ' + DIM + cap(name) + ' HP' + RST + ' ' + RED + '$MHP/' + st.hp + RST + '"\n' +
-      '  echo -n "Strike the ' + name + '   (Enter to swing, type  run  to flee):  "\n' +
-      '  read SWING\n' +
+      // R47: auto-attack -- once on, skip the prompt and keep swinging
+      '  if [ "$AUTO" = "1" ]; then\n' +
+      '    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n' +
+      '    sleep 0.4\n' +
+      '    SWING=""\n' +
+      '  else\n' +
+      '    echo -n "Strike the ' + name + '   (Enter to swing, type  auto  to auto-attack,  run  to flee):  "\n' +
+      '    read SWING\n' +
+      '  fi\n' +
       // R45: RUN AWAY! -- fleeing provokes one free Attack of Opportunity
       '  case "$SWING" in\n' +
       '    run|RUN|Run|r|R|flee|Flee)\n' +
@@ -340,11 +388,17 @@
       '      echo -e "' + YEL + 'You flee the ' + name + '. It still stands, watching you go.' + RST + '"\n' +
       '      return\n' +
       '    ;;\n' +
+      '    auto|AUTO|Auto|a|A)\n' +                          // R47: flip auto on, then swing this round too
+      '      AUTO=1\n' +
+      '      echo -e "' + YEL + 'You settle into a relentless rhythm -- attacking until the ' + name + ' falls or you do.' + RST + '"\n' +
+      '    ;;\n' +
       '  esac\n' +
       '  ROLL=$(( RANDOM % 20 + 1 ))\n' +
       '  TOTAL=$(( ROLL + BON ))\n' +
       '  if [ "$TOTAL" -ge ' + st.ac + ' ]; then\n' +
-      '    HIT=$(( RANDOM % WDMG + 1 ))\n' +
+      '    HIT=0; RN=0\n' +                                  // R37: roll the equipped weapon dice (WDICE d WSIDES + WBONUS)
+      '    while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n' +
+      '    HIT=$(( HIT + WBONUS ))\n' +
       '    MHP=$(( MHP - HIT ))\n' +
       '    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + st.ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n' +
       '  else\n' +
@@ -371,6 +425,15 @@
       '}\n' +
       'fight\n';
   }
+  // Leave a corpse where a foe died -- a plain TEXT file you  cat  to examine,
+  // NOT the live combat script. (The old `mv name carcass` renamed the still-
+  // runnable fight: `./carcass` would re-fight at full HP and re-farm XP + loot.)
+  // `cat << 'CARC' > file` writes without the exec bit, so it is read-only lore.
+  function corpse(file, desc) {
+    return "    cat << 'CARC' > " + file + '\n' +
+      desc + '\n' +
+      'CARC\n';
+  }
   function monsterScript(name, fname, st, reward, goldAmt) {
     var spoils = reward
       ? 'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
@@ -383,14 +446,16 @@
         'export GOLD\n' +
         'echo "You loot ' + goldAmt + ' gold from the ' + name + '. (Total: $GOLD gp.)"\n';
     var victory = '    echo "The ' + name + ' falls!"\n' +
+      '    bq-xp ' + (st.xp || 1) + '\n' +       // R39: experience for the kill
       "    cat << 'EOF' > spoils\n" +
       '#!/bin/bash\n' +
       spoils +
       'rm -f "$0"\n' +                          // R35: the spoils vanish once collected
       'EOF\n' +
       '    chmod +x spoils\n' +
-      '    mv ' + fname + ' carcass\n' +
-      '    echo "It dropped something. Try:  ./spoils"\n';
+      corpse('carcass', 'Here lies the ' + name + ', slain by your hand.\nNothing of the fight remains but cooling meat and the smell of iron.') +
+      '    rm -f ' + fname + '\n' +              // R35: the live foe is gone; a carcass you can  cat  is left
+      '    echo "It dropped something ( ./spoils ); the carcass remains ( cat carcass )."\n';
     return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...');
   }
   function potionScript(color, fx) {
@@ -435,15 +500,66 @@
       'echo "You scoop up ' + amount + ' gold. (Total: $GOLD gp.)"\n' +
       'rm -f "$0"\n';
   }
-  function pickupScript(flavor, item, note) {
+  // R37: a found weapon goes in the pack AND auto-equips if your hands are
+  // empty; if you already wield one, you are asked whether to swap. The
+  // equipped slot (WEAPON/WDICE/WSIDES/WBONUS/WHIT) feeds the d20 damage roll.
+  function weaponScript(w) {
+    var nm = w.n.replace(/-/g, ' ');
+    var eq = 'bq-equip weapon ' + w.n + ' ' + w.d + ' ' + w.s + ' ' + w.b + ' ' + w.h;
     return '#!/bin/bash\n' +
-      'if grep --quiet ' + item + ' <<< "$I"; then\n' +
-      '  echo "You already carry ' + flavor + '."\n' +
+      'if grep --quiet "' + w.n + '" <<< "$I"; then\n' +
+      '  echo "You already carry a ' + nm + '."\n' +
       'else\n' +
-      '  echo "You find ' + flavor + '. ' + note + '"\n' +
-      '  export I="' + item + ',$I"\n' +
+      '  echo "You find a well-balanced ' + nm + '  (' + w.d + 'd' + w.s + ' damage)."\n' +
+      '  export I="' + w.n + ',$I"\n' +
+      '  if [ -z "$WEAPON" ]; then\n' +
+      '    ' + eq + '\n' +
+      '  else\n' +
+      '    echo -n "You already wield the $WEAPON. Equip the ' + nm + ' instead? (y/n) "\n' +
+      '    read A\n' +
+      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + ' in your pack."; fi\n' +
+      '  fi\n' +
       'fi\n' +
       'rm -f "$0"\n';                            // R35
+  }
+  // R38: armor and shields raise $AC. Auto-equips an empty slot, else prompts.
+  function armorScript(a) {
+    var nm = a.n.replace(/-/g, ' ');
+    var eq = 'bq-equip armor ' + a.n + ' ' + a.ac;
+    return '#!/bin/bash\n' +
+      'if grep --quiet "' + a.n + '" <<< "$I"; then\n' +
+      '  echo "You already carry ' + nm + '."\n' +
+      'else\n' +
+      '  echo "You find a suit of ' + nm + '  (+' + a.ac + ' AC)."\n' +
+      '  export I="' + a.n + ',$I"\n' +
+      '  if [ -z "$ARMOR" ]; then\n' +
+      '    ' + eq + '\n' +
+      '  else\n' +
+      '    echo -n "You already wear the $ARMOR. Switch to the ' + nm + '? (y/n) "\n' +
+      '    read A\n' +
+      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '."; fi\n' +
+      '  fi\n' +
+      'fi\n' +
+      'rm -f "$0"\n';
+  }
+  function shieldScript(s) {
+    var nm = s.n.replace(/-/g, ' ');
+    var eq = 'bq-equip shield ' + s.n + ' ' + s.ac;
+    return '#!/bin/bash\n' +
+      'if grep --quiet "' + s.n + '" <<< "$I"; then\n' +
+      '  echo "You already carry a ' + nm + '."\n' +
+      'else\n' +
+      '  echo "You find a ' + nm + '  (+' + s.ac + ' AC)."\n' +
+      '  export I="' + s.n + ',$I"\n' +
+      '  if [ -z "$SHIELD" ]; then\n' +
+      '    ' + eq + '\n' +
+      '  else\n' +
+      '    echo -n "You already bear the $SHIELD. Take up the ' + nm + ' instead? (y/n) "\n' +
+      '    read A\n' +
+      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '."; fi\n' +
+      '  fi\n' +
+      'fi\n' +
+      'rm -f "$0"\n';
   }
   // R30: a spellstone teaches one command (a "spell") when touched.
   function spellstoneScript(spell) {
@@ -459,8 +575,10 @@
   function wardenScript(guard, floor, total, dmgScale) {
     var st = { ac: 12, hp: 10, th: 2, dmg: Math.max(2, Math.round(3 * dmgScale)) };
     var victory = '    echo "The warden falls, and with its last breath surrenders its secret."\n' +
+      '    bq-xp 60\n' +                         // R39: a mini-boss is worth a good chunk of XP
       '    bq-reveal ' + guard + '\n' +
-      '    mv warden carcass\n';
+      corpse('carcass', 'Here lies the warden, slain at its post.\nIts ring of keys is spent and its long watch is ended.') +
+      '    rm -f warden\n';
     return d20Body('warden', st, victory, 'The warden cuts you down. The dark claims you...');
   }
   function strongboxScript(reward, guard) {

@@ -85,7 +85,8 @@ menu main`.
   `spells`/`grimoire` (R30) show the spellbook. Hidden `bq-*` builtins (excluded
   from completion/help/grimoire): `bq-victory` (amulet-guarded win window),
   `bq-reveal <user>` (a defeated guardian surrenders creds), `bq-learn <spell>`
-  (content teaches a spell).
+  (content teaches a spell), `bq-xp <n>` (R39 award XP + level up), `bq-equip
+  weapon|armor|shield ...` (R37/R38 set the equipped slot + recompute `$AC`).
 - **Permissions / `su` (R24, R27, R28, R29):** the VFS has an owner+mode model
   (`vfs.canAccess`/`canReach`; owner-vs-other rwx, no groups). Nodes are
   WORLD-OPEN by default - only an explicit `owner`+`mode` locks one, so the
@@ -119,12 +120,48 @@ menu main`.
   gameoverMsg)` builds the loop: each round the PC rolls `d20 + ATK + weapon`
   vs the foe's AC (meet-or-beat hits, then roll weapon damage off the foe's
   `MHP` pool); the foe rolls `d20 + its to-hit` vs `$AC`; attrition until one
-  HP <= 0. `addMonster` derives a monster's `{ac,hp,th,dmg}` from its roster
-  index (R40 will tune the full roster). `monsterScript`/`wardenScript` and the
-  hand-authored `statue` use this; the `archer` (R8) deliberately keeps its
-  DISTINCT ranged-duel mechanic, and `griffon` is a feed puzzle, not combat.
-  Weapon to-hit/damage are an in-script bridge (`grep $I` for a blade) until
-  R37 formalizes equipped weapons. Output is COLOURISED via `echo -e` ANSI
+  HP <= 0. `monsterScript`/`wardenScript` and the hand-authored `statue` use
+  this; the `archer` (R8) deliberately keeps its DISTINCT ranged-duel mechanic,
+  and `griffon` is a feed puzzle, not combat.
+  - **Corpse on death:** victory writes a plain-TEXT `carcass` (statue: `rubble`)
+    describing the dead foe and `rm`s the live creature file. It must NOT be the
+    renamed combat script (the old `mv name carcass` was re-runnable: `./carcass`
+    re-fought at full HP and re-farmed XP + loot). The `generator.corpse(file,
+    desc)` helper here-docs the text with NO exec bit (`cat carcass` to read it;
+    `./carcass` is "Permission denied"). The `archer` instead self-guards (its
+    `grep quiver` check no-ops a re-run). (`carcass-inert` regression test.)
+  - **R40 roster:** the `MONSTERS` table is now the full A-Z Rogue line-up (26
+    entries), difficulty-ordered as `[name, ac, hp, th, dmg-die-sides, xp]`
+    (clean-room tuned, not copied; higher AC = harder to hit). `addMonster`
+    spawns by a DEPTH-WEIGHTED band (`pickTier`): the band centres on the
+    floor's difficulty, usually on-tier, sometimes easier, rarely +1 harder,
+    with a hard cap so a dragon never shows on floor 1. Vault foes get +2 tiers.
+    `st.dmg` is the SINGLE damage-die sides (`RANDOM % dmg + 1`), scaled by
+    `dmgScale`.
+  - **R37 weapons / R38 armor (equipped slots):** found weapons/armor go in
+    `$I` AND auto-equip an empty slot (prompt to swap if one is filled), via the
+    hidden `bq-equip` builtin. Equipped state is env: weapon `WEAPON`/`WDICE`/
+    `WSIDES`/`WBONUS`/`WHIT`; defense `ARMOR`+`AARM`, `SHIELD`+`ASHD` with
+    `AC = 10 + AARM + ASHD` recomputed by `bq-equip`. d20Body to-hit is
+    `BON = ATK + WHIT`; damage rolls `WDICE`d`WSIDES` + `WBONUS` (a real dice
+    loop; unarmed default 1d3 via `${WDICE:-1}` etc.). The generator's
+    `WEAPONS`/`ARMORS`/`SHIELDS` tables carry dice/AC/`gp` price (price is for
+    R41 shops). The starter `sword` calls `bq-equip weapon sword 1 6 0 2` so the
+    HUD reflects it (the `statue` still hard-codes its own `BON=ATK+2`).
+  - **R39 XP/level:** env `XP` (0) + `LVL` (1). The hidden `bq-xp <n>` builtin
+    (called by monster/warden victory blocks) adds XP; every 1000 = a level
+    (max 99), each level +10 `MAXHP` (and heals it) and +1 `ATK`; one big award
+    can cross several levels. Reset to 0/1 each delve via `freshEnv`.
+  - **HUD/status:** a `.bq-stats` block under the HP bar shows `Lv` (XP), `ATK`
+    (`ATK+WHIT`, weapon dice), `AC` (armor+shield) - `hud.js renderStats`,
+    `#bq-stats`. `status` prints the same plus Level/weapon/armor lines.
+  - **R47 auto-attack:** typing `auto`/`a` at the swing prompt sets `AUTO=1`;
+    thereafter the loop SKIPS the `read` and swings every round (a short
+    `sleep 0.4` so it is watchable) until the fight ends one way or the other.
+    There is no mid-auto break (the blocking `read` model can't poll a keypress)
+    - committing to auto is the trade. Wired into `d20Body`, the `statue`, and
+    the `archer` (which repeats `LASTAIM`).
+  Output is COLOURISED via `echo -e` ANSI
   (cyan die, green your hits, red the foe's, dim misses), and each round opens
   with a `Your HP X/$MAXHP  -  <Foe> HP A/B` summary line. `$MAXHP` (env, set
   at dungeon load, clamped up at combat start) drives the player's X/Y.

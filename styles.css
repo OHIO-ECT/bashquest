@@ -319,6 +319,16 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-hp-flash { animation: bq-flash 0.5s ease; }
 @keyframes bq-flash { 0% { background: var(--bq-err-bg); } 100% { background: transparent; } }
 
+/* R37/R38/R39: combat stat lines under the HP bar (Level / Attack / AC) */
+.bq-stats { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.bq-stat { display: flex; align-items: baseline; gap: 8px; font-size: 0.82rem; }
+.bq-stat-k {
+  flex: 0 0 28px; font-weight: 700; font-size: 0.68rem; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--bq-accent);
+}
+.bq-stat-v { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--bq-ink); }
+.bq-stat-sub { font-weight: 400; color: var(--bq-ink-muted); }
+
 /* Inventory chips */
 .bq-inv { display: flex; flex-wrap: wrap; gap: 6px; }
 .bq-inv-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }

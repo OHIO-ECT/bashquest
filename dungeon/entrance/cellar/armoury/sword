@@ -5,5 +5,6 @@ if grep --quiet sword <<< "$I"; then
 else
   echo "You take up a worn but trusty short sword and belt it on."
   export I="sword,$I"
+  bq-equip weapon sword 1 6 0 2   # R37: 1d6, +2 to hit -- matches the chamber statue; HUD/status now show your arm
 fi
 rm -f "$0"   # R35: the rack is empty once you take the blade

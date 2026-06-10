@@ -13,6 +13,7 @@ HPF=".hp-$(basename $0)"                 # R45: per-creature wound file
 MHP=18
 if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi   # R45: resume a guardian you wounded then fled
 BON=$(( ATK + 2 ))     # the short sword grants +2 to hit
+AUTO=0                 # R47: auto-attack flag
 if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
 echo "You face the guardian. (A potion in the armoury mends you to 15.)"
 
@@ -26,8 +27,14 @@ gameover() {
 
 fight() {
   echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mGuardian HP\e[0m \e[1;31m$MHP/18\e[0m"
-  echo -n "Strike  (Enter to swing, type  run  to flee):  "
-  read SWING
+  if [ "$AUTO" = "1" ]; then
+    echo -e "  \e[2m(auto-attacking...)\e[0m"
+    sleep 0.4
+    SWING=""
+  else
+    echo -n "Strike  (Enter to swing, type  auto  to auto-attack,  run  to flee):  "
+    read SWING
+  fi
   case "$SWING" in
     run|RUN|Run|r|R|flee|Flee)
       AOO=$(( RANDOM % 20 + 1 ))
@@ -42,6 +49,10 @@ fight() {
       echo -n "$MHP" > "$HPF"   # R45: the guardian keeps its wounds
       echo -e "\e[1;33mYou flee the chamber guardian. It still looms in the dark.\e[0m"
       return
+    ;;
+    auto|AUTO|Auto|a|A)
+      AUTO=1
+      echo -e "\e[1;33mYou settle into a relentless rhythm -- striking until it shatters or you fall.\e[0m"
     ;;
   esac
   ROLL=$(( RANDOM % 20 + 1 ))
@@ -65,8 +76,13 @@ rm -f "$0"
 EOF
     chmod +x treasure
     rm -f "$HPF"   # R45: clear the wound memory once it is rubble
-    mv statue rubble
-    echo "Something glints in the debris. Try:   ./treasure"
+    # leave a plain-text corpse (cat rubble), NOT the runnable fight script
+    cat << 'RUB' > rubble
+A heap of shattered stone is all that remains of the chamber guardian.
+Dust still drifts in the torchlight where it stood.
+RUB
+    rm -f statue
+    echo "Something glints in the debris ( ./treasure ); the rubble remains ( cat rubble )."
     return
   fi
   MROLL=$(( RANDOM % 20 + 1 ))

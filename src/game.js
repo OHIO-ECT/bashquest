@@ -145,12 +145,17 @@
 
   // ── status / quest builtins ──────────────────────────────────────────
   function printStatus(ctx) {
-    var hp = NS.state.hp(), inv = NS.state.inventory();
+    var hp = NS.state.hp(), inv = NS.state.inventory(), e = ctx.env;
+    var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);   // R37+R39: level bonus + weapon magic
+    var wpn = e.WEAPON ? '  (' + e.WEAPON + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) +
+      ((parseInt(e.WBONUS, 10) || 0) ? '+' + e.WBONUS : '') + ')' : '  (unarmed, 1d3)';
+    var arm = e.ARMOR ? '  (' + e.ARMOR + (e.SHIELD ? ' + ' + e.SHIELD : '') + ')' : (e.SHIELD ? '  (' + e.SHIELD + ')' : '');
     ctx.io.write('\x1b[1m-- Adventurer --\x1b[0m\n');
-    ctx.io.write('  Name:      ' + (ctx.env.USER || 'adventurer') + '\n');
-    ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' HP') + '\n');
-    ctx.io.write('  Attack:    +' + (parseInt(ctx.env.ATK, 10) || 0) + ' to hit\n');   // R36 (R37/R39 raise it)
-    ctx.io.write('  AC:        ' + (parseInt(ctx.env.AC, 10) || 10) + '\n');             // R36 (R38 raises it)
+    ctx.io.write('  Name:      ' + (e.USER || 'adventurer') + '\n');
+    ctx.io.write('  Level:     ' + (parseInt(e.LVL, 10) || 1) + '   (' + (parseInt(e.XP, 10) || 0) + ' XP)\n');   // R39
+    ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '\n');
+    ctx.io.write('  Attack:    +' + atk + ' to hit' + wpn + '\n');   // R36/R37/R39
+    ctx.io.write('  AC:        ' + (parseInt(e.AC, 10) || 10) + arm + '\n');             // R36/R38
     ctx.io.write('  Location:  ' + NS.state.session.cwd + '\n');
     ctx.io.write('  Gold:      ' + (parseInt(ctx.env.GOLD, 10) || 0) + ' gp\n');   // R34
     ctx.io.write('  Backpack:  ' + (inv.length ? inv.join(', ') : '(empty)') + '\n');

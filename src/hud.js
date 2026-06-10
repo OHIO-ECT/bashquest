@@ -11,7 +11,7 @@
 (function (NS) {
   'use strict';
   var U = NS.util;
-  var hpEl, hpFill, hpNum, invEl, mapEl;
+  var hpEl, hpFill, hpNum, statsEl, invEl, mapEl;
   var lastHp = null, maxHp = 0;
 
   // ── procedural item glyphs (no embedded images, per the asset rule) ──
@@ -50,6 +50,27 @@
     hpNum.textContent = hp + ' / ' + denom;
     if (lastHp != null && hp < lastHp) { hpEl.classList.remove('bq-hp-flash'); void hpEl.offsetWidth; hpEl.classList.add('bq-hp-flash'); }
     lastHp = hp;
+  }
+
+  // R37/R38/R39: compact stat readout under the HP bar -- Level (with XP),
+  // Attack (level bonus + equipped-weapon magic), and AC (armor + shield).
+  function renderStats() {
+    if (!statsEl) return;
+    var e = NS.state.session.env;
+    var lvl = parseInt(e.LVL, 10) || 1, xp = parseInt(e.XP, 10) || 0;
+    var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);
+    var ac = parseInt(e.AC, 10) || 10;
+    var wpn = e.WEAPON ? e.WEAPON + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) : 'unarmed';
+    var arm = e.ARMOR || (e.SHIELD ? '' : 'none');
+    if (e.SHIELD) arm = (e.ARMOR ? e.ARMOR + ' + ' : '') + e.SHIELD;
+    function row(label, val, sub) {
+      return '<div class="bq-stat"><span class="bq-stat-k">' + label + '</span>' +
+        '<span class="bq-stat-v">' + U.escapeHtml(val) + (sub ? ' <span class="bq-stat-sub">' + U.escapeHtml(sub) + '</span>' : '') + '</span></div>';
+    }
+    statsEl.innerHTML =
+      row('Lv', String(lvl), xp + ' XP') +
+      row('ATK', '+' + atk, wpn) +
+      row('AC', String(ac), arm);
   }
 
   function renderInv() {
@@ -94,13 +115,14 @@
 
   function render() {
     if (!hpFill) return;
-    renderHp(); renderInv(); renderMap();
+    renderHp(); renderStats(); renderInv(); renderMap();
   }
 
   function init() {
     hpEl = document.querySelector('.bq-hud-hp');
     hpFill = document.getElementById('bq-hp-fill');
     hpNum = document.getElementById('bq-hp-num');
+    statsEl = document.getElementById('bq-stats');
     invEl = document.getElementById('bq-inv');
     mapEl = document.getElementById('bq-map');
     NS.state.onChange(render);

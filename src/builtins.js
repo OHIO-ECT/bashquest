@@ -268,6 +268,55 @@
     ctx.io.write('You commit the  ' + name + '  spell to memory. ( spells  to see your book.)\n');
     return 0;
   }
+  // R39 hidden hook: award XP and apply level-ups. Every 1000 XP = a level
+  // (max 99); each level grants +10 max HP (and heals that much) and +1 to-hit
+  // ($ATK). A single big award can cross several levels at once.
+  function xpB(ctx, args) {
+    var award = parseInt(args[0], 10) || 0;
+    if (award <= 0) return 0;
+    var env = ctx.env;
+    var xp = (parseInt(env.XP, 10) || 0) + award;
+    var lvl = parseInt(env.LVL, 10) || 1;
+    var newLvl = Math.min(99, Math.floor(xp / 1000) + 1);
+    env.XP = String(xp);
+    ctx.io.write('\x1b[2mYou gain ' + award + ' XP.  (' + xp + ' total)\x1b[0m\n');
+    if (newLvl > lvl) {
+      var g = newLvl - lvl;
+      env.MAXHP = String((parseInt(env.MAXHP, 10) || 10) + 10 * g);
+      env.HP = String((parseInt(env.HP, 10) || 0) + 10 * g);
+      env.ATK = String((parseInt(env.ATK, 10) || 0) + g);
+      env.LVL = String(newLvl);
+      ctx.io.write('\x1b[1;33m** You reach level ' + newLvl + '!  Max HP up to ' + env.MAXHP +
+        ', attack now +' + env.ATK + '. **\x1b[0m\n');
+    }
+    NS.state.emit();
+    return 0;
+  }
+  // R37/R38 hidden hook: equip a weapon or armor/shield. The pickup script
+  // passes the item's literal stats; we set the equipped-slot env the combat
+  // loop (BON, damage dice) and the HUD read, recomputing $AC for defense.
+  function recomputeAC(env) { env.AC = String(10 + (parseInt(env.AARM, 10) || 0) + (parseInt(env.ASHD, 10) || 0)); }
+  function equipB(ctx, args) {
+    var slot = args[0], name = args[1], env = ctx.env;
+    if (slot === 'weapon') {
+      env.WEAPON = name;
+      env.WDICE = String(parseInt(args[2], 10) || 1);
+      env.WSIDES = String(parseInt(args[3], 10) || 3);
+      env.WBONUS = String(parseInt(args[4], 10) || 0);
+      env.WHIT = String(parseInt(args[5], 10) || 0);
+      var b = parseInt(env.WBONUS, 10) || 0, h = parseInt(env.WHIT, 10) || 0;
+      ctx.io.write('You equip the ' + name + '  (' + env.WDICE + 'd' + env.WSIDES +
+        (b ? '+' + b : '') + ' damage' + (h ? ', +' + h + ' to hit' : '') + ').\n');
+    } else if (slot === 'armor') {
+      env.ARMOR = name; env.AARM = String(parseInt(args[2], 10) || 0); recomputeAC(env);
+      ctx.io.write('You buckle on the ' + name + '.  AC is now ' + env.AC + '.\n');
+    } else if (slot === 'shield') {
+      env.SHIELD = name; env.ASHD = String(parseInt(args[2], 10) || 0); recomputeAC(env);
+      ctx.io.write('You take up the ' + name + '.  AC is now ' + env.AC + '.\n');
+    } else { return 1; }
+    NS.state.emit();
+    return 0;
+  }
 
   // ── conditionals: [  test  [[ ]] ────────────────────────────────────
   var BINOPS = { '=': 1, '==': 1, '!=': 1, '<': 1, '>': 1, '-eq': 1, '-ne': 1, '-lt': 1, '-le': 1, '-gt': 1, '-ge': 1, '=~': 1 };
@@ -357,7 +406,8 @@
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, su: suB,
     clear: clearB, help: helpB, test: testB, '[': testB, history: historyB,
     status: statusB, quest: questB, spells: spellsB, grimoire: grimoireB,
-    'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB
+    'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
+    'bq-xp': xpB, 'bq-equip': equipB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes };

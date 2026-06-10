@@ -10,6 +10,7 @@ if grep --quiet quiver <<< "$I"; then
 fi
 HPF=".hp-$(basename $0)"                 # R45: per-creature wound file
 FOE=6
+AUTO=0; LASTAIM=2                        # R47: auto-fire flag + last aim called
 if [ -f "$HPF" ]; then FOE=$(cat "$HPF"); fi   # R45: resume an archer you wounded then fled
 if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
 echo "A spectral archer nocks an arrow across the hall. Loose your own!"
@@ -24,8 +25,14 @@ gameover() {
 
 duel() {
   echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mArcher HP\e[0m \e[1;31m$FOE/6\e[0m"
-  echo -n "Call your aim -- 1 high, 2 level, 3 low (or  run  to flee):  "
-  read AIM
+  if [ "$AUTO" = "1" ]; then
+    echo -e "  \e[2m(auto-firing aim $LASTAIM...)\e[0m"
+    sleep 0.4
+    AIM="$LASTAIM"
+  else
+    echo -n "Call your aim -- 1 high, 2 level, 3 low (type  auto  to auto-fire,  run  to flee):  "
+    read AIM
+  fi
   case "$AIM" in
     run|RUN|Run|r|R|flee|Flee)
       HURT=$(( RANDOM % 4 + 1 ))
@@ -37,7 +44,13 @@ duel() {
       echo -e "\e[1;33mYou flee the high hall. The spectral archer still paces it.\e[0m"
       return
     ;;
+    auto|AUTO|Auto|a|A)
+      AUTO=1
+      AIM="$LASTAIM"
+      echo -e "\e[1;33mYou loose arrow after arrow, holding aim $LASTAIM until the duel is done.\e[0m"
+    ;;
   esac
+  LASTAIM="$AIM"
   WIND=$(( RANDOM % 3 + 1 ))
   if [ "$AIM" = "$WIND" ]; then
     FOE=$(( FOE - 3 ))

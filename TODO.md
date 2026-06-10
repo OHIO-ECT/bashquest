@@ -11,14 +11,9 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
 | R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). Pairs with R33's name/`(type)` split | M | - |
-| R39 | XP + leveling: monsters and challenges award XP on defeat; every 1000 XP = a level (max 99), and each level grants +10 max HP and +1 to-hit. Track XP/level in session state, show in the HUD and `status`. Raises the `$ATK` to-hit bonus the d20 combat (R36, shipped) already reads | M | - |
-| R47 | Auto-attack combat option: a way to repeat the LAST attack action every round automatically until combat ends (one side drops or the player flees), so the player is not pressing Enter every round. Wire into the d20 loop (`d20Body`, statue, archer) - e.g. typing `auto`/`a` flips an auto flag that reuses the prior swing; any keypress (or a flee) breaks out | M | - |
 | R42 | Spell "heightening" - a command's advanced SWITCHES are gated: the basic form is free/known, power flags are bought at the shop and added to the spell. PROPOSED split (refine when building): DEFAULT = bare command + most forgiving form (`grep <pat> <file>`, `ls`, `ls -F`, `find -name`, `sed s///`); HEIGHTEN (purchase) = precision/power flags - grep `-i`/`-n`/`-v`/`-o`/`-c`/`-r`/`-E`, ls `-l`/`-a`/`-R`/`-h`, find `-type`/`-maxdepth`/`-exec`, sed `-i`. Principle: bare/forgiving = free; precision, inversion, recursion, in-place = heighten. Needs per-flag gating in the arg parsers | M | R41 |
 | R43 | Shell operators as purchasable "metamagic feats". PROPOSED split (refine when building): DEFAULT = single commands + `;` sequencing; METAMAGIC (buy at shop) = the pipe (\|, the marquee feat), conditional chaining (`&&`, \|\|), redirections (`>`, `>>`, `<`), command substitution (`$()`/backticks), globbing (`*`, `?`), here-docs (`<<`). Principle: one command at a time is free; composing/redirecting/substituting is a bought feat. CAVEAT: gating is lexer/parser-level and must apply ONLY to interactive player input (`runLine`), NOT to authored/generated scripts (`runScript`) - those rely on pipes/redirects heavily | M | R41 |
-| R37 | Weapons: a single equipped slot (one weapon in the backpack = auto-equipped, swap/prompt on a second), feeding the d20 combat's weapon to-hit + damage (R36 currently bridges this with an in-script `grep $I`). Each has damage dice and a shop price - Mace 2d4 / 8gp, Long sword 3d4 / 15, Short bow 1d6 / 15, Dagger 1d6 / 3, Two-handed sword 4d4 / 75, Shuriken 1d2 / 5, Spear 2d3 / 5. Magical weapons +1..+5 (max) add to DAMAGE: a basic weapon is +1 damage, plus its magical bonus (so a +2 mace = 2d4 +1 +2). Show an `Attack` stat in the HUD directly UNDER HP | L | - |
-| R38 | Armor + shields: equipped slots (one armor, one shield = auto-equipped) raising `$AC`, which the d20 combat (R36, shipped) already reads. Base AC 10 with nothing on; bonuses are CUMULATIVE - Leather +2, Ring mail +3, Scale +4, Chain +5, Half-plate +6, Plate +8; Shield +1, Large shield +2. Magical armor adds its bonus on top. Show an `AC` stat in the HUD directly UNDER Attack (so the HUD reads HP, Attack, AC) | L | - |
-| R40 | Pull in all 26 Rogue monsters (A-Z) with stats tuned to our game - AC, HP, to-hit, damage dice, XP award (kestrel/emu/bat... up to dragon; see the Rogue tables). Replace the current K..D roster + the rough `addMonster` index-derived stats (R36). APPEARANCE RATES: gate spawns by FLOOR DEPTH so harder monsters appear later, once the player has had a chance to gear up - a depth-weighted spawn band per floor (like Rogue's `lvl_mons` + `lev_add`). Combine with R33's fun names/`(type)` | L | - |
-| R41 | Shop(s) on the early floors of a dungeon: SELL backpack items for gold and BUY items + spells/commands. Items/spells are ALSO findable as treasure, EXCEPT two that are shop-only at fixed prices: `find` 9999 gp, `sudo` 99999 gp. Everything else gets a price + drop-rate scaled to power (more powerful = rarer AND pricier). Needs a shop UI (room script or modal), a price/scarcity table, and buy/sell wired to `$GOLD` (R34, shipped), the spellbook (R30), and weapons/armor (R37/R38) | L | - |
+| R41 | Shop(s) on the early floors of a dungeon: SELL backpack items for gold and BUY items + spells/commands. Items/spells are ALSO findable as treasure, EXCEPT two that are shop-only at fixed prices: `find` 9999 gp, `sudo` 99999 gp. Everything else gets a price + drop-rate scaled to power (more powerful = rarer AND pricier). Needs a shop UI (room script or modal), a price/scarcity table, and buy/sell wired to `$GOLD` (R34, shipped), the spellbook (R30), and weapons/armor (R37/R38, shipped - tables carry `gp` prices already) | L | - |
 | R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
 | R31 | Richer encounter unlocks + multi-challenge rooms (extends the shipped R24). Add a GROUP layer to the VFS perms (owner/group/other rwx + the adventurer's group memberships), then on victory a challenge unlocks its folder by ONE randomly-chosen method: (a) `chown` the folder to adventurer, (b) `chgrp` it to a group adventurer is already in, (c) add adventurer to a group that the folder allows, (d) hand over a username/pw for `su` (today's method), or (e) grant the adventurer's group rwx on the folder. A room may hold MULTIPLE challenges, each unlocking ONE folder, and the player does NOT know which folder a challenge opens until it is beaten. No treasure in the room can be collected until ALL its challenges are complete. Needs `chgrp`/`groups` (and a `newgrp`/usermod-style add), group bits in `canAccess`, and per-room challenge tracking | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
@@ -40,6 +35,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Fixes (cleanups noticed while building)
 
+- ~~F7: a defeated foe could be re-fought via its corpse.~~ DONE - victory did
+  `mv <name> carcass`, which just RENAMED the live combat script, so `./carcass`
+  (or `./rubble` for the statue) re-ran the whole fight at full HP and re-farmed
+  XP + loot. Now victory writes a plain-TEXT `carcass`/`rubble` describing the
+  dead creature (no exec bit) and `rm`s the live file - the new
+  `generator.corpse()` helper plus the statue's inline here-doc. (`carcass-inert`
+  regression test.)
 - ~~F1: rewrite the hotrack-inherited `CLAUDE.md`.~~ DONE - CLAUDE.md now
   documents the real architecture + UX decisions, and is the project's
   persistent-memory store (never-commit rule recorded there).
@@ -159,6 +161,28 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   them, so a guarded file's rights are untouched); plain `su <user>` still
   becomes them. The warden's hint and the gate flow now teach
   `su <user> ./strongbox`. (M each)
+- R37 + R38 + R39 + R40 + R47 combat depth batch:
+  - R40 roster: the `MONSTERS` table is the full A-Z Rogue line-up (26, tuned
+    `[name, ac, hp, th, dmg, xp]`, clean-room not copied). `addMonster` spawns
+    via a depth-weighted band (`pickTier`) - on-tier mostly, capped so end-game
+    horrors stay off early floors; vault foes +2 tiers.
+  - R37 weapons: a found weapon enters `$I` AND auto-equips an empty slot
+    (prompt to swap otherwise) through the hidden `bq-equip`. Equipped state is
+    env (`WEAPON`/`WDICE`/`WSIDES`/`WBONUS`/`WHIT`); d20 to-hit is `ATK+WHIT`,
+    damage is a real `WDICE`d`WSIDES`+`WBONUS` dice loop (unarmed 1d3). The
+    `WEAPONS` table carries dice + `gp` price (Dagger 1d6/3 ... Two-handed 4d4/75).
+  - R38 armor + shields: `bq-equip armor|shield` sets `ARMOR`/`AARM`,
+    `SHIELD`/`ASHD` and recomputes `AC = 10 + AARM + ASHD` (Leather +2 ... Plate
+    +8; Shield +1, Large +2). `ARMORS`/`SHIELDS` tables carry `gp` price.
+  - R39 XP/level: env `XP`/`LVL`; the hidden `bq-xp <n>` (run by victory blocks)
+    awards XP, every 1000 = a level (max 99, +10 MAXHP and heal + +1 ATK each),
+    multi-level on big awards. Reset each delve.
+  - HUD/status: a `.bq-stats` block under the HP bar shows Lv (XP) / ATK
+    (with weapon dice) / AC (with armor); `status` prints the same.
+  - R47 auto-attack: type `auto`/`a` in combat to flip `AUTO=1`; the loop then
+    skips the prompt and swings each round (short `sleep` to watch) until the
+    fight ends. No mid-auto break (blocking `read` can't poll a keypress).
+    Wired into `d20Body`, the `statue`, and the `archer` (repeats `LASTAIM`). (M/L)
 - R35 collected loot vanishes: a pickup script `rm -f "$0"`s its own file once
   the item is in inventory ($0 resolves to the invoked `./name`), so a looted
   thing leaves the room instead of lingering in `ls`. Applied to the generator
@@ -285,7 +309,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 114/114 assertions
+- Verification: headless-browser `--dump-dom` self-test, 124/124 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon
@@ -298,5 +322,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   branch-linear/forky + fork-depth-weighted, R26 hints some-not-all/
   depth-weighted/breadcrumb-true, R24 warden-gate su flow (treasure locked ->
   warden defeated -> su effective -> treasure looted), R28 find/tree/cat
-  permission denial, R29 whoami effective, R30 spells/grimoire/learn, with the
-  win path searching the floor maze for the amulet), plus screenshots. (M)
+  permission denial, R29 whoami effective, R30 spells/grimoire/learn, R45
+  foe-keeps-damage (resume at saved HP), R47 auto-attack (warden auto-resolves),
+  R39 xp-levelup + multi-level, R37 equip-weapon + status, R38 equip-armor/shield
+  AC, R37/R38/R39 HUD stat block, carcass-inert (a corpse is non-runnable text),
+  with the win path searching the floor maze for the amulet), plus screenshots. (M)
