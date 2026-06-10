@@ -365,27 +365,42 @@ with `HOSTNAME=catacombs`.
 
 ## Verification harness
 
-Headless Edge + `--dump-dom` against an in-page self-test - simpler and more
-deterministic than a hand-rolled CDP client. [test/selftest.js](test/selftest.js)
-(loaded by [selftest.html](selftest.html)) waits for boot, drives the terminal
-like a player, and writes a PASS/FAIL line into `#selftest-result`.
+Headless Edge against an in-page self-test. [test/selftest.js](test/selftest.js)
+(loaded by [test/selftest.html](test/selftest.html)) waits for boot, drives the
+terminal like a player, writes a PASS/FAIL line into `#selftest-result`, AND
+parks the structured result on `window.__selftest = {pass, log, note}` (read
+that via CDP). The harness lives under `test/` (F2); the page carries a
+`<base href="../">` so its repo-root-relative paths (`../iz.css`, `src/*.js`,
+`images/`, and main.js's `dungeon/` fetch) all resolve from `bashquest/`
+unchanged. So a future move is just the move - no per-path rewrite.
 
-**Gotcha:** serve from the **parent** `w:\tools` (not the repo root) so
+**Gotcha:** still serve from the **parent** `w:\tools` (not the repo root) so
 `../iz.css` and `dungeon/` resolve like production. Serving the repo root makes
 `../iz.css` escape the server root and 404 (the header collapses + the menu
-shows by default - that's the symptom).
+shows by default - that's the symptom). The self-test URL is now
+`/bashquest/test/selftest.html`.
+
+**Edge 149 broke `--dump-dom` AND `--screenshot`** (both silently emit nothing
+in `--headless=new`; even a `data:` URL dumps 0 bytes - it is the environment,
+not the page). Read the result over CDP instead: launch with
+`--remote-debugging-port=PORT`, GET `http://localhost:PORT/json`, open the page
+target's `webSocketDebuggerUrl`, and `Runtime.evaluate`
+`JSON.stringify(window.__selftest)` in a poll loop until it is non-null (the
+suite takes ~10s of real time; `--virtual-time-budget` does NOT apply over a
+live WS). A working `System.Net.WebSockets.ClientWebSocket` PowerShell driver
+returned `{"pass":true,"n":124,"fails":[]}`. Pitfalls found: do NOT pre-kill
+`msedge.exe` (it wedges the new instance's devtools server), and parse `/json`
+with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked).
 
 ```powershell
 # from w:\tools
 python -m http.server 8849
 $edge='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-# self-test result:
-& $edge --headless=new --disable-gpu --user-data-dir=$env:TEMP\bq-edge `
-  --virtual-time-budget=12000 --dump-dom http://localhost:8849/bashquest/selftest.html
-# screenshot:
-& $edge --headless=new --disable-gpu --user-data-dir=$env:TEMP\bq-edge `
-  --window-size=1280,840 --virtual-time-budget=9000 `
-  --screenshot=$env:TEMP\bq.png http://localhost:8849/bashquest/index.html
+$port=9361
+& $edge --headless=new --disable-gpu --remote-debugging-port=$port `
+  --user-data-dir=$env:TEMP\bq-edge http://localhost:8849/bashquest/test/selftest.html
+# then over CDP: GET http://localhost:$port/json -> page target ->
+#   Runtime.evaluate JSON.stringify(window.__selftest) until non-null
 ```
 
 ## Working style with this user

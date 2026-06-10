@@ -50,7 +50,9 @@ and `game.js` glue. The dungeon itself ships as plain files under
 seeded into the VFS at load. See [TODO.md](TODO.md) for the backlog.
 
 A headless regression test lives in [test/selftest.js](test/selftest.js)
-(loaded by `selftest.html`); drive it with `msedge --headless --dump-dom`.
+(loaded by [test/selftest.html](test/selftest.html)); serve from `w:\tools` and
+open `/bashquest/test/selftest.html` in headless Edge. It posts its result to
+`window.__selftest` (read it over CDP; see CLAUDE.md for the harness details).
 
 ## License & credits
 

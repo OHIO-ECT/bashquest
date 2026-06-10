@@ -45,9 +45,14 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - ~~F1: rewrite the hotrack-inherited `CLAUDE.md`.~~ DONE - CLAUDE.md now
   documents the real architecture + UX decisions, and is the project's
   persistent-memory store (never-commit rule recorded there).
-- F2: `selftest.html` lives in the repo root as a regression harness; consider
-  moving it under `test/` once a path-rewrite (so `../iz.css` and `dungeon/`
-  resolve from a subdir) is in place. Serve from `w:\tools` to run it today.
+- ~~F2: `selftest.html` lives in the repo root as a regression harness; consider
+  moving it under `test/`.~~ DONE - moved to `test/selftest.html`. Instead of
+  rewriting every path, the page carries a single `<base href="../">` so its
+  repo-root-relative URLs (`../iz.css`, `src/*.js`, `images/`, AND main.js's
+  shared `dungeon/` fetch, which could not be rewritten without breaking
+  index.html) all resolve from `bashquest/` unchanged. Self-test URL is now
+  `/bashquest/test/selftest.html`; still serve from `w:\tools`. Verified via CDP
+  (Edge 149 dropped `--dump-dom`/`--screenshot`): `{pass:true, n:124, fails:[]}`.
 - ~~F6: the `su` "Password: " prompt put the cursor on the NEXT line.~~ DONE -
   `.bq-cli` was `display: flex` (block-level), so the live input always started
   a new line; after a no-newline write (su's `Password:` prompt, any `echo -n`) it

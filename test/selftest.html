@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- This harness now lives in test/, but every resource path below (../iz.css,
+       src/*.js, images/) AND main.js's background dungeon/ fetch are written for
+       the repo root. The base href rewrites all relative URLs to resolve from
+       bashquest/, so the shared scripts run unchanged. Serve from w:\tools and
+       open /bashquest/test/selftest.html. -->
+  <base href="../">
   <title>ECT Bashquest - self test</title>
   <link rel="stylesheet" href="../iz.css">
   <link rel="stylesheet" href="styles.css">
