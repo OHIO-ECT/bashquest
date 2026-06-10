@@ -117,8 +117,18 @@ coreutils builtins interpreter game hud terminal theme menu main`.
 
 `html[data-theme="auto|light|dark"]` + `html.hr-hivis`. CSS variables defined
 three times in styles.css: `:root` (light), `html[data-theme="dark"]`, and
-`@media (prefers-color-scheme: dark) html[data-theme="auto"]`. Terminal + HUD
-colours derive from those tokens.
+`@media (prefers-color-scheme: dark) html[data-theme="auto"]`. The HUD/chrome
+colours derive from those tokens. **Watch out:** the auto-dark block's
+properties are indented 4 spaces (nested in `@media`); a 2-space-indented
+edit/replace_all will silently miss it - keep all three blocks in sync.
+
+The terminal pane is deliberately NOT themed - it always uses the Ubuntu 24.04
+GNOME-Terminal look (aubergine `#300A24` bg, white fg) regardless of light/dark.
+The 16 SGR colours are the Tango palette in `terminal.js` `SGR_PAL` (bold
+brightens fg 0-7, like GNOME's default); `ls` uses Ubuntu dircolors (dirs
+`01;34`, exec `01;32`, links `01;36`); the prompt is the Ubuntu coloured
+`\u@\h:\w$` (user@host bold-green `.bq-pr-uh`, path bold-blue `.bq-pr-wd`),
+with `HOSTNAME=catacombs`.
 
 ## Verification harness
 

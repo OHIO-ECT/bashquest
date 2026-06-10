@@ -69,7 +69,8 @@
     do { v /= 1024; i++; } while (v >= 1024 && i < u.length - 1);
     return (v >= 10 ? String(Math.round(v)) : (Math.ceil(v * 10) / 10).toFixed(1)) + u[i];
   }
-  function lsColor(node) { return NS.vfs.isDir(node) ? '32' : NS.vfs.isLink(node) ? '36' : NS.vfs.isExec(node) ? '33' : null; }
+  // Ubuntu default dircolors: dirs bold-blue, executables bold-green, symlinks bold-cyan.
+  function lsColor(node) { return NS.vfs.isDir(node) ? '01;34' : NS.vfs.isLink(node) ? '01;36' : NS.vfs.isExec(node) ? '01;32' : null; }
   function lsPaint(name, node, useColor) { var c = lsColor(node); return (useColor && c) ? ('\x1b[' + c + 'm' + name + '\x1b[0m') : name; }
   function lsClass(node, on) { if (!on) return ''; if (NS.vfs.isDir(node)) return '/'; if (NS.vfs.isLink(node)) return '@'; if (NS.vfs.isExec(node)) return '*'; return ''; }
   function lsKey(name) { return name.replace(/^\.+/, '').toLowerCase(); }

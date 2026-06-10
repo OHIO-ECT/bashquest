@@ -5,17 +5,16 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Remaining (ranked S -> L; best pick first)
 
-| ID  | Feature | PreReq | Tier |
-|-----|---------|--------|------|
-| R1  | `ls --color` on by default + map a fuller SGR set in the terminal renderer | - | S |
-| R2  | Tab-complete command names (builtins/coreutils) when the token is the first word | - | S |
-| R3  | HUD "status panel" toggle in the menu (show/hide the sidebar) | - | S |
-| R4  | `man <cmd>` shows a one-paragraph in-world man page per taught command | - | S |
-| R5  | Backspace (`\b`) animation support in the renderer (for countdown effects) | - | S |
-| R6  | Vault/Forge branch (hidden, off the entrance): teaches `cp`/`mv`/`rm` via an orb-duplication puzzle + a forge that reforges a blade | - | M |
-| R7  | Garden branch (chapel -> courtyard -> aviary): blessing/curse state files (`.bless`/`.curse`), a fountain that heals or harms, a creature you must feed | R6 | M |
-| R8  | A second combat style (ranged/`$RANDOM` duel) distinct from the statue, in the aviary `hall` | R7 | M |
-| R9  | Library room: a `tome` that teaches `grep`/`find`/`tree` with a randomized multi-page lesson (uses `read` loop + `case`) | R7 | M |
+| ID | Feature | PreReq | Tier |
+| --- | --- | --- | --- |
+| R2 | Tab-complete command names (builtins/coreutils) when the token is the first word | - | S |
+| R3 | HUD "status panel" toggle in the menu (show/hide the sidebar) | - | S |
+| R4 | `man <cmd>` shows a one-paragraph in-world man page per taught command | - | S |
+| R5 | Backspace (`\b`) animation support in the renderer (for countdown effects) | - | S |
+| R6 | Vault/Forge branch (hidden, off the entrance): teaches `cp`/`mv`/`rm` via an orb-duplication puzzle + a forge that reforges a blade | - | M |
+| R7 | Garden branch (chapel -> courtyard -> aviary): blessing/curse state files (`.bless`/`.curse`), a fountain that heals or harms, a creature you must feed | R6 | M |
+| R8 | A second combat style (ranged/`$RANDOM` duel) distinct from the statue, in the aviary `hall` | R7 | M |
+| R9 | Library room: a `tome` that teaches `grep`/`find`/`tree` with a randomized multi-page lesson (uses `read` loop + `case`) | R7 | M |
 | R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | - | M |
 | R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | - | M |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | R6,R7 | L |
@@ -36,11 +35,9 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Fixes (cleanups noticed while building)
 
-- F1: `bashquest/CLAUDE.md` still carries hotrack-inherited notes (drag/drop,
-  `ui.cellPx`, room panes, gp/water budgets, Scenario Builder) that do not
-  apply to this terminal game. Rewrite it to document the real architecture
-  (VFS + lexer/parser/async interpreter + terminal/HUD) and the actual UX
-  decisions. The headless-Edge verify harness section is still accurate.
+- ~~F1: rewrite the hotrack-inherited `CLAUDE.md`.~~ DONE - CLAUDE.md now
+  documents the real architecture + UX decisions, and is the project's
+  persistent-memory store (never-commit rule recorded there).
 - F2: `selftest.html` lives in the repo root as a regression harness; consider
   moving it under `test/` once a path-rewrite (so `../iz.css` and `dungeon/`
   resolve from a subdir) is in place. Serve from `w:\tools` to run it today.
@@ -83,6 +80,21 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - Content (clean-room, MIT): entrance -> cellar -> armoury -> chamber main
   path (scrolls + treasure/sword/potion + statue combat), plus a hidden
   scriptorium branch (find/grep/cp/lock puzzle -> gem). (M)
-- Verification: headless-Edge `--dump-dom` self-test, 20/20 assertions
-  (boot, scroll, ls, cd, inventory, read, combat, reveal, find/cp puzzle,
-  base64/sed/sha256, $SHELL reset) + populated screenshot. (M)
+- Default `ll` alias (= `ls -alh`), seeded in the session and after reset;
+  players can still add their own with `alias`. (S)
+- Players start with 10 HP; the potion is now a heal (10 -> 15) instead of a
+  gate, and the statue's "drink first" check was dropped. (S)
+- All `scroll` files renamed to `scroll.txt` (manifest + banner / Getting
+  Started / quest / `man` / README all updated to `cat scroll.txt`). (S)
+- Ubuntu 24.04-faithful command output: `ls` long format (`-l`/`-a`/`-h`),
+  GNU column layout, locale-style sort, colour gated to a TTY (no ANSI leak in
+  pipes, single-column when piped); GNU messages/format for `mkdir` / `cp` /
+  `mv` / `grep` (multi-file `file:` prefixes) / `wc`. (M)
+- R1: full SGR set in the terminal renderer - 16 standard/bright colours,
+  256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
+  attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
+  sequences are swallowed cleanly. (S)
+- Verification: headless-Edge `--dump-dom` self-test, 31/31 assertions (boot,
+  start-HP, scroll, ls long/pipe, SGR attrs/256-colour, cd, inventory, read,
+  combat, reveal, find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll),
+  plus screenshots. (M)

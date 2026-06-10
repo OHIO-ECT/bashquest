@@ -14,7 +14,8 @@
 
   function freshEnv() {
     return {
-      USER:   'adventurer',
+      USER:     'adventurer',
+      HOSTNAME: 'catacombs',
       HOME:   ENTRANCE,
       SHELL:  '/bin/bash',     // executing this sentinel triggers a game-over reset
       PWD:    ENTRANCE,

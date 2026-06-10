@@ -24,9 +24,10 @@
     if (NS.bootError) { check('boot', false); return finish(log, 'BOOT ERROR: ' + NS.bootError); }
     check('boot', true);
     check('start-hp-10', S.session.env.HP === '10' && S.hp() === 10);
+    check('ubuntu-prompt', /adventurer@catacombs/.test(document.getElementById('bq-prompt').innerHTML) && /bq-pr-wd/.test(document.getElementById('bq-prompt').innerHTML));
 
     await T.submit('cat scroll.txt');
-    check('entrance-scroll', /catacombs/i.test(outText()));
+    check('entrance-scroll', /awaken/i.test(outText()));   // 'awaken' is in the scroll, not the prompt
 
     // default `ll` alias (= ls -alh) is present from the start
     check('ll-registered', S.session.aliases.ll === 'ls -alh');
@@ -38,6 +39,13 @@
     check('ls-long', /drwxr-xr-x/.test(sLong) && /-rw-r--r--/.test(sLong) && /total \d/.test(sLong));
     var sPipe = await seg('ls | wc -l');
     check('ls-pipe-wc', /(^|\D)2(\D|$)/.test(sPipe.replace(/ls \| wc -l/, '')));
+
+    // fuller SGR: attributes (bold/underline), 256-colour, and ls inline colour
+    await T.submit('echo -e "\\e[1;4;35mglow\\e[0m \\e[38;5;208m256\\e[0m"');
+    var html = document.getElementById('bq-output').innerHTML;
+    check('sgr-attrs', /text-decoration:underline/.test(html) && /font-weight:700/.test(html) && /glow/.test(html));
+    check('sgr-256-color', /color:rgb\(255,\s*135,\s*0\)/.test(html));
+    check('ls-dir-blue', /color:#729fcf/i.test(html));   // Ubuntu dircolors: dirs bold-blue
 
     await T.submit('ls -F');
     check('ls-shows-cellar', /cellar\//.test(outText()));
@@ -60,8 +68,11 @@
     await T.submit('y'); await pp;
     check('hp-15', S.session.env.HP === '15');
 
-    // statue combat (we have sword + HP); feed strikes until resolved
+    // statue combat (we have sword + HP); feed strikes until resolved.
+    // Bump HP so a string of unlucky rolls can't trigger the game-over reset
+    // mid-test (the fight stays winnable; this only removes RNG flakiness).
     await T.submit('cd chamber');
+    await T.submit('export HP=999');
     var sf = T.submit('./statue'); await delay(40);
     for (var k = 0; k < 30; k++) {
       if (!V.exists('/entrance/cellar/armoury/chamber/statue', {})) break;

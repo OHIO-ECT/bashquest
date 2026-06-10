@@ -14,32 +14,89 @@
   var running = false;
   var awaitingRead = null;     // resolver fn while a script is blocked on read
 
-  // ── streamed rendering (ANSI SGR + HTML escape) ─────────────────────
+  // ── streamed ANSI rendering ─────────────────────────────────────────
+  // Ubuntu 24.04 GNOME-Terminal "Tango" palette. 0-7 normal, 8-15 bright.
+  var SGR_PAL = [
+    '#2E3436', '#CC0000', '#4E9A06', '#C4A000', '#3465A4', '#75507B', '#06989A', '#D3D7CF',
+    '#555753', '#EF2929', '#8AE234', '#FCE94F', '#729FCF', '#AD7FA8', '#34E2E2', '#EEEEEC'
+  ];
+  var CUBE = [0, 95, 135, 175, 215, 255];
+  function color256(n) {
+    if (n < 16) return { i: n };
+    if (n < 232) { n -= 16; return { c: 'rgb(' + CUBE[Math.floor(n / 36) % 6] + ',' + CUBE[Math.floor(n / 6) % 6] + ',' + CUBE[n % 6] + ')' }; }
+    var c = 8 + (n - 232) * 10; return { c: 'rgb(' + c + ',' + c + ',' + c + ')' };
+  }
+
+  function freshSGR() { return { fg: null, bg: null, bold: false, dim: false, italic: false, underline: false, strike: false, inverse: false }; }
+
   function render(text, baseClass) {
-    var reEsc = /\x1b\[([0-9;]*)m/g;
-    var html = '', last = 0, m;
-    var color = null, bold = false;
-    function cls() { return [baseClass, bold ? 'bq-ansi-b' : '', color || ''].filter(Boolean).join(' '); }
-    function emit(s) {
-      if (!s) return;
-      s = s.replace(/\x08/g, '');                     // drop backspaces (anim deferred)
-      html += '<span class="' + cls() + '">' + U.escapeHtml(s) + '</span>';
+    // CSI = ESC [ params intermediates final. We act on the SGR ('m') final
+    // byte and silently swallow any other CSI (cursor moves, erases, ...).
+    var re = /\x1b\[([0-9;]*)([ -\/]*[@-~])/g;
+    var html = '', last = 0, m, st = freshSGR();
+
+    // Resolve a colour token { i } / { c } to CSS. Bold brightens the eight
+    // normal foreground colours, matching GNOME Terminal's default.
+    function resolve(tok, isFg) {
+      if (!tok) return null;
+      if (tok.c) return tok.c;
+      var idx = tok.i;
+      if (isFg && st.bold && idx < 8) idx += 8;
+      return SGR_PAL[idx];
     }
-    while ((m = reEsc.exec(text))) {
-      emit(text.slice(last, m.index));
-      last = reEsc.lastIndex;
-      var codes = m[1].split(';').filter(function (s) { return s !== ''; });
-      if (!codes.length) codes = ['0'];
-      codes.forEach(function (c) {
-        if (c === '0') { color = null; bold = false; }
-        else if (c === '1') bold = true;
-        else if (c === '31') color = 'bq-ansi-red';
-        else if (c === '32') color = 'bq-ft-dir';
-        else if (c === '33') color = 'bq-ft-exec';
-        else if (c === '36') color = 'bq-ft-link';
-      });
+    function spanFor(s) {
+      s = s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');   // strip control bytes (keep \t, \n)
+      if (!s) return '';
+      var fg = resolve(st.fg, true), bg = resolve(st.bg, false);
+      if (st.inverse) { var t = fg; fg = bg || 'var(--bq-term-bg)'; bg = t || 'var(--bq-term-fg)'; }
+      var style = '';
+      if (fg) style += 'color:' + fg + ';';
+      if (bg) style += 'background:' + bg + ';';
+      if (st.bold) style += 'font-weight:700;';
+      if (st.dim) style += 'opacity:.65;';
+      if (st.italic) style += 'font-style:italic;';
+      var deco = []; if (st.underline) deco.push('underline'); if (st.strike) deco.push('line-through');
+      if (deco.length) style += 'text-decoration:' + deco.join(' ') + ';';
+      return '<span' + (baseClass ? ' class="' + baseClass + '"' : '') + (style ? ' style="' + style + '"' : '') + '>' + U.escapeHtml(s) + '</span>';
     }
-    emit(text.slice(last));
+    function applySGR(p) {
+      var codes = (p === '') ? [0] : p.split(';').map(function (x) { return parseInt(x, 10) || 0; });
+      for (var i = 0; i < codes.length; i++) {
+        var n = codes[i];
+        if (n === 0) st = freshSGR();
+        else if (n === 1) st.bold = true;
+        else if (n === 2) st.dim = true;
+        else if (n === 3) st.italic = true;
+        else if (n === 4) st.underline = true;
+        else if (n === 7) st.inverse = true;
+        else if (n === 9) st.strike = true;
+        else if (n === 22) { st.bold = false; st.dim = false; }
+        else if (n === 23) st.italic = false;
+        else if (n === 24) st.underline = false;
+        else if (n === 27) st.inverse = false;
+        else if (n === 29) st.strike = false;
+        else if (n >= 30 && n <= 37) st.fg = { i: n - 30 };
+        else if (n === 38) { var r = read256(codes, i); st.fg = r.tok; i = r.i; }
+        else if (n === 39) st.fg = null;
+        else if (n >= 40 && n <= 47) st.bg = { i: n - 40 };
+        else if (n === 48) { var r2 = read256(codes, i); st.bg = r2.tok; i = r2.i; }
+        else if (n === 49) st.bg = null;
+        else if (n >= 90 && n <= 97) st.fg = { i: 8 + (n - 90) };
+        else if (n >= 100 && n <= 107) st.bg = { i: 8 + (n - 100) };
+      }
+    }
+    function read256(codes, i) {
+      if (codes[i + 1] === 5) return { tok: color256(codes[i + 2] || 0), i: i + 2 };
+      if (codes[i + 1] === 2) return { tok: { c: 'rgb(' + (codes[i + 2] || 0) + ',' + (codes[i + 3] || 0) + ',' + (codes[i + 4] || 0) + ')' }, i: i + 4 };
+      return { tok: null, i: i };
+    }
+
+    while ((m = re.exec(text))) {
+      html += spanFor(text.slice(last, m.index));
+      last = re.lastIndex;
+      if (m[2] === 'm') applySGR(m[1]);
+    }
+    html += spanFor(text.slice(last));
     outEl.insertAdjacentHTML('beforeend', html);
     scrollToEnd();
   }
@@ -51,7 +108,7 @@
     writeErr: function (s) { render(String(s), 'bq-stderr'); },
     readLine: function (prompt) {
       if (prompt) render(String(prompt), '');
-      setPrompt('');                                  // hide the $ prompt mid-read
+      hidePrompt();                                   // hide the $ prompt mid-read
       return new Promise(function (resolve) { awaitingRead = resolve; });
     }
   };
@@ -60,17 +117,25 @@
   function sys(s) { render(String(s) + '\n', 'bq-sys'); }
   function banner(s) { render(String(s), 'bq-banner'); }
 
-  // ── prompt ──────────────────────────────────────────────────────────
+  // ── prompt (Ubuntu default: user@host bold-green, path bold-blue) ─────
   function promptText() {
-    var u = NS.state.session.env.USER || 'adventurer';
-    return u + ':' + U.tildeDisplay(NS.state.session.cwd) + '$ ';
+    var e = NS.state.session.env;
+    return (e.USER || 'adventurer') + '@' + (e.HOSTNAME || 'catacombs') + ':' + U.tildeDisplay(NS.state.session.cwd) + '$ ';
   }
-  function setPrompt(text) { promptEl.textContent = (text == null) ? promptText() : text; }
-  function refreshPrompt() { setPrompt(promptText()); }
+  function promptHtml() {
+    var e = NS.state.session.env;
+    var uh = (e.USER || 'adventurer') + '@' + (e.HOSTNAME || 'catacombs');
+    var wd = U.tildeDisplay(NS.state.session.cwd);
+    return '<span class="bq-pr-uh">' + U.escapeHtml(uh) + '</span>' +
+           '<span class="bq-pr-c">:</span>' +
+           '<span class="bq-pr-wd">' + U.escapeHtml(wd) + '</span>' +
+           '<span class="bq-pr-c">$ </span>';
+  }
+  function refreshPrompt() { promptEl.innerHTML = promptHtml(); }
+  function hidePrompt() { promptEl.innerHTML = ''; }
 
   function echoCommand(line) {
-    var p = U.escapeHtml(promptText());
-    outEl.insertAdjacentHTML('beforeend', '<div class="bq-echo"><span class="bq-prompt-echo">' + p + '</span>' + U.escapeHtml(line) + '</div>');
+    outEl.insertAdjacentHTML('beforeend', '<div class="bq-echo">' + promptHtml() + U.escapeHtml(line) + '</div>');
     scrollToEnd();
   }
   function echoRead(line) { render(U.escapeHtml ? line + '\n' : line + '\n', ''); }

@@ -19,16 +19,18 @@
   --bq-err-fg:    #b81b1b;
   --bq-shadow:    0 4px 14px rgba(0,0,0,0.12);
 
-  /* terminal palette (a parchment-on-stone console) */
-  --bq-term-bg:   #14180f;
-  --bq-term-fg:   #d8e0c8;
-  --bq-term-dim:  #8a9378;
-  --bq-term-dir:  #7fd1a0;   /* directories  (green) */
-  --bq-term-exec: #e0b84a;   /* executables  (marigold) */
-  --bq-term-link: #9fb0c8;   /* symlinks      (putnam-ish blue) */
-  --bq-term-warn: #e8a13a;
-  --bq-term-err:  #e0654f;
-  --bq-term-cursor: #e7ecc3; /* Sycamore */
+  /* terminal palette: Ubuntu 24.04 GNOME-Terminal (Tango on aubergine).
+     Kept constant across the app's light/dark themes - a terminal is a
+     terminal. The 16 SGR colours live in terminal.js (SGR_PAL). */
+  --bq-term-bg:   #300A24;   /* Ubuntu aubergine */
+  --bq-term-fg:   #ffffff;
+  --bq-term-dim:  #b9aeb4;
+  --bq-term-dir:  #729FCF;   /* bold blue   */
+  --bq-term-exec: #8AE234;   /* bold green  */
+  --bq-term-link: #34E2E2;   /* bold cyan   */
+  --bq-term-warn: #FCE94F;
+  --bq-term-err:  #EF2929;
+  --bq-term-cursor: #ffffff;
 }
 
 html[data-theme="dark"] {
@@ -44,7 +46,7 @@ html[data-theme="dark"] {
   --bq-err-bg:    #3a1818;
   --bq-err-fg:    #ff7f7f;
   --bq-shadow:    0 4px 18px rgba(0,0,0,0.55);
-  --bq-term-bg:   #0d100a;
+  --bq-term-bg:   #300A24;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -61,7 +63,7 @@ html[data-theme="dark"] {
     --bq-err-bg:    #3a1818;
     --bq-err-fg:    #ff7f7f;
     --bq-shadow:    0 4px 18px rgba(0,0,0,0.55);
-    --bq-term-bg:   #0d100a;
+    --bq-term-bg:   #300A24;
   }
 }
 
@@ -206,6 +208,11 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-line { white-space: pre-wrap; }
 .bq-echo { color: var(--bq-term-fg); }
 .bq-echo .bq-prompt-echo { color: var(--bq-term-dir); }
+
+/* Ubuntu default coloured prompt: user@host bold-green, path bold-blue */
+.bq-pr-uh { color: #8AE234; font-weight: 700; }
+.bq-pr-wd { color: #729FCF; font-weight: 700; }
+.bq-pr-c  { color: #ffffff; }
 .bq-stderr { color: var(--bq-term-err); }
 .bq-sys { color: var(--bq-term-dim); font-style: italic; }
 .bq-banner { color: var(--bq-term-dir); }
