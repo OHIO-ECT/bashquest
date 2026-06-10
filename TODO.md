@@ -120,6 +120,10 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- Victory popup: winning a random dungeon (./stairs with the amulet) runs the
+  hidden `bq-victory` builtin, which opens an ENE-style "You Escaped!" window
+  with procedural canvas fireworks, a congratulations message, the Adventure
+  Code with a copy icon, and the ducky + "Ducky for the win!" at the bottom. (S)
 - Terminology adopted (user 2026-06-10): Adventure = a set of Floors, Floor =
   a set of Rooms, Room = one directory. Player-facing text now counts "rooms
   deep" (banner, difficulty descriptions, Custom depth select); true Floors
@@ -140,7 +144,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 57/57 assertions
+- Verification: headless-browser `--dump-dom` self-test, 58/58 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon

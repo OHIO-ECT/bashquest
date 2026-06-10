@@ -166,6 +166,15 @@
     await T.submit('cd /entrance');
     var sWin = await seg('./stairs');
     check('rand-win', /ESCAPED THE DUNGEON|YOU WIN/.test(sWin));
+    // winning pops the fireworks window: title, code + copy, ducky phrase
+    check('win-popup', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'You Escaped!' &&
+      !!document.getElementById('bq-fireworks') &&
+      document.getElementById('bq-win-code-field').value === NS.game.code() &&
+      !!document.getElementById('bq-win-code-copy') &&
+      /Ducky for the win!/.test(document.getElementById('bq-modal-body').innerHTML) &&
+      !!document.querySelector('#bq-modal-body .bq-winpop-ducky img[src*="ducky"]'));
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
 
     // ── R19/R20: adventure codes + difficulty setup screen ──────────────
     var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });

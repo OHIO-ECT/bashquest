@@ -240,6 +240,13 @@
   // status / quest live in game.js but are exposed as builtins
   function statusB(ctx) { return NS.game ? NS.game.printStatus(ctx) : 0; }
   function questB(ctx) { return NS.game ? NS.game.printQuest(ctx) : 0; }
+  // hidden hook the generated stairs script runs on escape: fireworks popup.
+  // Guarded on actually carrying the amulet so typing it bare does nothing.
+  function victoryB(ctx) {
+    if (!/amulet/.test(ctx.env.I || '')) return 1;
+    if (NS.menu && NS.menu.showWin) NS.menu.showWin();
+    return 0;
+  }
 
   var table = {
     cd: cd, pwd: pwd, export: exportB, unset: unsetB, set: setB, declare: declareB, local: declareB,
@@ -249,7 +256,7 @@
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami,
     clear: clearB, help: helpB, test: testB, '[': testB,
-    status: statusB, quest: questB
+    status: statusB, quest: questB, 'bq-victory': victoryB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes };

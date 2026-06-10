@@ -65,6 +65,102 @@
     if (card) { card.style.position = ''; card.style.left = ''; card.style.top = ''; card.style.margin = ''; }
   }
 
+  // copy-to-clipboard wiring shared by the header widget and the win popup:
+  // select-all on field focus; the button copies and flashes a checkmark
+  function wireCopy(copyBtn, codeField) {
+    if (!copyBtn || !codeField) return;
+    codeField.addEventListener('focus', function () { codeField.select(); });
+    var copyIcon = copyBtn.innerHTML;
+    var checkIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+    var copyTimer = null;
+    function copied() {
+      copyBtn.innerHTML = checkIcon;
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () { copyBtn.innerHTML = copyIcon; copyTimer = null; }, 1200);
+    }
+    copyBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      var v = codeField.value;
+      if (!v) return;
+      function fallback() {
+        try { codeField.select(); document.execCommand('copy'); copied(); } catch (err) { /* leave icon as-is */ }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(copied, fallback);
+      else fallback();
+    });
+  }
+
+  // ── victory popup: fireworks + congratulations + code + ducky ─────────
+  var COPY_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5"/><path d="M10.5 5.5v-2A1.5 1.5 0 0 0 9 2H4a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
+
+  function winHtml(code) {
+    var codeRow = code ? [
+      '<div class="bq-winpop-code">',
+        '<span class="bq-code-label">Adventure Code</span>',
+        '<span class="bq-code-wrap">',
+          '<input id="bq-win-code-field" class="bq-code-field" type="text" readonly spellcheck="false" aria-label="Adventure code" value="' + code + '">',
+          '<button id="bq-win-code-copy" class="bq-code-copy" title="Copy adventure code" aria-label="Copy adventure code">' + COPY_SVG + '</button>',
+        '</span>',
+      '</div>'
+    ].join('') : '';
+    return [
+      '<div class="bq-winpop">',
+      '<canvas id="bq-fireworks" class="bq-fireworks" width="560" height="200"></canvas>',
+      '<h3 class="bq-winpop-grats">CONGRATULATIONS!</h3>',
+      '<p>You carried the Amulet of Bash out of the depths and lived to tell the tale.</p>',
+      codeRow,
+      '<div class="bq-winpop-ducky">',
+        '<img src="images/ducky-small-canvas-clear-bashquest.png" alt="Ducky">',
+        '<div class="bq-winpop-phrase">Ducky for the win!</div>',
+      '</div>',
+      '</div>'
+    ].join('');
+  }
+
+  // procedural canvas fireworks; the loop stops itself when the modal closes
+  function startFireworks(canvas) {
+    var c2 = canvas.getContext('2d');
+    if (!c2) return;
+    var W = canvas.width, H = canvas.height;
+    var parts = [], frame = 0;
+    function burst() {
+      var x = 40 + Math.random() * (W - 80), y = 20 + Math.random() * (H * 0.55);
+      var hue = Math.floor(Math.random() * 360);
+      var n = 42 + Math.floor(Math.random() * 26);
+      for (var i = 0; i < n; i++) {
+        var a = (Math.PI * 2 * i) / n, sp = 0.8 + Math.random() * 2.4;
+        parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 45 + Math.random() * 35, hue: hue });
+      }
+    }
+    function tick() {
+      var modal = $('bq-modal');
+      if (!canvas.isConnected || !modal || modal.hidden) return;   // self-stop
+      frame++;
+      if (frame % 26 === 1) burst();
+      c2.fillStyle = 'rgba(6, 10, 8, 0.24)';   // fading trails
+      c2.fillRect(0, 0, W, H);
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var p = parts[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.03; p.life--;
+        if (p.life <= 0 || p.y > H) { parts.splice(i, 1); continue; }
+        c2.fillStyle = 'hsl(' + p.hue + ',95%,' + (45 + Math.min(35, p.life)) + '%)';
+        c2.fillRect(p.x, p.y, 2, 2);
+      }
+      requestAnimationFrame(tick);
+    }
+    c2.fillStyle = '#060a08';
+    c2.fillRect(0, 0, W, H);
+    tick();
+  }
+
+  function showWin() {
+    var code = (NS.game && NS.game.code) ? NS.game.code() : '';
+    showModal('You Escaped!', winHtml(code));
+    var canvas = $('bq-fireworks');
+    if (canvas && canvas.getContext) startFireworks(canvas);
+    wireCopy($('bq-win-code-copy'), $('bq-win-code-field'));
+  }
+
   // ENE-style drag: grab the title bar to move the window (buttons excluded)
   function makeDraggable(card, bar) {
     if (!card || !bar) return;
@@ -256,28 +352,7 @@
     });
 
     // header Adventure Code widget: select-all on focus, copy icon copies
-    var codeField = $('bq-code-field'), copyBtn = $('bq-code-copy');
-    if (codeField) codeField.addEventListener('focus', function () { codeField.select(); });
-    if (copyBtn) {
-      var copyIcon = copyBtn.innerHTML;
-      var checkIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
-      var copyTimer = null;
-      function copied() {
-        copyBtn.innerHTML = checkIcon;
-        if (copyTimer) clearTimeout(copyTimer);
-        copyTimer = setTimeout(function () { copyBtn.innerHTML = copyIcon; copyTimer = null; }, 1200);
-      }
-      copyBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        var v = codeField ? codeField.value : '';
-        if (!v) return;
-        function fallback() {
-          try { codeField.select(); document.execCommand('copy'); copied(); } catch (err) { /* leave icon as-is */ }
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(copied, fallback);
-        else fallback();
-      });
-    }
+    wireCopy($('bq-code-copy'), $('bq-code-field'));
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { menuOpen(false); closeModal(); }
@@ -287,5 +362,5 @@
     makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal };
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin };
 })(window.bashquest = window.bashquest || {});

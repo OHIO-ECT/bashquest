@@ -164,6 +164,7 @@
       '  echo "Amulet of Bash in hand, you climb the stairs into blinding daylight."\n' +
       '  echo "================  YOU ESCAPED THE DUNGEON. YOU WIN!  ================"\n' +
       '  echo "(Menu > New Quest to delve a fresh one.)"\n' +
+      '  bq-victory\n' +
       'else\n' +
       '  echo "These stairs climb toward daylight -- but you carry no Amulet of Bash."\n' +
       '  echo "Descend deeper and find it first."\n' +

@@ -171,6 +171,12 @@ menu main`.
 - **Title-case every word in a menu entry** (`New Quest`, `Show Quest`,
   `Clear All Local Data`).
 - **Clear All Local Data renders in red** (`.hr-menu-danger`).
+- **Victory popup on winning a random dungeon** (user 2026-06-10): the stairs
+  script runs the hidden `bq-victory` builtin (guarded on carrying the amulet),
+  which opens the "You Escaped!" window - canvas fireworks (procedural, loop
+  self-stops when the modal closes), congratulations text, the Adventure Code
+  with copy icon, and at the very bottom the ducky image + "Ducky for the
+  win!".
 - **Modals are ENE-style standalone windows** (user 2026-06-10: "Look at
   w:\ene standalone windows. I like the style of those" - see ENE's
   `.floating-console`): dark-green (#024230) title bar carrying the window

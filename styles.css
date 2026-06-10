@@ -406,6 +406,16 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-about-cr { font-size: 0.82rem; margin-top: 12px; }
 .bq-about .bq-modal-actions { text-align: center; margin-top: 12px; }
 
+/* ── victory popup (fireworks + code + ducky) ──────────────── */
+.bq-winpop { text-align: center; }
+.bq-fireworks { display: block; width: 100%; height: 200px; background: #060a08; border-radius: 6px; }
+.bq-winpop .bq-winpop-grats { font-size: 1.5rem; color: var(--bq-accent); letter-spacing: 0.08em; margin: 12px 0 4px; }
+.bq-winpop p { color: var(--bq-ink-muted); margin: 4px 0 0; }
+.bq-winpop-code { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 4px; }
+.bq-winpop-ducky { margin-top: 16px; }
+.bq-winpop-ducky img { height: 64px; display: block; margin: 0 auto 4px; }
+.bq-winpop-phrase { font-weight: 700; font-size: 1.05rem; color: var(--bq-accent); }
+
 /* ── boot states ───────────────────────────────────────────── */
 .bq-boot-loading, .bq-boot-error {
   margin: auto; padding: 24px; text-align: center; color: var(--bq-term-fg);
