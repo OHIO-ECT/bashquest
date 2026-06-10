@@ -5,27 +5,27 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Remaining (ranked S -> L; best pick first)
 
-| ID | Feature | PreReq | Tier |
+| ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R2 | Tab-complete command names (builtins/coreutils) when the token is the first word | - | S |
-| R3 | HUD "status panel" toggle in the menu (show/hide the sidebar) | - | S |
-| R4 | `man <cmd>` shows a one-paragraph in-world man page per taught command | - | S |
-| R5 | Backspace (`\b`) animation support in the renderer (for countdown effects) | - | S |
-| R16 | Make the minimap look like an actual directory tree (indented rows with `├──`/`└──` connectors, like `tree` output) instead of the current depth-column graph - the dungeon IS a directory tree (rework `hud.js` `renderMap`) | - | S |
-| R6 | Vault/Forge branch (hidden, off the entrance): teaches `cp`/`mv`/`rm` via an orb-duplication puzzle + a forge that reforges a blade | - | M |
-| R7 | Garden branch (chapel -> courtyard -> aviary): blessing/curse state files (`.bless`/`.curse`), a fountain that heals or harms, a creature you must feed | R6 | M |
-| R8 | A second combat style (ranged/`$RANDOM` duel) distinct from the statue, in the aviary `hall` | R7 | M |
-| R9 | Library room: a `tome` that teaches `grep`/`find`/`tree` with a randomized multi-page lesson (uses `read` loop + `case`) | R7 | M |
-| R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | - | M |
-| R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | - | M |
-| R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | - | M |
-| R19 | Shareable "adventure codes": a seedable RNG so a short code deterministically regenerates the IDENTICAL random dungeon (like Rogue's seed); players swap codes to play the same dungeon. Encode/decode the seed + options like hotrack's share URL | R18 | M |
-| R20 | Random-dungeon setup screen shown BEFORE a new random adventure starts. Difficulty is the top option, using hostbound's levels: Casual / Normal / Hard / Brutal / Extreme (+ Custom for a sandbox). Difficulty scales HP, encounter rolls, dungeon size/depth, and item scarcity | R18 | M |
-| R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | R6,R7 | L |
-| R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | R11 | L |
-| R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | R12 | M |
-| R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | - | L |
-| R18 | Procedurally-generated random dungeons - read `w:\tools\rogue` for inspiration (`new_level.c`/`rooms.c`/`passages.c` for layout, `monsters.c`/`fight.c` for encounters, `potions.c`/`rings.c` for randomized item identities). Build the dungeon tree (rooms=dirs, items/encounters=executable files) at runtime for a different adventure each game, instead of (or alongside) the hand-authored manifest | - | L |
+| R2 | Tab-complete command names (builtins/coreutils) when the token is the first word | S | - |
+| R3 | HUD "status panel" toggle in the menu (show/hide the sidebar) | S | - |
+| R4 | `man <cmd>` shows a one-paragraph in-world man page per taught command | S | - |
+| R5 | Backspace (`\b`) animation support in the renderer (for countdown effects) | S | - |
+| R16 | Make the minimap look like an actual directory tree (indented rows with `├──`/`└──` connectors, like `tree` output) instead of the current depth-column graph - the dungeon IS a directory tree (rework `hud.js` `renderMap`) | S | - |
+| R6 | Vault/Forge branch (hidden, off the entrance): teaches `cp`/`mv`/`rm` via an orb-duplication puzzle + a forge that reforges a blade | M | - |
+| R7 | Garden branch (chapel -> courtyard -> aviary): blessing/curse state files (`.bless`/`.curse`), a fountain that heals or harms, a creature you must feed | M | R6 |
+| R8 | A second combat style (ranged/`$RANDOM` duel) distinct from the statue, in the aviary `hall` | M | R7 |
+| R9 | Library room: a `tome` that teaches `grep`/`find`/`tree` with a randomized multi-page lesson (uses `read` loop + `case`) | M | R7 |
+| R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | M | - |
+| R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | M | - |
+| R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
+| R19 | Shareable "adventure codes": a seedable RNG so a short code deterministically regenerates the IDENTICAL random dungeon (like Rogue's seed); players swap codes to play the same dungeon. Encode/decode the seed + options like hotrack's share URL | M | R18 |
+| R20 | Random-dungeon setup screen shown BEFORE a new random adventure starts. Difficulty is the top option, using hostbound's levels: Casual / Normal / Hard / Brutal / Extreme (+ Custom for a sandbox). Difficulty scales HP, encounter rolls, dungeon size/depth, and item scarcity | M | R18 |
+| R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
+| R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | R6,R7 |
+| R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | R11 |
+| R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
+| R18 | Procedurally-generated random dungeons - read `w:\tools\rogue` for inspiration (`new_level.c`/`rooms.c`/`passages.c` for layout, `monsters.c`/`fight.c` for encounters, `potions.c`/`rings.c` for randomized item identities). Build the dungeon tree (rooms=dirs, items/encounters=executable files) at runtime for a different adventure each game, instead of (or alongside) the hand-authored manifest | L | - |
 
 ## Deferred (intentionally not now)
 

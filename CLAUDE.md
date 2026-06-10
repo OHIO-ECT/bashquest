@@ -175,8 +175,10 @@ $edge='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 - `TodoWrite` for genuinely multi-step work; skip it for tightly-scoped edits.
 - Bundle unrequested cleanups into a fix and log them under **Fixes** in TODO.md.
 - **Showing the TODO backlog** - when the user asks to "show todos" (or any
-  equivalent), show **ALL sections** of `TODO.md`: **Remaining**, then
-  **Deferred**, then **Fixes**, then **Done**. Render **Remaining** as **one
-  unified table ranked S → L** (columns ID, Feature, PreReq, Tier; PreReq lists
-  still-queued task IDs that must ship first, `-` when none), best-pick-first
-  across tiers. Render **Done** compactly (ID + feature + tier).
+  equivalent), show **Remaining**, then **Deferred**, then **Fixes** - do NOT
+  show the **Done** section (user 2026-06-09). Render **Remaining** as **one
+  unified table ranked S → L** best-pick-first across tiers, with columns in
+  this order: **ID, Feature, Tier, PreReq** - PreReq is the RIGHTMOST column
+  (user 2026-06-09) and lists still-queued task IDs that must ship first, `-`
+  when none. (The `## Done` section still lives in TODO.md; it's just omitted
+  when displaying.)
