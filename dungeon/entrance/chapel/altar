@@ -1,0 +1,16 @@
+#!/bin/bash
+# Chapel altar (R7): writes a hidden state file -- .bless or .curse -- that
+# the courtyard fountain reads. Kneeling blesses; defiling curses. Each
+# choice removes the other mark so only one is ever in force.
+echo -n "A cracked altar to a forgotten saint. Kneel in reverence? (y/n) "
+read ANS
+if [ "$ANS" = "y" ] || [ "$ANS" = "yes" ]; then
+  rm -f .curse
+  echo blessed > .bless
+  echo "You kneel. A warm light settles over you -- you are BLESSED."
+else
+  rm -f .bless
+  echo cursed > .curse
+  echo "You spit upon the stone. The air goes cold -- you are CURSED."
+fi
+echo "(See your hidden mark with  ls -a . The courtyard fountain will know it.)"

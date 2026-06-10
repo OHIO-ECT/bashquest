@@ -1,0 +1,15 @@
+An overgrown COURTYARD, open to a sky you cannot see. A still  fountain*
+stands at its heart, and a spent  portal-frame  rusts against one wall.
+
+The  fountain  answers the mark you took at the chapel altar above:
+
+    ./fountain        blessed water heals; cursed water scalds
+
+The  portal-frame  is a  gate*  that will bind a shortcut between rooms,
+if you forge it a doorway. A doorway is a SYMBOLIC LINK -- a name that
+points at another place. Make one with  ln -s  and the gate will wake:
+
+    ln -s aviary/hall portal
+    ./gate
+
+Two ways lead on from here: the  library  of seeking and the  aviary.

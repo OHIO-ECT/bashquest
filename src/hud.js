@@ -57,47 +57,37 @@
     invEl.innerHTML = items.length ? items.map(chip).join('') : '<div class="bq-inv-empty">empty</div>';
   }
 
-  // ── minimap of discovered rooms ──────────────────────────────────────
+  // ── minimap (R16): discovered rooms as a `tree`-style directory listing,
+  // because the dungeon IS a directory tree. Undiscovered ancestors of a
+  // discovered room are synthesized (you passed through them to get there).
   function renderMap() {
     var disc = (NS.game && NS.game.discoveredList) ? NS.game.discoveredList() : [NS.state.session.cwd];
-    var set = {}; disc.forEach(function (p) { set[p] = true; });
     if (!disc.length) { mapEl.innerHTML = '<div class="bq-map-empty">uncharted</div>'; return; }
 
-    // group by depth
-    var byDepth = {};
+    var root = { name: '/', path: '/', children: {} };
     disc.forEach(function (p) {
-      var d = U.splitPath(p).length - 1; if (d < 0) d = 0;
-      (byDepth[d] = byDepth[d] || []).push(p);
+      var node = root, path = '';
+      U.splitPath(p).forEach(function (s) {
+        path += '/' + s;
+        node = node.children[s] || (node.children[s] = { name: s, path: path, children: {} });
+      });
     });
-    var depths = Object.keys(byDepth).map(Number).sort(function (a, b) { return a - b; });
-    var pos = {}, maxRow = 0;
-    depths.forEach(function (d) {
-      byDepth[d].sort();
-      byDepth[d].forEach(function (p, row) { pos[p] = { d: d, row: row }; if (row > maxRow) maxRow = row; });
-    });
-    var colW = 64, rowH = 34, padX = 14, padY = 18, nodeW = 52, nodeH = 22;
-    var W = (depths[depths.length - 1]) * colW + nodeW + padX * 2;
-    var H = (maxRow + 1) * rowH + padY;
-    function cx(p) { return padX + pos[p].d * colW; }
-    function cy(p) { return padY + pos[p].row * rowH; }
 
-    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMinYMin meet">';
-    // edges: parent (dirname) -> child, when both discovered
-    disc.forEach(function (p) {
-      var parent = U.dirname(p);
-      if (set[parent] && parent !== p) {
-        svg += '<line class="bq-map-edge" x1="' + (cx(parent) + nodeW) + '" y1="' + (cy(parent) + nodeH / 2) + '" x2="' + cx(p) + '" y2="' + (cy(p) + nodeH / 2) + '"/>';
-      }
-    });
-    var cur = NS.state.session.cwd;
-    disc.forEach(function (p) {
-      var isCur = (p === cur);
-      var label = U.basename(p) === '/' ? '/' : U.basename(p);
-      svg += '<rect class="bq-map-node' + (isCur ? ' cur' : '') + '" x="' + cx(p) + '" y="' + cy(p) + '" width="' + nodeW + '" height="' + nodeH + '" rx="5"/>';
-      svg += '<text class="bq-map-label' + (isCur ? ' cur' : '') + '" x="' + (cx(p) + nodeW / 2) + '" y="' + (cy(p) + nodeH / 2 + 3) + '" text-anchor="middle">' + U.escapeHtml(label.slice(0, 8)) + '</text>';
-    });
-    svg += '</svg>';
-    mapEl.innerHTML = svg;
+    var cur = NS.state.session.cwd, rows = [];
+    function row(prefix, name, path) {
+      rows.push('<div class="bq-map-row' + (path === cur ? ' cur' : '') + '">' +
+        U.escapeHtml(prefix + name) + '</div>');
+    }
+    row('', '/', '/');
+    (function walk(node, prefix) {
+      var names = Object.keys(node.children).sort();
+      names.forEach(function (nm, i) {
+        var ch = node.children[nm], last = (i === names.length - 1);
+        row(prefix + (last ? '└── ' : '├── '), ch.name, ch.path);
+        walk(ch, prefix + (last ? '    ' : '│   '));
+      });
+    })(root, '');
+    mapEl.innerHTML = '<div class="bq-map-tree">' + rows.join('') + '</div>';
   }
 
   function render() {

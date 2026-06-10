@@ -19,6 +19,33 @@
     { "path": "/entrance/cellar/armoury/potion", "type": "file", "exec": true },
     { "path": "/entrance/cellar/armoury/chamber", "type": "dir" },
     { "path": "/entrance/cellar/armoury/chamber/scroll.txt", "type": "file" },
-    { "path": "/entrance/cellar/armoury/chamber/statue", "type": "file", "exec": true }
+    { "path": "/entrance/cellar/armoury/chamber/statue", "type": "file", "exec": true },
+
+    { "path": "/entrance/.vault", "type": "dir" },
+    { "path": "/entrance/.vault/scroll.txt", "type": "file" },
+    { "path": "/entrance/.vault/orb", "type": "file" },
+    { "path": "/entrance/.vault/cracked-orb", "type": "file" },
+    { "path": "/entrance/.vault/rusted-blade", "type": "file" },
+    { "path": "/entrance/.vault/door", "type": "file", "exec": true },
+    { "path": "/entrance/.vault/forge", "type": "file", "exec": true },
+
+    { "path": "/entrance/chapel", "type": "dir" },
+    { "path": "/entrance/chapel/scroll.txt", "type": "file" },
+    { "path": "/entrance/chapel/altar", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard", "type": "dir" },
+    { "path": "/entrance/chapel/courtyard/scroll.txt", "type": "file" },
+    { "path": "/entrance/chapel/courtyard/fountain", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/gate", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/library", "type": "dir" },
+    { "path": "/entrance/chapel/courtyard/library/scroll.txt", "type": "file" },
+    { "path": "/entrance/chapel/courtyard/library/tome", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/library/light", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/library/mend", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/aviary", "type": "dir" },
+    { "path": "/entrance/chapel/courtyard/aviary/scroll.txt", "type": "file" },
+    { "path": "/entrance/chapel/courtyard/aviary/griffon", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/aviary/hall", "type": "dir" },
+    { "path": "/entrance/chapel/courtyard/aviary/hall/scroll.txt", "type": "file" },
+    { "path": "/entrance/chapel/courtyard/aviary/hall/archer", "type": "file", "exec": true }
   ]
 }

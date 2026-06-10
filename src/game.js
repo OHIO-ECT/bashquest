@@ -120,7 +120,8 @@
       dmgScale: opts.dmgScale || (lv ? lv.dmgScale : 1),
       hp: opts.hp || (lv ? lv.hp : 10),
       encScale: opts.encScale || (lv ? lv.encScale : 1),
-      lootScale: opts.lootScale || (lv ? lv.lootScale : 1)
+      lootScale: opts.lootScale || (lv ? lv.lootScale : 1),
+      branch: (opts.branch != null) ? opts.branch : (lv ? lv.branch : 0.3)   // R25 maze complexity
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);

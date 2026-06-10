@@ -503,9 +503,118 @@
     return 0;
   }
 
-  // ── misc stubs that print teaching text rather than failing ─────────────
-  function sleepC() { return 0; }                     // instant in the browser
-  function man(ctx, args) { out(ctx, 'No manual reader in these catacombs. Try: help, or  cat scroll.txt .\n'); return 0; }
+  // ── sleep: real now (R5 countdown effects), capped at 5s so the
+  // single-tab REPL can never be parked for long ───────────────────────────
+  function sleepC(ctx, args) {
+    var s = parseFloat(args && args[0]) || 0;
+    if (!(s > 0)) return 0;
+    return new Promise(function (r) { setTimeout(function () { r(0); }, Math.min(s, 5) * 1000); });
+  }
+
+  // ── man (R4): one-paragraph in-world pages for every taught command ─────
+  // [summary, description] - descriptions are plain prose, wrapped at print.
+  var MAN_PAGES = {
+    ls:       ['light a torch and see what is in the room',
+               'Lists what lies in the current room (rooms are directories). Use ls -F to mark what each thing is: a trailing / is a doorway, a * is something you can run. ls -a reveals hidden things (names that begin with a dot), and ls -l tells the long tale of each one.'],
+    cd:       ['walk through a doorway',
+               'cd <room> steps into a room. cd .. climbs back the way you came, and cd with no name returns you to the dungeon entrance. Rooms are directories; your position in the tree is the whole game.'],
+    pwd:      ['ask the walls where you stand',
+               'Prints the full path of the room you occupy, from the dungeon root down to here. When the dark all looks the same, pwd never lies.'],
+    cat:      ['read a scroll aloud',
+               'Prints the contents of a file. cat scroll.txt reads the scroll at your feet; cat works on anything readable you find. Pipe it onward (cat runes | grep light) to study as you read.'],
+    echo:     ['speak words into the dark',
+               'Prints its arguments. With -e it interprets escapes such as \\n (a new line) and \\b (rub out the last character). Speak a charm to inspect it: echo $HP.'],
+    printf:   ['speak with precise diction',
+               'Like echo but exacting: printf "%s\\n" word prints word and a newline, and nothing you did not ask for. Escapes like \\b and \\n are always honoured.'],
+    export:   ['bind a charm to a name',
+               'Sets an environment variable, e.g. export HP=10. Your vitality ($HP) and satchel ($I) live in such charms; unset removes one, and echo $NAME peeks at one.'],
+    alias:    ['teach the shell a nickname',
+               "alias ll='ls -alh' makes ll cast the longer spell. alias alone lists every nickname you know. Nicknames survive death in these catacombs."],
+    read:     ['listen for an answer',
+               'Pauses a running script and waits for you to type a line, storing it in a variable: read REPLY. Many creatures down here use it to hear what you say.'],
+    grep:     ['sift text for a pattern',
+               'grep rune scroll.txt prints the lines of scroll.txt containing rune. -i ignores case, -n numbers the lines, -v inverts the match, and -q stays silent, only setting the exit status for scripts to test.'],
+    find:     ['search the deeps for a name',
+               'find . -name key hunts every passage below this room for things named key. -type d finds only rooms, -type f only items. The deeper the tree, the more find earns its keep.'],
+    cp:       ['conjure a copy',
+               'cp source target duplicates a thing. cp shelves/dusty/key . pulls a copy into the room you stand in. The original remains untouched.'],
+    mv:       ['move or rename a thing',
+               'mv old new renames; mv thing room/ relocates. The thing itself is unchanged - only its place in the world moves.'],
+    rm:       ['destroy a thing forever',
+               'Removes a file. There is no undo in the catacombs, so look twice (ls) and cut once. rm -r fells a whole room and everything below it.'],
+    touch:    ['will a thing into being',
+               'Creates an empty file if none exists, e.g. touch offering. Some doors only open when the right name rests on the floor.'],
+    mkdir:    ['carve a new room',
+               'mkdir alcove digs a fresh room off this one. mkdir -p a/b/c carves the whole passage in a single stroke.'],
+    chmod:    ['grant or revoke a power',
+               'chmod +x thing makes a thing runnable (./thing); chmod -x takes that power away. A * in ls -F marks the things already so blessed.'],
+    ln:       ['forge a magical link',
+               'ln -s target door forges a symbolic doorway: stepping through door leads wherever target lies. test -L tells an honest door from a forged one.'],
+    tree:     ['map every passage below',
+               'Draws the room tree from here downward, connectors and all. What ls shows for one room, tree shows for the world beneath your feet.'],
+    head:     ['read only the opening lines',
+               'head -n 3 scroll.txt prints the first three lines. Useful when a scroll rambles.'],
+    tail:     ['read only the closing lines',
+               'tail -n 3 scroll.txt prints the last three lines, where prophecies hide their fine print.'],
+    wc:       ['weigh a text',
+               'Counts lines, words, and characters. ls | wc -l counts the things in a room without lighting every one.'],
+    sort:     ['put lines in order',
+               'Sorts its input line by line. Pipe anything through it (cat names | sort) to impose order on chaos.'],
+    sed:      ['transmute text',
+               "sed 's/lead/gold/' scroll.txt prints the scroll with the first lead on each line turned to gold. With -i the change is etched into the file itself."],
+    cut:      ['slice fields from lines',
+               "cut -d',' -f2 takes the second comma-separated field of each line. For when you need the marrow, not the bone."],
+    base64:   ['encode or decode a cipher',
+               'base64 scrambles text into the courier alphabet; base64 -d (or --decode) turns it back. Many sealed messages down here yield to it.'],
+    sha256sum: ['fingerprint a text',
+               'Prints the SHA-256 fingerprint of its input. Two texts with one fingerprint are one text; the catacombs use this to test offerings.'],
+    basename: ['the last word of a path',
+               'basename /entrance/cellar/key prints key. Strips away everything but the name itself.'],
+    dirname:  ['the road leading to a path',
+               'dirname /entrance/cellar/key prints /entrance/cellar - the room that holds the thing.'],
+    seq:      ['count numbers aloud',
+               'seq 5 counts 1 through 5, one per line; seq 2 2 10 counts by twos. The metronome of many a loop.'],
+    file:     ['divine what a thing is',
+               'file thing reports whether thing is a room, a scroll of text, a runnable script, or a forged link.'],
+    sleep:    ['hold your breath',
+               'sleep 1 waits one second before the next command. In these catacombs no breath is held longer than five seconds.'],
+    clear:    ['wipe the slate',
+               'Clears the terminal of everything but your prompt. The dungeon, your satchel, and your wounds remain exactly as they were.'],
+    help:     ['recall your spell list',
+               'Prints the spells (commands) these catacombs teach, grouped by purpose. When lost, start here.'],
+    status:   ['take stock of yourself',
+               'Reports your name, vitality, location, satchel, and which dungeon you walk. The HUD panels mirror this readout.'],
+    quest:    ['recall your purpose',
+               'Prints your current aim - what the dungeon expects of you next. It changes as you progress.'],
+    type:     ['ask what a word truly is',
+               'type ll reveals whether a word is an alias, a shell builtin, a function, or a command. Handy when a nickname shadows the real thing.'],
+    history:  ['recall every command you have cast',
+               'Prints the commands you have typed this session, numbered oldest-first. history > log.txt writes them to a file; the menu (Download History) saves the same list for an instructor to grade.'],
+    man:      ['consult this very manual',
+               'man <command> prints a short page for any command taught in these catacombs, e.g. man grep. No pager, no SEE ALSO, no apologies.']
+  };
+  function manWrap(s) {
+    var words = s.split(/\s+/), lines = [], cur = '';
+    words.forEach(function (w) {
+      if (cur && (cur + ' ' + w).length > 66) { lines.push(cur); cur = w; }
+      else cur = cur ? cur + ' ' + w : w;
+    });
+    if (cur) lines.push(cur);
+    return lines.map(function (l) { return '    ' + l; }).join('\n');
+  }
+  function man(ctx, args) {
+    var names = (args || []).filter(function (a) { return a.charAt(0) !== '-'; });
+    if (!names.length) { out(ctx, 'What manual page do you want?\nFor example, try:  man ls\n'); return 1; }
+    var name = names[names.length - 1];
+    var pg = MAN_PAGES[name];
+    if (!pg) { out(ctx, 'No manual entry for ' + name + '\n(Try  help  for the full spell list.)\n'); return 16; }
+    var title = name.toUpperCase() + '(1)', right = "Adventurer's Manual";
+    var gap = Math.max(2, 72 - title.length - right.length);
+    out(ctx, '\x1b[1m' + title + '\x1b[0m' + new Array(gap + 1).join(' ') + right + '\n\n' +
+      '\x1b[1mNAME\x1b[0m\n    ' + name + ' - ' + pg[0] + '\n\n' +
+      '\x1b[1mDESCRIPTION\x1b[0m\n' + manWrap(pg[1]) + '\n');
+    return 0;
+  }
   function fileC(ctx, args) {
     var p = args[0]; if (!p) return 1;
     var r = NS.vfs.resolve(p, co());

@@ -1,0 +1,13 @@
+The HIGH HALL, a gallery of broken windows and wind. A spectral  archer*
+paces the far end, an arrow already nocked.
+
+This is no brawl like the chamber statue. Here you duel at range: you
+call the flight of your shot, the wind decides, and the truer reader of
+the wind draws blood. Loose your first arrow with:
+
+    ./archer
+
+When it asks your aim, answer 1 (high), 2 (level), or 3 (low). Read the
+wind right and your shaft bites deep; read it wrong and the archer
+answers. Bring vitality to spare -- a  mend  spell from the library
+would not go amiss.

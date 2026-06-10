@@ -1,0 +1,25 @@
+#!/bin/bash
+# Vault forge (R6): reforges the rusted blade into a keen one. Gated behind
+# the door (cp puzzle); teaches rm (clear the cracked-orb) and mv (lay the
+# blade on the anvil, then the forge renames the anvil into a fine blade).
+if [ ! -e socket-left ] || [ ! -e socket-right ]; then
+  echo "The forge is cold; the vault door is still sealed. Open it first ( ./door )."
+  exit 1
+fi
+if [ -e cracked-orb ]; then
+  echo "A cracked-orb fouls the coals -- the forge sputters and dies in grey smoke."
+  echo "Destroy it first:  rm cracked-orb ."
+  exit 1
+fi
+if [ ! -e anvil ]; then
+  echo "The anvil is bare. Lay the rusted blade upon it:  mv rusted-blade anvil ."
+  exit 1
+fi
+if grep --quiet blade <<< "$I"; then
+  echo "Your reforged blade already gleams at your side."
+else
+  echo "Hammerfall and starlight! The rusted iron is beaten into a keen blade."
+  echo "You take the  blade . Your strikes will bite harder for it."
+  mv anvil fine-blade
+  export I="blade,$I"
+fi

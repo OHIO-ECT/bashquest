@@ -7,30 +7,22 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R2 | Tab-complete command names (builtins/coreutils) when the token is the first word | S | - |
-| R3 | HUD "status panel" toggle in the menu (show/hide the sidebar) | S | - |
-| R4 | `man <cmd>` shows a one-paragraph in-world man page per taught command | S | - |
-| R5 | Backspace (`\b`) animation support in the renderer (for countdown effects) | S | - |
-| R16 | Make the minimap look like an actual directory tree (indented rows with `├──`/`└──` connectors, like `tree` output) instead of the current depth-column graph - the dungeon IS a directory tree (rework `hud.js` `renderMap`) | S | - |
-| R6 | Vault/Forge branch (hidden, off the entrance): teaches `cp`/`mv`/`rm` via an orb-duplication puzzle + a forge that reforges a blade | M | - |
-| R7 | Garden branch (chapel -> courtyard -> aviary): blessing/curse state files (`.bless`/`.curse`), a fountain that heals or harms, a creature you must feed | M | R6 |
-| R8 | A second combat style (ranged/`$RANDOM` duel) distinct from the statue, in the aviary `hall` | M | R7 |
-| R9 | Library room: a `tome` that teaches `grep`/`find`/`tree` with a randomized multi-page lesson (uses `read` loop + `case`) | M | R7 |
-| R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | M | - |
-| R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | M | - |
+| R24 | Encounters gate the path: a Room holding a monster or trap cannot be left (`cd ..` or any bypass) until its challenge is completed - fleeing fails, is blocked, or costs you; the only way onward is through it | M | - |
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
-| R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | R6,R7 |
-| R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | R11 |
+| R26 | Breadcrumb hints seeded in SOME Rooms (not all) that point a lost player toward the true path; they turn up more often the farther a Room sits from the entrance (frequency scales with depth) | M | - |
+| R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
+| R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
 | R21 | Multiple ways to win: alternate endings beyond the single goal path - e.g. escape with the Amulet vs. slay the pit boss vs. a secret/pacifist ending discovered via exploration; each gets its own end-screen text and `status` summary | L | R14 |
 | R22 | Floors: restructure random dungeons to the Adventure > Floor > Room model (terms set 2026-06-10) - each Floor is a directory holding a SET of Rooms (side chambers, dead ends, a vault) plus a `stairs` down to the next Floor; difficulty depth counts Floors; minimap + scrolls speak Floor/Room language | L | - |
 
 ## Deferred (intentionally not now)
 
-- Timed/backgrounded `&` + real `sleep` (elevator auto-closing doors). The
-  single-tab REPL makes timed doors hostile; doors stay open. Revisit only
-  if a genuinely time-based puzzle is wanted.
+- Backgrounded `&` jobs + timers (elevator auto-closing doors). The single-tab
+  REPL makes timed doors hostile; doors stay open. Revisit only if a genuinely
+  time-based puzzle is wanted. (Foreground `sleep` DOES work now - real wait,
+  capped at 5s - added with R5 for countdown effects.)
 - A full bash here-string/array (`IFS`, `arr=(...)`, `${arr[*]}`) layer.
   The interpreter doesn't parse bare array literals; clean-room content
   avoids them. Add only if a room needs arrays to teach them.
@@ -120,6 +112,52 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- R25 branching dungeons: random dungeons are now a maze, not a single chain.
+  The generator builds a `spine` (the one true path; only its deepest room
+  holds the amulet) and hangs dead-end branches off it, forking more and
+  longer as the new `branch` knob rises. Difficulty drives it (Casual 0.12
+  nearly linear -> Extreme 0.9 a labyrinth); Custom defaults 0.3. Spine and
+  mid-branch room scrolls are identical and no longer name the way down (so the
+  maze is real); only a dead-end's last scroll reveals the rock wall. Forks are
+  depth-weighted (a `depthFactor` ~0.4 near the entrance -> ~1.2 at the bottom),
+  so the maze tightens as you near the goal. Room names draw from one shuffled
+  pool with suffix-on-exhaustion; `meta.amuletPath` records the goal. branch
+  rides the preset index in the adventure code, so a code rebuilds the
+  identical maze. (L)
+- Hand-authored side branches for the Bashcrawl Quest (clean-room, MIT):
+  - R6 hidden `.vault` (found via `ls -a`) teaching cp/rm/mv: copy the one orb
+    into two sockets to open the door, then rm a cracked-orb + mv a rusted
+    blade onto the anvil and `./forge` it into a keen `blade`.
+  - R7 `chapel` garden branch: `altar` writes a hidden `.bless`/`.curse`
+    dotfile; the `courtyard` `fountain` reads it (blessed water heals, cursed
+    scalds, floored at 1); the `aviary` `griffon` is a creature you feed by
+    `touch meal` (drops a `feather`).
+  - R8 ranged `archer` duel in the `hall` (call aim 1/2/3 vs the $RANDOM wind;
+    foe has its own vitality) - deliberately distinct from the melee statue.
+  - R9 `library` `tome`: a read-loop + case lesson on grep/find/tree whose
+    opening page is $RANDOM-shuffled; finishing grants `lore`.
+  - R10 copyable spell scripts in the library: `light` (ls -aF reveal) and
+    `mend` (restore HP, cap 20) - `cp` one into any room, cast with `./`
+    (cp clones the exec bit, so copies keep their power).
+  - R11 portal puzzle in the courtyard: `ln -s aviary/hall portal` then
+    `./gate`, which lstat-checks `[ -L portal ]` and `[ -d portal ]`, brands
+    you a `wayfarer`, and opens `cd portal` as a shortcut. (M x6)
+- R23 `history` command (numbered, bash-style, right-aligned) reading the
+  terminal's session history; `man history` documents it; a `Download History`
+  main-menu entry saves the numbered commands (+ a header with the date and
+  adventure code) as a `.txt` for faculty grading; `history > file` also works
+  via redirection. (S)
+- R2 + R3 + R4 + R5 + R16 quality-of-life batch: Tab completes COMMAND names
+  on the first word (builtins + coreutils + aliases + functions, hidden bq-*
+  excluded; falls back to filename completion); Settings gains a Status Panel
+  On/Off row that hides the HUD sidebar; `man <cmd>` prints a one-paragraph
+  in-world Adventurer's Manual page for every taught command (bold NAME/
+  DESCRIPTION headers, wrapped prose); the renderer honours backspace `\b`
+  (collapses char+\b inside a chunk AND erases already-rendered output across
+  writes, never past a newline or into an echoed command line) and `sleep` is
+  now a real wait capped at 5s so countdown effects animate; the minimap is a
+  `tree`-style directory listing (├──/└── connectors, current room
+  highlighted, ancestors synthesized). (S x5)
 - Victory popup: winning a random dungeon (./stairs with the amulet) runs the
   hidden `bq-victory` builtin, which opens an ENE-style "You Escaped!" window
   with procedural canvas fireworks, a congratulations message, the Adventure
@@ -144,9 +182,15 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 58/58 assertions
+- Verification: headless-browser `--dump-dom` self-test, 82/82 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon
-  determinism/structure/win path, adventure-code round-trip/checksum, presets,
-  setup-screen begin via difficulty and via code), plus screenshots. (M)
+  determinism/structure/win path, win popup, adventure-code round-trip/
+  checksum, presets, setup-screen begin via difficulty and via code, command
+  and filename Tab completion, man pages, backspace rendering, tree minimap,
+  HUD toggle, no-dash guard, vault cp/rm/mv forge, chapel bless + fountain
+  heal, portal ln -s/lstat, library tome read-loop, copyable mend spell,
+  griffon feed, ranged archer duel, history command + download artifact, R25
+  branch-linear/forky + fork-depth-weighted, with the win path searching the
+  maze for the amulet), plus screenshots. (M)

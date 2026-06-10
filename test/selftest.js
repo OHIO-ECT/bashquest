@@ -50,8 +50,10 @@
     // GNU-faithful ls: long format, and piped ls is single-column (no colour)
     var sLong = await seg('ls -al');
     check('ls-long', /drwxr-xr-x/.test(sLong) && /-rw-r--r--/.test(sLong) && /total \d/.test(sLong));
+    // piped ls is one-per-line; wc -l should equal the visible (non-dot) count
+    var visN = V.listDir('/entrance', {}).entries.filter(function (e) { return e.name.charAt(0) !== '.'; }).length;
     var sPipe = await seg('ls | wc -l');
-    check('ls-pipe-wc', /(^|\D)2(\D|$)/.test(sPipe.replace(/ls \| wc -l/, '')));
+    check('ls-pipe-wc', new RegExp('(^|\\D)' + visN + '(\\D|$)').test(sPipe.replace('ls | wc -l', '')));
 
     // fuller SGR: attributes (bold/underline), 256-colour, and ls inline colour
     await T.submit('echo -e "\\e[1;4;35mglow\\e[0m \\e[38;5;208m256\\e[0m"');
@@ -112,7 +114,66 @@
     await T.submit('./lock');
     check('gem', S.hasItem('gem'));
 
+    // ── R6: hidden Vault/Forge branch (cp, rm, mv) ──────────────────────
+    await T.submit('cd /entrance');
+    var sPlain = await seg('ls'), sAll = await seg('ls -a');
+    check('vault-hidden', !/\.vault/.test(sPlain) && /\.vault/.test(sAll));   // ls -a reveals it
+    await T.submit('cd .vault');
+    await T.submit('cp orb socket-left');
+    await T.submit('cp orb socket-right');
+    await T.submit('./door');
+    check('vault-door', V.exists('/entrance/.vault/socket-left', {}) && V.exists('/entrance/.vault/socket-right', {}));
+    await T.submit('rm cracked-orb');
+    await T.submit('mv rusted-blade anvil');
+    await T.submit('./forge');
+    check('vault-forge-blade', S.hasItem('blade') && !V.exists('/entrance/.vault/cracked-orb', {}));
+
+    // ── R7: Garden branch - chapel altar (.bless) -> courtyard fountain ──
+    await T.submit('cd /entrance/chapel');
+    var altP = T.submit('./altar'); await delay(30); await T.submit('y'); await altP;
+    check('altar-bless', V.exists('/entrance/chapel/.bless', {}) && !V.exists('/entrance/chapel/.curse', {}));
+    await T.submit('cd courtyard');
+    await T.submit('export HP=10');
+    await T.submit('./fountain');
+    check('fountain-heals', S.hp() === 15);
+
+    // ── R11: portal puzzle - ln -s a doorway, the gate lstat-checks it ───
+    await T.submit('ln -s aviary/hall portal');
+    await T.submit('./gate');
+    check('portal-link', V.isLinkPath('/entrance/chapel/courtyard/portal', {}) && S.hasItem('wayfarer'));
+
+    // ── R9: library tome (read-loop + case, randomized pages) ───────────
+    await T.submit('cd library');
+    var tomeP = T.submit('./tome'); await delay(30);
+    for (var tp = 0; tp < 3; tp++) { await T.submit(''); await delay(15); }
+    await tomeP.catch(function () {});
+    check('tome-lore', S.hasItem('lore'));
+
+    // ── R10: copyable spells - cp mend into another room, cast it ───────
+    await T.submit('cd /entrance/chapel/courtyard/aviary');
+    await T.submit('export HP=8');
+    await T.submit('cp ../library/mend .');
+    await T.submit('./mend');
+    check('spell-mend-copyable', S.hp() === 14 && V.exists('/entrance/chapel/courtyard/aviary/mend', {}));
+
+    // ── R7: feed the griffon (touch a meal) ─────────────────────────────
+    await T.submit('touch meal');
+    await T.submit('./griffon');
+    check('griffon-fed', S.hasItem('feather') && !V.exists('/entrance/chapel/courtyard/aviary/meal', {}));
+
+    // ── R8: ranged duel in the high hall (distinct from the statue) ─────
+    await T.submit('cd hall');
+    await T.submit('export HP=999');
+    var arP = T.submit('./archer'); await delay(30);
+    for (var ar = 0; ar < 80; ar++) {
+      if (S.hasItem('quiver')) break;
+      await T.submit('1'); await delay(8);
+    }
+    await arP.catch(function () {});
+    check('archer-quiver', S.hasItem('quiver'));
+
     // coreutils smoke: pipes, base64 round-trip, sed, sha256sum
+    await T.submit('cd /entrance/cellar/scriptorium');
     await T.submit('echo hello | base64 | base64 -d');
     check('base64-roundtrip', /hello/.test(outText()));
     await T.submit('echo abc | sed s/b/X/');
@@ -140,21 +201,57 @@
       return /^\/entrance\/[^\/]+\/amulet$/.test(e.path) && e.exec;
     }));
 
-    NS.game.newRandom({ seed: 4242, depth: 6 });
+    // R25: branchiness scales with the `branch` knob. Count the most non-vault
+    // dir children any single room has (a fork). branch:0 stays linear (max 1);
+    // a high branch produces at least one real fork (max >= 2).
+    function maxFanout(entries) {
+      var kids = {};
+      entries.forEach(function (e) {
+        if (e.type === 'dir' && !/\/vault$/.test(e.path)) {
+          var parent = e.path.slice(0, e.path.lastIndexOf('/')) || '/';
+          kids[parent] = (kids[parent] || 0) + 1;
+        }
+      });
+      var m = 0; for (var k in kids) if (kids[k] > m) m = kids[k];
+      return m;
+    }
+    check('branch-linear', maxFanout(NS.generator.generate(7, { depth: 8, branch: 0 }).entries) === 1);
+    check('branch-forky', maxFanout(NS.generator.generate(7, { depth: 8, branch: 0.9 }).entries) >= 2);
+
+    // R25: forks skew DEEPER. Over several seeds, the deep half of the dungeon
+    // accumulates more (non-vault) branch rooms than the shallow half.
+    function halfCounts(seed) {
+      var g = NS.generator.generate(seed, { depth: 12, branch: 0.8 }), maxD = 0;
+      g.entries.forEach(function (e) { if (e.type === 'dir') { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
+      var shallow = 0, deep = 0, mid = maxD / 2;
+      g.entries.forEach(function (e) {
+        if (e.type !== 'dir' || /\/vault$/.test(e.path)) return;
+        var d = e.path.split('/').length - 2;
+        if (d <= 0) return;
+        if (d <= mid) shallow++; else deep++;
+      });
+      return [shallow, deep];
+    }
+    var sh = 0, dp = 0;
+    [3, 11, 21, 42, 99, 123].forEach(function (s) { var c = halfCounts(s); sh += c[0]; dp += c[1]; });
+    check('fork-depth-weighted', dp > sh);
+
+    NS.game.newRandom({ seed: 4242, depth: 6 });   // preset 'normal' -> branch 0.3 (a real maze)
     await delay(20);
     check('rand-entrance', V.exists('/entrance/stairs', {}) && V.exists('/entrance/scroll.txt', {}));
     check('rand-cwd', S.session.cwd === '/entrance');
 
-    // follow the spine (the non-vault child each level) to the deepest room
-    var p = '/entrance';
-    for (var d = 0; d < 30; d++) {
-      var r = V.listDir(p, {}); if (!r.ok) break;
-      var ds = r.entries.filter(function (e) { return V.isDir(e.node) && e.name.charAt(0) !== '.' && e.name !== 'vault'; });
-      if (!ds.length) break;
-      p = p + '/' + ds[0].name;
+    // the dungeon is now a maze, so SEARCH the tree for the amulet room
+    function findAmulet(pp) {
+      if (V.exists(pp + '/amulet', {})) return pp;
+      var r = V.listDir(pp, {}); if (!r.ok) return null;
+      var ds = r.entries.filter(function (e) { return V.isDir(e.node) && e.name.charAt(0) !== '.'; });
+      for (var i = 0; i < ds.length; i++) { var f = findAmulet(pp + '/' + ds[i].name); if (f) return f; }
+      return null;
     }
-    check('rand-depth', (p.split('/').length - 2) === 6);
-    check('rand-amulet-at-bottom', V.exists(p + '/amulet', {}));
+    var p = findAmulet('/entrance');
+    check('rand-depth', !!p && (p.split('/').length - 2) === 6);   // amulet sits at the spine's bottom
+    check('rand-amulet-at-bottom', !!p && V.exists(p + '/amulet', {}));
 
     var sEntr = await seg('cat scroll.txt');
     check('rand-entrance-scroll', /Amulet/.test(sEntr));
@@ -229,6 +326,51 @@
       /Bruce R\. Tong/.test(aboutBody) && /Douglas R\. Bowie/.test(aboutBody) &&
       !/Saunders/.test(aboutBody));
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
+
+    // ── R2/R3/R4/R5/R16 ──────────────────────────────────────────────────
+    // R2: Tab completes COMMAND names on the first word, files elsewhere
+    var inEl = document.getElementById('bq-input');
+    function pressTab() { inEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); }
+    inEl.value = 'gre'; pressTab();
+    var tabCmd = inEl.value;
+    inEl.value = 'cat scr'; pressTab();
+    var tabFile = inEl.value;
+    inEl.value = '';
+    check('tab-complete-cmd', tabCmd === 'grep ');
+    check('tab-complete-file', tabFile === 'cat scroll.txt ');
+
+    // R4: in-world man pages
+    var sMan = await seg('man ls');
+    check('man-page', /NAME/.test(sMan) && /torch/.test(sMan) && /DESCRIPTION/.test(sMan));
+    var sMan2 = await seg('man frobnicate');
+    check('man-missing', /No manual entry for frobnicate/.test(sMan2));
+    // help points at man and gives an example
+    var sHelp = await seg('help');
+    check('help-mentions-man', /man <command>/.test(sHelp) && /man ls/.test(sHelp));
+
+    // R5: backspace - in-chunk collapse, and DOM erase across writes.
+    // Success renders "aX"; a broken \b would render "abcX" instead. (The
+    // echoed command line contains literal backslash-b text, never "abcX".)
+    var sBs = await seg('printf "abc\\b\\bX\\n"');
+    check('backspace-chunk', /aX/.test(sBs) && !/abcX/.test(sBs));
+    var sBs2 = await seg('echo -n abc; printf "\\b\\bX\\n"');
+    check('backspace-erase', /aX/.test(sBs2) && !/abcX/.test(sBs2));
+
+    // R16: the minimap renders as a tree listing with connectors
+    check('map-tree', /├──|└──/.test(document.getElementById('bq-map').innerHTML));
+
+    // R3: Settings > Status Panel toggles the HUD sidebar
+    document.querySelector('[data-act="toggle-hud"]').click();
+    var hudEl = document.getElementById('bq-hud'), hudHidden = hudEl.hidden;
+    document.querySelector('[data-act="toggle-hud"]').click();
+    check('hud-toggle', hudHidden === true && hudEl.hidden === false);
+
+    // R23: history lists typed commands; download builds a text artifact
+    var sHist = await seg('history');
+    check('history-cmd', /\bman ls\b/.test(sHist) && /\d+\s+cat scroll\.txt/.test(sHist));
+    var histText = NS.menu.buildHistoryText();
+    check('history-download', /# Bashquest command history/.test(histText) && /man ls/.test(histText) &&
+      !!document.querySelector('#bq-menu [data-act="download-history"]'));
 
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();

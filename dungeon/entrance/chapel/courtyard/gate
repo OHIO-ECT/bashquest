@@ -1,0 +1,23 @@
+#!/bin/bash
+# Portal gate (R11): wakes only when the player forges a SYMBOLIC LINK named
+# portal that points at a real room. [ -L portal ] lstats the name (is it a
+# link?) while [ -d portal ] follows it (does it lead somewhere real?).
+if [ -L portal ]; then
+  if [ -d portal ]; then
+    echo "The portal-frame floods with light -- your doorway holds! A shortcut yawns open."
+    echo "Step through it any time with  cd portal ."
+    if grep --quiet wayfarer <<< "$I"; then
+      echo "The gate already knows you, wayfarer."
+    else
+      echo "The gate brands you a  wayfarer  for the craft."
+      export I="wayfarer,$I"
+    fi
+  else
+    echo "You forged a doorway, but it points nowhere real. The frame stays dark."
+    echo "Link it to an actual room, e.g.  ln -s aviary/hall portal ."
+  fi
+else
+  echo "The portal-frame is spent. Forge it a doorway -- a symbolic link:"
+  echo "    ln -s aviary/hall portal"
+  echo "Then wake the gate:  ./gate"
+fi

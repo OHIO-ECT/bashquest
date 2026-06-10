@@ -161,10 +161,22 @@
     return 0;
   }
   function whoami(ctx) { ctx.io.write((ctx.env.USER || 'adventurer') + '\n'); return 0; }
+  // R23: print the command history, right-aligned numbers like bash. The
+  // faculty grading download (Menu > Download History) reads the same list.
+  function historyB(ctx, args) {
+    var h = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [];
+    if (args && (args[0] === '-c')) return 0;     // tolerated, but history is read-only here
+    for (var i = 0; i < h.length; i++) {
+      var n = String(i + 1);
+      ctx.io.write(new Array(Math.max(0, 5 - n.length) + 1).join(' ') + n + '  ' + h[i] + '\n');
+    }
+    return 0;
+  }
   function clearB() { if (NS.terminal && NS.terminal.clear) NS.terminal.clear(); return 0; }
   function helpB(ctx) {
     ctx.io.write('Spells you can cast: ls  cd  cat  pwd  echo  export  cp  mv  rm  touch  chmod  grep  find  ./<item>\n' +
                  'Game lore:          status   quest   help\n' +
+                 'Learn any spell:    man <command>   (e.g.  man ls )\n' +
                  'Tip: Tab completes names; Up/Down recall past commands.\n');
     return 0;
   }
@@ -255,7 +267,7 @@
     let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami,
-    clear: clearB, help: helpB, test: testB, '[': testB,
+    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB,
     status: statusB, quest: questB, 'bq-victory': victoryB
   };
 

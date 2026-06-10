@@ -1,0 +1,15 @@
+A ruined CHAPEL opens off the entrance, ivy spilling through the roof.
+A cracked  altar*  still stands at its head.
+
+Kneel before it, or defile it. Either way the altar lays a hidden MARK
+upon you, written as a dotfile you cannot see by torchlight alone:
+
+    ./altar
+    ls -a          reveal hidden things (names beginning with a dot)
+
+Your mark decides how the  courtyard  fountain treats you, below. A
+blessing heals; a curse scalds. You can always return and kneel to lift
+a curse.
+
+Beyond the courtyard lie a  library  of seeking and an  aviary  where
+something winged keeps the way.

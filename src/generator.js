@@ -71,31 +71,83 @@
     for (var pi = 0; pi < POTION_FX.length; pi++) potionMap[colors[pi]] = POTION_FX[pi];
     var potionColors = colors.slice(0, POTION_FX.length);
 
-    var names = rng.shuffle(ROOM_NAMES).slice(0, depth);
+    var branch = (opts.branch != null) ? opts.branch : 0;   // R25: 0 = linear; higher = forkier
+
+    // Unique room-name source. The spine and every dead-end branch draw from
+    // one shuffled pool; when it runs dry we suffix so names never collide.
+    var namePool = rng.shuffle(ROOM_NAMES);
+    var nameIdx = 0, usedNames = {};
+    function nextName() {
+      var n;
+      do {
+        n = (nameIdx < namePool.length) ? namePool[nameIdx]
+          : namePool[nameIdx % namePool.length] + '-' + (1 + Math.floor(nameIdx / namePool.length));
+        nameIdx++;
+      } while (usedNames[n]);
+      usedNames[n] = true;
+      return n;
+    }
 
     // ── entrance ────────────────────────────────────────────────────────
+    var spine = [];
+    for (var si = 0; si < depth; si++) spine.push(nextName());
     dir('/entrance');
-    file('/entrance/scroll.txt', entranceScroll(names[0]));
+    file('/entrance/scroll.txt', entranceScroll(spine[0]));
     exe('/entrance/stairs', stairsScript());
 
-    var path = '/entrance';
+    // ── the true path (spine), with dead-end branches hung off it (R25) ──
+    var path = '/entrance', amuletPath = '/entrance';
     for (var i = 0; i < depth; i++) {
-      path = path + '/' + names[i];
+      path = path + '/' + spine[i];
       dir(path);
-      var next = (i < depth - 1) ? names[i + 1] : null;
-      file(path + '/scroll.txt', roomScroll(i, depth, names[i], next, rng));
       if (i === depth - 1) {
+        file(path + '/scroll.txt', amuletRoomScroll(i, depth, spine[i], rng));
         exe(path + '/amulet', amuletScript());
+        amuletPath = path;
       } else {
+        file(path + '/scroll.txt', roomScroll(i, depth, spine[i], rng, i === 0));
         populate(path, i, depth);
         if (i > 0 && rng.chance(0.22)) vault(path, i, depth);
+        attachBranches(path, i, depth);
       }
     }
 
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, rooms: names, potions: potionColors }
+      meta: { seed: rng.seed, depth: depth, branch: branch, rooms: spine, potions: potionColors, amuletPath: amuletPath }
     };
+
+    // ── dead-end branches: forks that NEVER reach the amulet ──────────────
+    // Attempt count and branch length both scale with `branch`, so Casual is
+    // nearly linear and Extreme is a thicket. A dead end is a real room chain:
+    // monsters, loot, sometimes a vault -- worth exploring, but a trap for the
+    // lost. Only the spine's deepest room holds the amulet.
+    function attachBranches(parentPath, depthIdx, total) {
+      if (branch <= 0) return;
+      // Forks grow MORE likely the deeper the room: the maze tightens as you
+      // near the goal (monsters/loot already escalate with depth, so the whole
+      // dungeon ramps together). depthFactor ~0.4 at the entrance -> ~1.2 at
+      // the bottom; it lifts both the fork odds and the number of attempts.
+      var depthFactor = 0.4 + 0.8 * (depthIdx / Math.max(1, total - 1));
+      var odds = Math.min(0.95, branch * depthFactor);
+      var tries = 1 + Math.round(branch * 2 * depthFactor);   // up to ~3 attempts deep when forkiest
+      for (var b = 0; b < tries; b++) {
+        if (!rng.chance(odds)) continue;
+        growDeadEnd(parentPath, depthIdx, 1 + rng.int(1 + Math.round(branch * 2)), total);   // 1..~3 rooms
+      }
+    }
+    function growDeadEnd(parentPath, depthIdx, len, total) {
+      var p = parentPath;
+      for (var k = 0; k < len; k++) {
+        p = p + '/' + nextName();
+        dir(p);
+        var d = depthIdx + k + 1, terminal = (k === len - 1);
+        file(p + '/scroll.txt', terminal ? deadEndScroll(d, total, U_base(p), rng) : roomScroll(d, total, U_base(p), rng, false));
+        populate(p, d, total);
+        if (terminal && rng.chance(0.3)) vault(p, d, total);
+      }
+    }
+    function U_base(p) { return p.slice(p.lastIndexOf('/') + 1); }
 
     // ── room population ──────────────────────────────────────────────────
     function populate(roomPath, i, total) {
@@ -147,16 +199,29 @@
       'deeper you go, the deadlier the dark.\n\n' +
       'The stairs down lead into the  ' + first + '.\n';
   }
-  function roomScroll(i, total, name, next, rng) {
+  // A normal room (spine or mid-branch). It deliberately does NOT name the
+  // way down -- the dungeon is a maze (R25) and only the deepest spine room
+  // holds the amulet. Several passages may lead away; only one descends.
+  function roomScroll(i, total, name, rng, firstRoom) {
     var s = cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n';
-    if (i === 0) {
+    if (firstRoom) {
       s += 'Things rest in the gloom. Reveal them with  ls -F  (a trailing * is a\n' +
         'thing you can use). To use one, run it with  ./  in front, e.g.  ./gold .\n\n';
     }
-    s += 'Depth ' + (i + 1) + ' of ' + total + '.';
-    if (next) s += '  The way down continues:  cd ' + next;
-    else s += '  This is the deepest dark. Something powerful rests here.';
+    s += 'Depth ' + (i + 1) + ' of ' + total + '. Passages lead away into the dark.\n' +
+      'Only one descends toward the Amulet; others end in cold stone. Explore,\n' +
+      'and  cd ..  to turn back when a way runs out.';
     return s + '\n';
+  }
+  function amuletRoomScroll(i, total, name, rng) {
+    return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+      'Depth ' + (i + 1) + ' of ' + total + '. This is the deepest dark, and your\n' +
+      'descent ends here. Something powerful rests in the black -- take it.\n';
+  }
+  function deadEndScroll(i, total, name, rng) {
+    return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+      'Depth ' + (i + 1) + ' of ' + total + '. The passage chokes shut here -- a\n' +
+      'wall of fallen rock, and no way on. This was not the road. Turn back:  cd ..\n';
   }
   function stairsScript() {
     return '#!/bin/bash\n' +

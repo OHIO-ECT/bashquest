@@ -1,0 +1,6 @@
+#!/bin/bash
+# Spell of Light (R10): a copyable script. Cast it in any room to reveal what
+# hides there -- it simply turns your torch up to its brightest, listing even
+# the hidden, dotted names.
+echo "You speak the word of light. The dark recoils, and every hidden thing glimmers:"
+ls -aF

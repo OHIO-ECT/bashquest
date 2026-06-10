@@ -29,7 +29,36 @@
 
   function freshSGR() { return { fg: null, bg: null, bold: false, dim: false, italic: false, underline: false, strike: false, inverse: false }; }
 
+  // R5: backspace erase against already-rendered output (countdown effects).
+  // Walks back from the live CLI line through trailing inline spans, never
+  // across a newline or into a block (command-echo) line.
+  function eraseRendered(n) {
+    while (n > 0) {
+      var node = cliEl.previousSibling;
+      if (!node) return;
+      if (node.nodeType === 1 && node.tagName === 'DIV') return;   // echo line: stop
+      var t = node.textContent || '';
+      if (!t) { outEl.removeChild(node); continue; }
+      var avail = t.length - 1 - t.lastIndexOf('\n');               // chars after last newline
+      if (avail <= 0) return;
+      var take = Math.min(n, avail);
+      node.textContent = t.slice(0, t.length - take);
+      n -= take;
+    }
+  }
+
   function render(text, baseClass) {
+    // R5: backspace support. Collapse char+\b pairs inside this chunk
+    // (newlines are never erased), apply leading \b against rendered
+    // output, then drop any stragglers.
+    text = String(text);
+    if (text.indexOf('\x08') >= 0) {
+      var prev;
+      do { prev = text; text = text.replace(/[^\x08\n]\x08/g, ''); } while (text !== prev);
+      var lead = /^\x08+/.exec(text);
+      if (lead) { eraseRendered(lead[0].length); text = text.slice(lead[0].length); }
+      text = text.replace(/\x08/g, '');
+    }
     // CSI = ESC [ params intermediates final. We act on the SGR ('m') final
     // byte and silently swallow any other CSI (cursor moves, erases, ...).
     var re = /\x1b\[([0-9;]*)([ -\/]*[@-~])/g;
@@ -203,6 +232,27 @@
     var mm = /(^|[\s=])([^\s=]*)$/.exec(val);
     var frag = mm ? mm[2] : val;
     var head = val.slice(0, val.length - frag.length);
+
+    // R2: the FIRST word (no slash) is a COMMAND name - complete against
+    // builtins, coreutils, aliases, and shell functions, like bash does.
+    if (head.trim() === '' && frag !== '' && frag.indexOf('/') < 0) {
+      var names = {};
+      function addAll(o) { for (var k in o) if (k.indexOf('bq-') !== 0) names[k] = true; }
+      if (NS.builtins) addAll(NS.builtins.table);
+      if (NS.coreutils) addAll(NS.coreutils.table);
+      addAll(NS.state.session.aliases || {});
+      addAll(NS.state.session.funcs || {});
+      var cmds = Object.keys(names).filter(function (n) { return n.indexOf(frag) === 0; }).sort();
+      if (cmds.length === 1) { inputEl.value = head + cmds[0] + ' '; moveCaretEnd(); return; }
+      if (cmds.length > 1) {
+        var cpc = commonPrefix(cmds);
+        if (cpc.length > frag.length) inputEl.value = head + cpc;
+        else { echoCommand(val); render(cmds.join('   ') + '\n', 'bq-sys'); }
+        moveCaretEnd(); return;
+      }
+      // no command matched: fall through to filename completion (./scripts)
+    }
+
     var slash = frag.lastIndexOf('/');
     var dirPart = slash >= 0 ? frag.slice(0, slash + 1) : '';
     var base = slash >= 0 ? frag.slice(slash + 1) : frag;
@@ -263,6 +313,7 @@
   NS.terminal = {
     init: init, io: io, clear: clear, focus: focus, submit: submit,
     write: function (s) { io.write(s); }, writeErr: function (s) { io.writeErr(s); },
-    sys: sys, banner: banner, refreshPrompt: refreshPrompt
+    sys: sys, banner: banner, refreshPrompt: refreshPrompt,
+    getHistory: function () { return history.slice(); }   // R23: for `history` + download
   };
 })(window.bashquest = window.bashquest || {});

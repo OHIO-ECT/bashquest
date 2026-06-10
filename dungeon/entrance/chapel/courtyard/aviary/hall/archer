@@ -1,0 +1,45 @@
+#!/bin/bash
+# High-hall archer (R8): a RANGED duel, deliberately distinct from the melee
+# statue. You call your aim (1/2/3); $RANDOM is the wind. Match the wind and
+# your arrow bites for 3; miss and the archer answers for a random wound. The
+# foe has its own vitality, so it is a war of attrition, not a single roll.
+if grep --quiet quiver <<< "$I"; then
+  echo "The hall is still -- the spectral archer is already scattered to smoke."
+  exit 0
+fi
+FOE=6
+echo "A spectral archer nocks an arrow across the hall. Loose your own!"
+
+gameover() {
+  echo
+  echo "The archer's shaft finds your heart. The dark takes you..."
+  unset I
+  unset HP
+  $SHELL
+}
+
+duel() {
+  echo -n "Call your aim -- 1 high, 2 level, 3 low:  "
+  read AIM
+  WIND=$(( RANDOM % 3 + 1 ))
+  if [ "$AIM" = "$WIND" ]; then
+    FOE=$(( FOE - 3 ))
+    echo "You read the wind true! Your arrow bites deep. The archer's vigour: $FOE."
+  else
+    HURT=$(( RANDOM % 4 + 1 ))
+    let HP=HP-HURT
+    export HP
+    echo "Your shaft drifts on the wind ($WIND); the archer answers for $HURT. Vitality: $HP."
+    if [ "$HP" -le 0 ]; then gameover; return; fi
+  fi
+  if [ "$FOE" -le 0 ]; then
+    echo
+    echo "The spectral archer disperses like smoke. The high hall is yours!"
+    echo "Among the drifting feathers lies an enchanted  quiver . You take it."
+    export I="quiver,$I"
+  else
+    duel
+  fi
+}
+
+duel

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Vault door (R6): opens only when an orb sits in BOTH sockets. Teaches cp --
+# there is one orb, so the player must copy it twice.
+if [ -e socket-left ] && [ -e socket-right ]; then
+  echo "Orblight floods both sockets. The sealed door swings wide -- a forge glows beyond."
+  echo "Now tend the forge:  rm cracked-orb , then  mv rusted-blade anvil , then  ./forge ."
+else
+  echo "The door will not yield. Two sockets flank it, and at least one is dark."
+  echo "There is only one orb, so copy it into each:"
+  echo "    cp orb socket-left"
+  echo "    cp orb socket-right"
+fi

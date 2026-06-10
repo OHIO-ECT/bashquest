@@ -1,0 +1,20 @@
+#!/bin/bash
+# Courtyard fountain (R7): reads the hidden mark the chapel altar wrote, by
+# absolute path so it works from anywhere. Blessed water heals; cursed water
+# scalds (but never below 1 -- a curse should sting, not kill).
+if [ -e /entrance/chapel/.curse ]; then
+  echo "You cup the water. It blackens and scalds -- the curse sours every gift."
+  let HP=HP-4
+  if [ "$HP" -lt 1 ]; then HP=1; fi
+  export HP
+  echo "Vitality is now $HP. Return to the altar and kneel to lift the curse."
+elif [ -e /entrance/chapel/.bless ]; then
+  echo "Blessed water glows silver and sweet, and knits your wounds as you drink."
+  let HP=HP+5
+  if [ "$HP" -gt 20 ]; then HP=20; fi
+  export HP
+  echo "Vitality is now $HP."
+else
+  echo "The fountain lies still. It will not stir until you bear a mark."
+  echo "Seek the chapel altar first:  cd ..  then  ./altar , then return."
+fi

@@ -19,6 +19,7 @@
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
       '<a href="#" data-act="show-quest">Show Quest</a>' +
       '<a href="#" data-act="show-status">Show Status</a>' +
+      '<a href="#" data-act="download-history">Download History</a>' +
       '<div class="bq-menu-sub">' +
         '<a href="#" data-act="settings-toggle">' +
           '<span>Settings</span><span class="bq-sub-arrow">&#9666;</span>' +
@@ -31,6 +32,10 @@
           '<a href="#" data-act="hivis">' +
             '<span>High Visibility</span>' +
             '<span class="bq-menu-state is-off" data-role="bq-hivis-state">Off</span>' +
+          '</a>' +
+          '<a href="#" data-act="toggle-hud">' +
+            '<span>Status Panel</span>' +
+            '<span class="bq-menu-state" data-role="bq-hud-state">On</span>' +
           '</a>' +
           '<a href="#" class="hr-menu-danger" data-act="clear-local">Clear All Local Data</a>' +
         '</div>' +
@@ -88,6 +93,32 @@
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(copied, fallback);
       else fallback();
     });
+  }
+
+  // ── R23: command-history download for faculty grading ────────────────
+  // The text artifact (a header + numbered commands) is built separately so
+  // it can be unit-tested without triggering an actual file download.
+  function buildHistoryText() {
+    var h = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [];
+    var code = (NS.game && NS.game.code && NS.game.code()) ? NS.game.code() : '';
+    var lines = ['# Bashquest command history', '# ' + new Date().toString()];
+    if (code) lines.push('# Adventure code: ' + code);
+    lines.push('');
+    for (var i = 0; i < h.length; i++) {
+      var n = String(i + 1);
+      lines.push(new Array(Math.max(0, 5 - n.length) + 1).join(' ') + n + '  ' + h[i]);
+    }
+    return lines.join('\n') + '\n';
+  }
+  function downloadHistory() {
+    var code = (NS.game && NS.game.code && NS.game.code()) ? NS.game.code() : '';
+    var name = 'bashquest-history' + (code ? '-' + code.replace(/[^A-Za-z0-9]/g, '') : '') + '.txt';
+    var blob = new Blob([buildHistoryText()], { type: 'text/plain' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
   }
 
   // ── victory popup: fireworks + congratulations + code + ducky ─────────
@@ -298,9 +329,19 @@
       case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
       case 'ng-begin':        beginNewGame(); break;
       case 'settings-toggle': { var sm = $('bq-settings-menu'); if (sm) sm.classList.toggle('open'); break; }
+      case 'toggle-hud': {                       // R3: show/hide the HUD sidebar
+        var hud = document.getElementById('bq-hud');
+        if (hud) {
+          hud.hidden = !hud.hidden;
+          var pill = document.querySelector('[data-role="bq-hud-state"]');
+          if (pill) { pill.textContent = hud.hidden ? 'Off' : 'On'; pill.classList.toggle('is-off', hud.hidden); }
+        }
+        break;                                   // keep the menu open, like the other settings rows
+      }
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
+      case 'download-history': menuOpen(false); downloadHistory(); break;   // R23: faculty grading
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
       case 'hivis':           NS.theme.toggleHiVis(); break;
       case 'getting-started': menuOpen(false); showModal('Getting Started', gettingStartedHtml()); break;
@@ -362,5 +403,5 @@
     makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin };
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText };
 })(window.bashquest = window.bashquest || {});

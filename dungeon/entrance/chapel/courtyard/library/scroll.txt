@@ -1,0 +1,21 @@
+A LIBRARY of seeking, its shelves bowed under unreadable weight. A living
+ tome*  floats open at a lectern, and two  spells  rest in a glass case.
+
+Read the tome to fix three arts of seeking in your mind. Its pages
+rearrange each time, so turn them all (press Enter to turn each page):
+
+    ./tome
+
+The two spells are scripts you can carry. COPY a spell to wherever you
+need it, then cast it there with  ./  :
+
+    light*    reveals what hides unseen in the room you cast it in
+    mend*     knits your wounds, up to a point
+
+For example, to mend yourself right here:
+
+    cp mend .        copy the spell into this room
+    ./mend           cast it
+
+Copies keep their power, so you can carry a spell deep and cast it where
+it matters.

@@ -79,15 +79,23 @@ menu main`.
   'continue'|'reset'}`. `runLine` (terminal) and `runCaptured` (command sub).
 - [src/builtins.js](src/builtins.js) / [src/coreutils.js](src/coreutils.js) -
   shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
-- [src/terminal.js](src/terminal.js) - REPL, streamed ANSI renderer, history
-  (Up/Down), Tab completion, and `io.readLine()` which suspends a running
+  `history` (R23) reads the terminal's session history; `man` (R4) prints
+  in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. The hidden
+  `bq-victory` builtin (amulet-guarded) pops the win window.
+- [src/terminal.js](src/terminal.js) - REPL, streamed ANSI renderer (incl.
+  backspace `\b`: collapses in-chunk, erases rendered output across writes,
+  never past a newline/echo line), history (Up/Down), Tab completion (R2:
+  first word completes COMMAND names from builtins/coreutils/aliases/functions,
+  hidden `bq-*` excluded; otherwise filenames), and `io.readLine()` which suspends a running
   script for input. The live command line (`#bq-cli`) is the LAST child of the
   scrolling `#bq-output`, so the prompt + cursor sit at the end of the output
   flow like a real terminal; output is inserted with
   `cliEl.insertAdjacentHTML('beforebegin', ...)`. A transparent `<input>` over a
   mirror span draws the typed text + a reverse-video block cursor (`updateMirror`).
 - [src/hud.js](src/hud.js) - HP bar, inventory chips (procedural SVG), and the
-  discovered-rooms minimap (reveals only visited rooms - no pre-spoiling).
+  discovered-rooms minimap, rendered as a `tree`-style directory listing
+  (R16: ├──/└── connectors, current room highlighted, undiscovered ancestors
+  synthesized; reveals only visited rooms - no pre-spoiling).
 - [src/game.js](src/game.js) - room discovery, `status`/`quest` builtins, the
   banner, the `$SHELL` game-over reset, and **which dungeon is loaded**: a
   procedural random one (the DEFAULT adventure) vs. the hand-authored starter.
@@ -101,17 +109,31 @@ menu main`.
   R19/R20). `generator.generate(seed, opts)` returns `{entries, meta}` of VFS
   records; the scripts it emits are plain bash the interpreter runs (keep them
   in the supported subset). `opts.depth` / `opts.dmgScale` are the difficulty
-  hooks (plus `opts.encScale` for monster odds and `opts.lootScale` for item
-  abundance). NOTE: `vault` is reserved for side branches - never a spine room
+  hooks (plus `opts.encScale` for monster odds, `opts.lootScale` for item
+  abundance, and `opts.branch` for maze complexity). **R25 branching:** the
+  dungeon is a `spine` (the true path; only its deepest room holds the amulet)
+  with dead-end branches hung off it - `attachBranches`/`growDeadEnd` fork more
+  (and longer) as `branch` rises (0 = linear, ~0.9 = a thicket), and forks are
+  DEPTH-WEIGHTED: a `depthFactor` (~0.4 at the entrance -> ~1.2 at the bottom)
+  lifts both the fork odds and the attempt count, so the maze tightens as you
+  near the goal (matching how monsters/loot already escalate with depth). Spine and
+  mid-branch room scrolls are IDENTICAL and never name the way down (it's a
+  maze); only a dead-end's terminal scroll reveals the rock wall, and only the
+  amulet room says "take it". `meta.amuletPath` records the spine's bottom.
+  Names come from one shuffled pool via `nextName()` (suffixes on exhaustion).
+  NOTE: `vault` is reserved for treasure side-rooms - never a spine/branch room
   name.
 - [src/share.js](src/share.js) - R19/R20: the difficulty ladder
   (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
-  the adventure-code codec. `encode({seed,preset,depth,dmgScale,hp})` packs 52
-  bits (version 2 / seed 32 / preset 3 / depth 5 / dmg*10 5 / hp 5) into 11
-  Crockford-base32 chars + 1 checksum char, formatted `XXXX-XXXX-XXXX`;
-  `decode` is case/dash-forgiving (I/L->1, O->0) and returns null on any
-  malformed/checksum-failed code. dmgScale therefore quantizes to 0.1 steps
-  (max 3.1), depth/hp max 31.
+  the adventure-code codec. Each preset also carries `encScale`/`lootScale`/
+  `branch` (the maze knob: Casual 0.12 -> Extreme 0.9). `encode({seed,preset,
+  depth,dmgScale,hp})` packs 52 bits (version 2 / seed 32 / preset 3 / depth 5
+  / dmg*10 5 / hp 5) into 11 Crockford-base32 chars + 1 checksum char, formatted
+  `XXXX-XXXX-XXXX`; `decode` is case/dash-forgiving (I/L->1, O->0), returns
+  null on any malformed/checksum-failed code, and restores enc/loot/branch from
+  the preset (Custom defaults branch 0.3). dmgScale quantizes to 0.1 steps (max
+  3.1), depth/hp max 31. (branch/enc/loot are NOT packed - they ride the preset
+  index, so the same code rebuilds the same maze.)
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play
@@ -122,6 +144,18 @@ menu main`.
   text/code of any GPL source. The GPL reference game (bashcrawl) lives OUTSIDE
   this repo at `w:\tools\reference\bashcrawl-stable-2024.02.09`, so it never
   ships with the app. Consult it for mechanics only; never paste its text/code.
+  The hand-authored starter ("Play Bashcrawl Quest") tree, off `/entrance`:
+  the `cellar` main path (treasure->amulet, hidden `scriptorium`, `armoury` ->
+  `chamber` statue); a hidden `.vault` (R6, found via `ls -a`) teaching
+  cp/rm/mv (orb-into-two-sockets door, then rm a cracked-orb + mv a blade onto
+  the anvil to forge a `blade`); and the `chapel` garden branch (R7): `altar`
+  writes a `.bless`/`.curse` dotfile that the `courtyard` `fountain` reads
+  (heal/scald) -> `library` (R9 `tome`: read-loop + case randomized grep/find/
+  tree lesson; R10 copyable `light`/`mend` spell scripts) and `aviary` (feed
+  the `griffon` via `touch meal`) -> `hall` (R8 ranged `archer` duel, distinct
+  from the melee statue). R11 portal: in the courtyard, `ln -s aviary/hall
+  portal` then `./gate` (lstat `[ -L ]`). Authored scripts must stay in the
+  interpreter's supported subset.
 
 ## Invariants (do not break)
 
@@ -157,10 +191,12 @@ menu main`.
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
 - **Menu rows (top to bottom, NO dividers):** `New Quest`, `Play Bashcrawl
-  Quest`, `Show Quest`, `Show Status`, `Settings` (flyout), `Getting Started`,
-  `About` (user 2026-06-10).
+  Quest`, `Show Quest`, `Show Status`, `Download History` (R23: saves the
+  numbered command history as a `.txt` for faculty grading), `Settings`
+  (flyout), `Getting Started`, `About` (user 2026-06-10).
 - **Settings is a flyout submenu** opening to the LEFT of the menu (same
-  ENE-light surface), holding Dark Mode, High Visibility, and Clear All Local
+  ENE-light surface), holding Dark Mode, High Visibility, Status Panel (R3:
+  On/Off pill, hides the HUD sidebar; not persisted), and Clear All Local
   Data; it closes whenever the main menu closes (user 2026-06-10).
 - **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on one menu row
   with a state pill.

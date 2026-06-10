@@ -178,7 +178,8 @@ html[data-theme="dark"] .ect-nav-menu a { color: var(--bq-accent); }
 .bq-submenu.open { display: block; }
 
 .ect-nav-menu a[data-act="cycle-dark-mode"],
-.ect-nav-menu a[data-act="hivis"] {
+.ect-nav-menu a[data-act="hivis"],
+.ect-nav-menu a[data-act="toggle-hud"] {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .bq-menu-state {
@@ -273,6 +274,7 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-ansi-ylw { color: var(--bq-term-exec); }
 
 /* ── HUD sidebar ───────────────────────────────────────────── */
+.bq-hud[hidden] { display: none; }   /* R3: Settings > Status Panel Off */
 .bq-hud {
   flex: 0 0 260px;
   display: flex;
@@ -327,15 +329,12 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-chip svg { width: 16px; height: 16px; flex-shrink: 0; }
 
 /* Minimap */
-.bq-map { width: 100%; }
-.bq-map svg { width: 100%; height: auto; display: block; }
+.bq-map { width: 100%; overflow: auto; }
 .bq-map-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
-.bq-map-node { fill: var(--bq-surface); stroke: var(--bq-accent); stroke-width: 1.5; }
-.bq-map-node.cur { fill: var(--bq-accent); }
-.bq-map-label { fill: var(--bq-ink); font-size: 9px; font-family: sans-serif; }
-.bq-map-label.cur { fill: var(--bq-surface); font-weight: 700; }
-.bq-map-edge { stroke: var(--bq-line); stroke-width: 1.5; }
-.bq-map-edge.link { stroke: var(--bq-term-link); stroke-dasharray: 3 3; }
+/* R16: the map is a `tree`-style listing - the dungeon IS a directory tree */
+.bq-map-tree { font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre; }
+.bq-map-row { color: var(--bq-ink-muted); }
+.bq-map-row.cur { color: var(--bq-accent); font-weight: 700; }
 
 /* ── modal (Getting Started, etc.) ─────────────────────────── */
 .bq-modal {

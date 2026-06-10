@@ -1,0 +1,29 @@
+#!/bin/bash
+# The Tome of Seeking (R9): a randomized multi-page lesson on grep, find, and
+# tree, driven by a read-loop + case. $RANDOM picks the opening page so no two
+# readings turn up the same; you always read all three before it closes.
+PAGE=$(( RANDOM % 3 + 1 ))
+echo "The Tome of Seeking falls open to page $PAGE of 3. Press Enter to turn each page."
+echo
+TURNS=0
+while [ "$TURNS" -lt 3 ]; do
+  case "$PAGE" in
+    1) echo "  grep -- sift text for a pattern." ;
+       echo "         grep rune scroll.txt   prints the lines that contain 'rune'." ;;
+    2) echo "  find -- hunt the deeps for a name." ;
+       echo "         find . -name key   searches this room and every room below it." ;;
+    3) echo "  tree -- map every passage beneath you." ;
+       echo "         tree   draws the whole room tree from where you stand." ;;
+  esac
+  echo "  (press Enter)"
+  read JUNK
+  PAGE=$(( PAGE % 3 + 1 ))
+  TURNS=$(( TURNS + 1 ))
+done
+echo "You close the tome. The three arts of seeking are yours."
+if grep --quiet lore <<< "$I"; then
+  echo "The pressed flower of  lore  is already in your satchel."
+else
+  echo "A pressed flower slips from the pages -- a token of  lore . You keep it."
+  export I="lore,$I"
+fi
