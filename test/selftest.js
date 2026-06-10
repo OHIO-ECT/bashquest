@@ -343,6 +343,22 @@
     var sSpells2 = await seg('spells');
     check('spell-learned', /\bsed\b/.test(sSpells2));
 
+    // potion arithmetic regression: `let HP=HP+(-5)` parens broke the `let`,
+    // leaving HP unchanged. A healing potion must actually move HP now.
+    var gp = NS.generator.generate(123, { depth: 9, branch: 0.5 });
+    var heal = gp.entries.filter(function (e) { return /-potion$/.test(e.path) && /let HP=HP\+/.test(e.content || ''); })[0];
+    check('potion-heal-exists', !!heal);
+    if (heal) {
+      NS.game.newRandom({ seed: 123, depth: 9, branch: 0.5 });
+      await delay(20);
+      var proom = heal.path.slice(0, heal.path.lastIndexOf('/'));
+      await T.submit('cd ' + proom);
+      await T.submit('export HP=10');
+      var pp = T.submit('.' + heal.path.slice(heal.path.lastIndexOf('/')));
+      await delay(30); await T.submit('y'); await pp.catch(function () {});
+      check('potion-heals-hp', S.hp() > 10);
+    }
+
     // ── R19/R20: adventure codes + difficulty setup screen ──────────────
     var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });
     var dec = NS.share.decode(enc.toLowerCase());   // decode is case/dash-forgiving

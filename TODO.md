@@ -7,8 +7,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
+| R33 | Rename every monster with a fun bash/Linux-style name that mixes a creature with a Linux concept (e.g. "Fork-bomb Bat", "Segfault Serpent", "Zombie Process", "Sudo Dragon", "Null-pointer Wraith"), keeping the OLD Rogue name at the end in parens, which becomes the monster's `(type)` from now on. Covers the generator's roster (`MONSTERS` in generator.js) AND the hand-authored encounters (statue, warden, griffon, archer); the `(type)` is the canonical category the Bestiary (R32) groups by | S | - |
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
+| R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). Pairs with R33's name/`(type)` split | M | - |
+| R35 | Collected items vanish from the room: a loot/pickup script must `rm` its own file once the item enters inventory, so `./amethyst` removes `amethyst` (today it stays in `ls` and re-running just no-ops). Covers the generator's treasure/gem/gold/weapon/armor, the monster `spoils`, the R27 `strongbox`, the `amulet`, and the hand-authored coins/treasure; consume potions on drink too. Leave puzzle mechanisms (lock, altar, gate, forge) in place. NOTE the file is named after the item EXCEPT `hoard`/`spoils`/`strongbox`/`amulet`, so pass the real filename to the script template (or use `$0`) | S | - |
+| R34 | Gold as a tracked currency: instead of a one-off `gold`/`coins` inventory chip, gold is a running NUMERIC total (`$GOLD`) that ADDS UP as you loot (each find does `let GOLD=GOLD+n`), shown as its own line at the TOP of the Satchel/inventory HUD panel (above the item chips) and in `status`. Update every gold-dropping script (generator treasure/monster spoils + hand-authored coins) to increment it | M | - |
+| R31 | Richer encounter unlocks + multi-challenge rooms (extends the shipped R24). Add a GROUP layer to the VFS perms (owner/group/other rwx + the adventurer's group memberships), then on victory a challenge unlocks its folder by ONE randomly-chosen method: (a) `chown` the folder to adventurer, (b) `chgrp` it to a group adventurer is already in, (c) add adventurer to a group that the folder allows, (d) hand over a username/pw for `su` (today's method), or (e) grant the adventurer's group rwx on the folder. A room may hold MULTIPLE challenges, each unlocking ONE folder, and the player does NOT know which folder a challenge opens until it is beaten. No treasure in the room can be collected until ALL its challenges are complete. Needs `chgrp`/`groups` (and a `newgrp`/usermod-style add), group bits in `canAccess`, and per-room challenge tracking | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
@@ -34,6 +39,10 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - F2: `selftest.html` lives in the repo root as a regression harness; consider
   moving it under `test/` once a path-rewrite (so `../iz.css` and `dungeon/`
   resolve from a subdir) is in place. Serve from `w:\tools` to run it today.
+- ~~F4: random-dungeon potions never changed HP.~~ DONE - `potionScript` emitted
+  `let HP=HP+(-5)`; the unquoted `(-5)` lexed as a subshell, so `-5` ran as a
+  command ("not found") and `let HP=HP+` did nothing. Now sign-based
+  (`let HP=HP-5` / `let HP=HP+8`), with a `potion-heals-hp` regression test.
 
 ## Done
 

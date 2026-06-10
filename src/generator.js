@@ -342,7 +342,8 @@
       'if [ "$A" = "y" ] || [ "$A" = "yes" ]; then\n' +
       '  echo "' + msg + '"\n';
     if (hp !== 0) {
-      body += '  let HP=HP+(' + hp + ')\n' +
+      // sign-based, NO parens: unquoted "(-5)" lexes as a subshell and breaks
+      body += '  let HP=HP' + (hp < 0 ? '-' + Math.abs(hp) : '+' + hp) + '\n' +
         '  export HP\n' +
         '  echo "Vitality is now $HP."\n';
       if (harm) {
