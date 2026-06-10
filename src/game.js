@@ -13,8 +13,12 @@
   'use strict';
 
   var discovered = {};
-  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0 };
+  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null };
   var starterEntries = null;
+
+  // R30: spells the adventurer starts every delve knowing; the rest are
+  // learned along the way (a tome, a spellstone, a teacher).
+  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'spells', 'grimoire'];
 
   function visit(path) { discovered[path] = true; }
   function discoveredList() {
@@ -25,6 +29,7 @@
   }
 
   function setStarter(entries) { starterEntries = entries; }
+  function cloneMap(m) { var o = {}; for (var k in m) o[k] = m[k]; return o; }
 
   function resetSession() {
     NS.state.reset();
@@ -78,6 +83,11 @@
     resetSession();
     // difficulty-scaled starting vitality (survives the $SHELL death reset)
     if (current.random && current.hp) NS.state.session.env.HP = String(current.hp);
+    // R24: restore the dungeon's credential store (so a death-reset doesn't
+    // strand the player behind a gate -- re-fighting the guardian works again).
+    NS.state.session.users = current.users ? cloneMap(current.users) : {};
+    // R30: seed the starting spellbook fresh each delve.
+    var sp = {}; BASIC_SPELLS.forEach(function (s) { sp[s] = true; }); NS.state.session.spells = sp;
     updateCodeBox();
     if (message) NS.terminal.sys('\n' + message);
     showBanner(clearScreen);
@@ -101,7 +111,7 @@
         ' - try again in a moment.');
       return;
     }
-    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0 };
+    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null };
     NS.vfs.seed(starterEntries);
     afterLoad(null, true);
   }
@@ -127,7 +137,8 @@
     NS.vfs.seed(gen.entries);
     current = {
       random: true, seed: gen.meta.seed, meta: gen.meta,
-      code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp
+      code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp,
+      users: gen.meta.users || null   // R24: credential store for this dungeon's gates
     };
     afterLoad(null, true);
   }
@@ -168,6 +179,7 @@
     reset: reset, banner: bannerStarter,
     printStatus: printStatus, printQuest: printQuest, runCommand: runCommand,
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
-    code: function () { return current.code; }
+    code: function () { return current.code; },
+    gate: function () { return current.meta && current.meta.gate; }   // R24/R27: a warden gate, for tests/UX
   };
 })(window.bashquest = window.bashquest || {});

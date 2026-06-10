@@ -38,6 +38,10 @@
     history: [],
     dirs: [],            // directory stack (top is current, like bash `dirs`)
     generation: 0,
+    user: 'adventurer',  // R24: effective user (changed by `su`)
+    userStack: [],       // R24: previous users, for returning
+    users: {},           // R24: credential store user->password (seeded per dungeon)
+    spells: null,        // R30: the set of known spell names (null until seeded)
     listeners: []
   };
 
@@ -46,6 +50,10 @@
     session.cwd = ENTRANCE;
     session.aliases = defaultAliases();
     session.dirs = [];
+    session.user = 'adventurer';
+    session.userStack = [];
+    session.users = {};
+    session.spells = null;
     session.generation++;
     // history is deliberately preserved across a reset (it lives in the terminal too)
     emit();

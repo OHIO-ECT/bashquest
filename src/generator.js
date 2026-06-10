@@ -74,10 +74,28 @@
     var encScale = opts.encScale || 1;            //   monster-encounter odds
     var lootScale = opts.lootScale || 1;          //   item abundance (scarcity)
     var entries = [];
-    function add(path, type, content, exec, target) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target }); }
+    function add(path, type, content, exec, target, owner, mode) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode }); }
     function dir(p) { add(p, 'dir'); }
     function file(p, c) { add(p, 'file', c, false); }
     function exe(p, c) { add(p, 'file', c, true); }
+    function exeOwned(p, c, owner, mode) { add(p, 'file', c, true, null, owner, mode); }   // R24: locked script
+
+    // R24/R27: credential store + one guaranteed "warden gate" per dungeon
+    // (a locked strongbox a defeated warden surrenders the key to).
+    var usersMap = {}, gateInfo = null, gatePlaced = false;
+    var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
+    var WORDS = ['ironhasp', 'blackgate', 'dustkey', 'grimlock', 'coldvault', 'runeward', 'ashbolt', 'nightlatch'];
+    function makeUser() {
+      var u = rng.pick(GUARDS) + rng.range(10, 99), pw = rng.pick(WORDS) + rng.range(100, 999);
+      usersMap[u] = pw;
+      return { user: u, pw: pw };
+    }
+    function lockGate(roomPath, floor, total) {
+      var g = makeUser(), rew = rng.pick(GEMS);
+      exe(roomPath + '/warden', wardenScript(g.user, floor, total, dmgScale));
+      exeOwned(roomPath + '/strongbox', strongboxScript(rew, g.user), g.user, 0x1C0);   // 0700: only the guard may run it
+      if (!gatePlaced) { gateInfo = { room: roomPath, user: g.user, pw: g.pw, reward: rew }; gatePlaced = true; }
+    }
 
     // per-game potion identities: colour -> effect (the Rogue shuffle)
     var colors = rng.shuffle(POTION_COLORS);
@@ -134,9 +152,14 @@
           populate(rp, f, floors);                  // the stairwell; its scroll is the NEXT floor's landing scroll
         } else {
           file(rp + '/scroll.txt', deadEndScroll(f, floors, roomNames[r], rng));
-          populate(rp, f, floors);
-          if (rng.chance(0.18)) vault(rp, f, floors);
-          if (rng.chance(hintChance(f, floors))) file(rp + '/hint', deadHintText(rng));   // R26 "wrong way"
+          // R24/R27: a warden gate (guaranteed once on floor 1, then occasional)
+          if ((!gatePlaced && f === 1) || (f > 1 && rng.chance(0.12))) {
+            lockGate(rp, f, floors);
+          } else {
+            populate(rp, f, floors);
+            if (rng.chance(0.18)) vault(rp, f, floors);
+            if (rng.chance(hintChance(f, floors))) file(rp + '/hint', deadHintText(rng));   // R26 "wrong way"
+          }
         }
       }
       trueRooms.push(roomNames[special]);
@@ -145,7 +168,7 @@
 
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath }
+      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo }
     };
 
     // ── floor width: rooms per floor. branch 0 = a single stairwell (linear);
@@ -172,6 +195,11 @@
       if (rng.chance(0.42 * lootScale)) addTreasure(roomPath, i);
       if (rng.chance(0.12 * lootScale)) addWeapon(roomPath);
       if (rng.chance(0.10 * lootScale)) addArmor(roomPath);
+      if (rng.chance(0.14)) addSpellstone(roomPath);     // R30: learn a new spell
+    }
+    function addSpellstone(roomPath) {
+      var SPELLS = ['grep', 'find', 'sed', 'cut', 'chmod', 'su', 'ln', 'base64', 'sha256sum', 'sort', 'wc', 'tree', 'tail', 'head'];
+      exe(roomPath + '/spellstone', spellstoneScript(rng.pick(SPELLS)));
     }
     function vault(roomPath, i, total) {
       var v = roomPath + '/vault';
@@ -343,6 +371,51 @@
       'else\n' +
       '  echo "You find ' + flavor + '. ' + note + '"\n' +
       '  export I="' + item + ',$I"\n' +
+      'fi\n';
+  }
+  // R30: a spellstone teaches one command (a "spell") when touched.
+  function spellstoneScript(spell) {
+    return '#!/bin/bash\n' +
+      'echo "A rune-etched spellstone hums underfoot. As you touch it, knowledge floods in."\n' +
+      'bq-learn ' + spell + '\n';
+  }
+  // R24/R27: a warden guards a locked strongbox. Beating it surrenders the
+  // username + password (bq-reveal); the strongbox itself is owned by that
+  // user with mode 0700, so only after  su <user>  can you  ./strongbox .
+  function wardenScript(guard, floor, total, dmgScale) {
+    var dmg = Math.max(2, Math.round(4 * dmgScale));
+    return '#!/bin/bash\n' +
+      'WEAPON=0\n' +
+      'if grep --quiet -E "sword|blade|mace|axe|spear|rapier" <<< "$I"; then WEAPON=3; fi\n' +
+      'gameover() { echo; echo "The warden cuts you down. The dark claims you..."; unset I; unset HP; $SHELL; }\n' +
+      'fight() {\n' +
+      '  echo -n "Strike the warden! (type a number) "\n' +
+      '  read NUM\n' +
+      '  YOU=$(( NUM % 5 + RANDOM % 6 + WEAPON + 1 ))\n' +
+      '  FOE=$(( RANDOM % 9 ))\n' +
+      '  echo "You hit for $YOU.  The warden answers for $FOE."\n' +
+      '  if [ "$YOU" -gt "$FOE" ]; then\n' +
+      '    echo\n' +
+      '    echo "The warden falls, and with its last breath surrenders its secret."\n' +
+      '    bq-reveal ' + guard + '\n' +
+      '    mv warden carcass\n' +
+      '  else\n' +
+      '    let HP=HP-' + dmg + '\n' +
+      '    if [ "$HP" -lt 0 ]; then HP=0; fi\n' +
+      '    export HP\n' +
+      '    echo "Wounded for ' + dmg + '!  Vitality now $HP."\n' +
+      '    if [ "$HP" -le 0 ]; then gameover; else fight; fi\n' +
+      '  fi\n' +
+      '}\n' +
+      'fight\n';
+  }
+  function strongboxScript(reward, guard) {
+    return '#!/bin/bash\n' +
+      'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
+      '  echo "The strongbox is bare -- you already took the ' + reward + '."\n' +
+      'else\n' +
+      '  echo "The strongbox knows the hand of ' + guard + ' and clicks open: a ' + reward + '!"\n' +
+      '  export I="' + reward + ',$I"\n' +
       'fi\n';
   }
 

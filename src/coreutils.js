@@ -90,6 +90,7 @@
       var r = NS.vfs.resolve(p, co());
       if (!r.ok) { err(ctx, "ls: cannot access '" + p + "': No such file or directory\n"); status = 2; return; }
       if (dirSelf || !NS.vfs.isDir(r.node)) files.push({ name: p, node: r.node });
+      else if (!NS.vfs.canAccess(r.node, 'r')) { err(ctx, "ls: cannot open directory '" + p + "': Permission denied\n"); status = 2; }   // R24
       else dirs.push({ name: p, node: r.node });
     });
 
@@ -164,6 +165,7 @@
     var status = 0;
     files.forEach(function (fn) {
       if (fn === '-') { out(ctx, ctx.stdin || ''); return; }
+      if (NS.vfs.exists(fn, co()) && !NS.vfs.canReach(fn, 'r', co())) { err(ctx, 'cat: ' + fn + ': Permission denied\n'); status = 1; return; }   // R24: traverse + read
       var r = NS.vfs.readFile(fn, co());
       if (!r.ok) { err(ctx, 'cat: ' + fn + ': ' + (r.error === 'EISDIR' ? 'Is a directory' : 'No such file or directory') + '\n'); status = 1; return; }
       out(ctx, r.content);
@@ -230,11 +232,22 @@
   function chmod(ctx, args) {
     var pf = parseFlags(args), r = pf.rest;
     if (r.length < 2) { return 0; }
-    var mode = r[0], files = r.slice(1), onExec = null;
-    if (/\+x/.test(mode) || /^[0-7]*[1357]$/.test(mode)) onExec = true;
-    else if (/-x/.test(mode)) onExec = false;
+    var mode = r[0], files = r.slice(1);
+    if (/^[0-7]{3}$/.test(mode)) {                       // R24: octal mode -> real owner/other rwx
+      var m = parseInt(mode, 8);
+      files.forEach(function (p) { NS.vfs.chmod(p, m, co()); });
+      return 0;
+    }
+    var onExec = /\+x/.test(mode) ? true : /-x/.test(mode) ? false : null;   // symbolic +x/-x
     files.forEach(function (p) { if (onExec !== null) NS.vfs.chmodX(p, onExec, co()); });
     return 0;
+  }
+  function chownC(ctx, args) {                           // R24: chown OWNER file...
+    var pf = parseFlags(args), r = pf.rest;
+    if (r.length < 2) { return 0; }
+    var owner = r[0].split(':')[0], files = r.slice(1), status = 0;
+    files.forEach(function (p) { var res = NS.vfs.chown(p, owner, co()); if (!res.ok) { err(ctx, 'chown: cannot access \'' + p + '\'\n'); status = 1; } });
+    return status;
   }
 
   // ── text tools ──────────────────────────────────────────────────────────
@@ -435,6 +448,7 @@
       var name = U.basename(path);
       if ((!re || re.test(name)) && typeOk(node)) results.push(path);
       if (NS.vfs.isDir(node)) {
+        if (!NS.vfs.canAccess(node, 'r')) { err(ctx, "find: '" + path + "': Permission denied\n"); return; }   // R28: don't peek inside locked dirs
         var ch = node.children, keys = Object.keys(ch).sort();
         keys.forEach(function (k) { walk(path === '/' ? '/' + k : path + '/' + k, ch[k]); });
       }
@@ -449,15 +463,17 @@
     var root = pf.rest[0] || '.';
     var r = NS.vfs.resolve(root, co());
     if (!r.ok) { err(ctx, root + ' [error opening dir]\n'); return 1; }
+    if (NS.vfs.isDir(r.node) && !NS.vfs.canAccess(r.node, 'r')) { out(ctx, root + '  [error opening dir]\n\n0 directories, 0 files\n'); return 1; }   // R28
     var dirs = 0, files = 0, lines2 = [root];
     function rec(node, prefix) {
       if (!NS.vfs.isDir(node)) return;
       var ks = Object.keys(node.children).filter(function (k) { return all || k.charAt(0) !== '.'; }).sort();
       ks.forEach(function (k, idx) {
         var child = node.children[k], last = idx === ks.length - 1;
-        var label = k + (classify ? (NS.vfs.isDir(child) ? '/' : NS.vfs.isLink(child) ? '@' : NS.vfs.isExec(child) ? '*' : '') : '');
+        var locked = NS.vfs.isDir(child) && !NS.vfs.canAccess(child, 'r');     // R28
+        var label = k + (classify ? (NS.vfs.isDir(child) ? '/' : NS.vfs.isLink(child) ? '@' : NS.vfs.isExec(child) ? '*' : '') : '') + (locked ? '  [error opening dir]' : '');
         lines2.push(prefix + (last ? '└── ' : '├── ') + label);
-        if (NS.vfs.isDir(child)) { dirs++; rec(child, prefix + (last ? '    ' : '│   ')); }
+        if (NS.vfs.isDir(child)) { dirs++; if (!locked) rec(child, prefix + (last ? '    ' : '│   ')); }
         else files++;
       });
     }
@@ -588,6 +604,12 @@
                'Prints your current aim - what the dungeon expects of you next. It changes as you progress.'],
     type:     ['ask what a word truly is',
                'type ll reveals whether a word is an alias, a shell builtin, a function, or a command. Handy when a nickname shadows the real thing.'],
+    whoami:   ['ask who you currently are',
+               'Prints your EFFECTIVE user. You begin as adventurer; after su you become someone else, and whoami confirms it -- check it before trying a locked door to be sure you are the right person.'],
+    su:       ['become another user',
+               'su <user> takes on another identity, asking for that user password -- won from the guardian that holds it. As that user you gain their rights: to enter their locked rooms or read their treasures. su adventurer returns you to your own self.'],
+    chown:    ['change a thing\'s owner',
+               'chown <user> <thing> hands ownership to another user. Mostly the dungeon does this to lock things away; you will more often use su to become the owner you need.'],
     history:  ['recall every command you have cast',
                'Prints the commands you have typed this session, numbered oldest-first. history > log.txt writes them to a file; the menu (Download History) saves the same list for an instructor to grade.'],
     man:      ['consult this very manual',
@@ -624,7 +646,7 @@
   }
 
   var table = {
-    ls: ls, cat: cat, touch: touch, mkdir: mkdir, rm: rm, cp: cp, mv: mv, ln: ln, unlink: unlinkB, chmod: chmod,
+    ls: ls, cat: cat, touch: touch, mkdir: mkdir, rm: rm, cp: cp, mv: mv, ln: ln, unlink: unlinkB, chmod: chmod, chown: chownC,
     grep: grep, sed: sed, cut: cut, basename: basenameC, dirname: dirnameC, seq: seqC,
     head: headTail(true), tail: headTail(false), wc: wc, sort: sortC,
     find: find, tree: tree, base64: base64C, sha256sum: sha256sum,

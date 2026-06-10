@@ -91,6 +91,57 @@
   function isExec(n) { return isFile(n) && !!n.exec; }
   function isHidden(name) { return String(name).charAt(0) === '.'; }
 
+  // ── permissions (R24) ────────────────────────────────────────────────
+  // Nodes are world-open by default: only an explicit `owner`+`mode` locks
+  // one. A simplified owner/other rwx model (no groups) - effective user is
+  // session.user; 'root' bypasses everything. Enforced at the COMMAND layer
+  // (cd/cat/ls/find/tree/exec), not deep in resolve(), so the game's own
+  // privileged mutations (a script's mv/cp/rm) are never blocked.
+  function ownerOf(n) { return (n && n.owner) || 'adventurer'; }
+  function modeOf(n) {
+    if (n && n.mode != null) return n.mode;
+    if (isDir(n)) return 0x1ED;        // 0755
+    if (isExec(n)) return 0x1ED;       // 0755
+    return 0x1A4;                      // 0644
+  }
+  function curUser() { return (NS.state && NS.state.session && NS.state.session.user) || 'adventurer'; }
+  function canAccess(node, need, user) {
+    if (!node) return false;
+    user = user || curUser();
+    if (user === 'root') return true;
+    var mode = modeOf(node);
+    var bits = (user === ownerOf(node)) ? ((mode >> 6) & 7) : (mode & 7);
+    var want = need === 'r' ? 4 : need === 'w' ? 2 : 1;   // default: x
+    return (bits & want) === want;
+  }
+  function chmod(path, mode, opts) {
+    var r = resolve(path, opts);
+    if (!r.ok) return { ok: false, error: 'ENOENT' };
+    r.node.mode = mode & 0x1FF;
+    if (isFile(r.node)) r.node.exec = !!(((mode >> 6) & 1) || (mode & 1));   // keep the script bit in sync
+    notify();
+    return { ok: true };
+  }
+  function chown(path, owner, opts) {
+    var r = resolve(path, opts);
+    if (!r.ok) return { ok: false, error: 'ENOENT' };
+    r.node.owner = String(owner);
+    notify();
+    return { ok: true };
+  }
+  // Can the effective user reach `path` with `need` on the final node? Needs
+  // execute (traverse) on every ancestor directory, like a real path walk -
+  // so a readable file inside a locked dir is still unreachable.
+  function canReach(path, need, opts) {
+    var r = resolve(path, opts);
+    if (!r.ok) return true;                 // non-existent: let the caller report ENOENT
+    for (var i = 0; i < r.parts.length - 1; i++) {
+      var anc = nodeAt(r.parts.slice(0, i + 1));
+      if (isDir(anc) && !canAccess(anc, 'x')) return false;
+    }
+    return canAccess(r.node, need);
+  }
+
   function pathOf(parts) { return '/' + parts.join('/'); }
 
   // ── stat-style predicates (path-based) ───────────────────────────────
@@ -214,15 +265,26 @@
   function seed(entries) {
     root = mkDir('');
     entries.forEach(function (e) {
-      if (e.type === 'dir') { mkdirpSilent(e.path); return; }
+      if (e.type === 'dir') {
+        mkdirpSilent(e.path);
+        if (e.owner != null || e.mode != null) {            // R24: a locked room
+          var dn = nodeAt(U.splitPath(e.path));
+          if (dn) { if (e.owner != null) dn.owner = e.owner; if (e.mode != null) dn.mode = e.mode; }
+        }
+        return;
+      }
       var comps = U.splitPath(e.path);
       var name = comps[comps.length - 1];
       var dirPath = '/' + comps.slice(0, -1).join('/');
       mkdirpSilent(dirPath);
       var dir = nodeAt(U.splitPath(dirPath));
       if (!dir || dir.type !== 'dir') return;
-      if (e.type === 'link') dir.children[name] = { type: 'link', name: name, target: e.target || '' };
-      else dir.children[name] = { type: 'file', name: name, exec: !!e.exec, content: e.content || '' };
+      var node;
+      if (e.type === 'link') node = { type: 'link', name: name, target: e.target || '' };
+      else node = { type: 'file', name: name, exec: !!e.exec, content: e.content || '' };
+      if (e.owner != null) node.owner = e.owner;        // R24: locked content
+      if (e.mode != null) node.mode = e.mode;
+      dir.children[name] = node;
     });
     pristine = clone(root);
   }
@@ -242,6 +304,7 @@
     resolve: resolve,
     resolveParent: resolveParent,
     isDir: isDir, isFile: isFile, isLink: isLink, isExec: isExec, isHidden: isHidden,
+    canAccess: canAccess, canReach: canReach, ownerOf: ownerOf, modeOf: modeOf, chmod: chmod, chown: chown,
     pathOf: pathOf,
     exists: exists, lexists: lexists,
     isDirPath: isDirPath, isFilePath: isFilePath, isLinkPath: isLinkPath,

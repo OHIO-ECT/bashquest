@@ -21,6 +21,9 @@ while [ "$TURNS" -lt 3 ]; do
   TURNS=$(( TURNS + 1 ))
 done
 echo "You close the tome. The three arts of seeking are yours."
+bq-learn grep
+bq-learn find
+bq-learn tree
 if grep --quiet lore <<< "$I"; then
   echo "The pressed flower of  lore  is already in your satchel."
 else

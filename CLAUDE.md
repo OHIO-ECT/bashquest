@@ -80,8 +80,29 @@ menu main`.
 - [src/builtins.js](src/builtins.js) / [src/coreutils.js](src/coreutils.js) -
   shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
   `history` (R23) reads the terminal's session history; `man` (R4) prints
-  in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. The hidden
-  `bq-victory` builtin (amulet-guarded) pops the win window.
+  in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. `su` (R24) prompts
+  for a password and switches `session.user`; `whoami` (R29) reports it;
+  `spells`/`grimoire` (R30) show the spellbook. Hidden `bq-*` builtins (excluded
+  from completion/help/grimoire): `bq-victory` (amulet-guarded win window),
+  `bq-reveal <user>` (a defeated guardian surrenders creds), `bq-learn <spell>`
+  (content teaches a spell).
+- **Permissions / `su` (R24, R27, R28, R29):** the VFS has an owner+mode model
+  (`vfs.canAccess`/`canReach`; owner-vs-other rwx, no groups). Nodes are
+  WORLD-OPEN by default - only an explicit `owner`+`mode` locks one, so the
+  whole existing dungeon is unaffected. Effective user is `state.session.user`
+  ('root' bypasses all; default 'adventurer'). Enforced at the COMMAND layer,
+  NOT in `resolve()`, so the game's own privileged mutations never trip it: cd
+  needs x on the target, cat/find/tree need r + ancestor-traverse x (`canReach`
+  walks the path), `./script` needs x. `chmod` parses octal; `chown` works.
+  Credentials live in `state.session.users` (user->pw), seeded from
+  `generator` `meta.users` and RESTORED by `game.afterLoad` on a death-reset so
+  a gate stays re-passable. The generator plants a "warden gate": a `warden`
+  whose victory runs `bq-reveal`, guarding a `strongbox` owned by that user at
+  mode 0700 (R27) - `game.gate()` exposes it for tests.
+- **Spellbook (R30):** `state.session.spells` is the set of known spell names,
+  re-seeded with `game.BASIC_SPELLS` each load. `bq-learn` adds one;
+  `spellstone` pickups in random dungeons teach. NOT a hard gate - unknown
+  spells still run.
 - [src/terminal.js](src/terminal.js) - REPL, streamed ANSI renderer (incl.
   backspace `\b`: collapses in-chunk, erases rendered output across writes,
   never past a newline/echo line), history (Up/Down), Tab completion (R2:

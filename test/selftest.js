@@ -296,6 +296,53 @@
       !!document.querySelector('#bq-modal-body .bq-winpop-ducky img[src*="ducky"]'));
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
 
+    // ── R24/R27/R29: warden gate -> creds -> su -> locked treasure ──────
+    NS.game.newRandom({ seed: 1234, preset: 'normal' });
+    await delay(20);
+    var gate = NS.game.gate();
+    check('gate-exists', !!gate && !!gate.user && !!gate.pw);
+    await T.submit('cd ' + gate.room);
+    var sLock = await seg('./strongbox');
+    check('treasure-locked', /Permission denied/.test(sLock) && !S.hasItem(gate.reward));
+    await T.submit('export HP=999');
+    var wf = T.submit('./warden'); await delay(30);
+    for (var wk = 0; wk < 60; wk++) { if (V.exists(gate.room + '/carcass', {})) break; await T.submit('7'); await delay(10); }
+    await wf.catch(function () {});
+    check('warden-defeated', V.exists(gate.room + '/carcass', {}));
+    var suBad = T.submit('su ' + gate.user); await delay(30); await T.submit('nope'); await suBad;
+    check('su-bad-pw', S.session.user === 'adventurer');
+    var suOk = T.submit('su ' + gate.user); await delay(30); await T.submit(gate.pw); await suOk;
+    check('su-effective', S.session.user === gate.user);
+    var sWho = await seg('whoami');
+    check('whoami-effective', sWho.indexOf(gate.user) >= 0 && S.session.user === gate.user);
+    await T.submit('./strongbox');
+    check('treasure-after-su', S.hasItem(gate.reward));
+    await T.submit('su adventurer');
+    check('su-back', S.session.user === 'adventurer');
+
+    // ── R28: find/tree/cat honour permissions on a locked directory ─────
+    NS.vfs.mkdirp('/entrance/lockbox', {});
+    NS.vfs.writeFile('/entrance/lockbox/secret', 'XYZZY', {});
+    NS.vfs.chown('/entrance/lockbox', 'ghost', {});
+    NS.vfs.chmod('/entrance/lockbox', 448, {});   // 0700: adventurer (other) gets nothing
+    var sFind = await seg('find /entrance/lockbox -name secret');
+    check('find-perm', /Permission denied/.test(sFind) && !/lockbox\/secret/.test(sFind));
+    var sTree = await seg('tree /entrance/lockbox');
+    check('tree-perm', /error opening dir/.test(sTree) && !/XYZZY/.test(sTree));
+    var sCat = await seg('cat /entrance/lockbox/secret');
+    check('cat-perm', /Permission denied/.test(sCat) && !/XYZZY/.test(sCat));
+
+    // ── R30: spellbook (basics known, grimoire lists all, learning adds) ─
+    NS.game.newRandom({ seed: 9, preset: 'casual' });
+    await delay(20);
+    var sSpells = await seg('spells');
+    check('spells-basics', /\bls\b/.test(sSpells) && /\bwhoami\b/.test(sSpells) && !/\bsed\b/.test(sSpells));
+    var sGrim = await seg('grimoire');
+    check('grimoire-all', /\bsed\b/.test(sGrim) && /unlearned/.test(sGrim));
+    await T.submit('bq-learn sed');
+    var sSpells2 = await seg('spells');
+    check('spell-learned', /\bsed\b/.test(sSpells2));
+
     // ── R19/R20: adventure codes + difficulty setup screen ──────────────
     var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });
     var dec = NS.share.decode(enc.toLowerCase());   // decode is case/dash-forgiving

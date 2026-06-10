@@ -204,7 +204,7 @@
       var r = NS.vfs.resolve(name, { cwd: NS.state.session.cwd });
       if (!r.ok) { ctx.io.writeErr('bash: ' + name + ': No such file or directory\n'); return 127; }
       if (NS.vfs.isDir(r.node)) { ctx.io.writeErr('bash: ' + name + ': Is a directory\n'); return 126; }
-      if (!NS.vfs.isExec(r.node)) { ctx.io.writeErr('bash: ' + name + ': Permission denied\n'); return 126; }
+      if (!NS.vfs.isExec(r.node) || !NS.vfs.canAccess(r.node, 'x')) { ctx.io.writeErr('bash: ' + name + ': Permission denied\n'); return 126; }   // R24
       return runScript(r.node.content || '', ctx, name, argv.slice(1));
     }
 

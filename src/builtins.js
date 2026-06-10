@@ -26,6 +26,7 @@
     var r = NS.vfs.resolve(t, { cwd: cwd(), followFinal: true });
     if (!r.ok) { ctx.io.writeErr('bash: cd: ' + t + ': No such file or directory\n'); return 1; }
     if (!NS.vfs.isDir(r.node)) { ctx.io.writeErr('bash: cd: ' + t + ': Not a directory\n'); return 1; }
+    if (!NS.vfs.canAccess(r.node, 'x')) { ctx.io.writeErr('bash: cd: ' + t + ': Permission denied\n'); return 1; }   // R24
     ctx.env.OLDPWD = cwd();
     NS.state.setCwd(NS.vfs.pathOf(r.parts));     // physical cd, so the map follows doors
     if (NS.game && NS.game.visit) NS.game.visit(NS.state.session.cwd);
@@ -160,7 +161,38 @@
     }
     return 0;
   }
-  function whoami(ctx) { ctx.io.write((ctx.env.USER || 'adventurer') + '\n'); return 0; }
+  function whoami(ctx) { ctx.io.write((NS.state.session.user || 'adventurer') + '\n'); return 0; }   // R29: EFFECTIVE user
+  // R24: become another user. Returning to your own self ('adventurer') is
+  // free; any other user needs the password (won from its guardian). The
+  // prompt's user@host updates so you can see who you currently are.
+  async function suB(ctx, args) {
+    var target = (args[0] && args[0].charAt(0) !== '-') ? args[0] : 'root';
+    if (target === 'adventurer') {
+      NS.state.session.user = 'adventurer'; ctx.env.USER = 'adventurer'; NS.state.emit();
+      return 0;
+    }
+    ctx.io.write('Password: ');
+    var pw = await ctx.io.readLine();
+    var users = NS.state.session.users || {};
+    if (Object.prototype.hasOwnProperty.call(users, target) && users[target] === String(pw)) {
+      NS.state.session.userStack.push(NS.state.session.user);
+      NS.state.session.user = target; ctx.env.USER = target; NS.state.emit();
+      return 0;
+    }
+    ctx.io.writeErr('su: Authentication failure\n');
+    return 1;
+  }
+  // Hidden hook (bq-*, excluded from help/completion): a defeated guardian
+  // runs this to surrender the credentials that open what it guarded.
+  function revealB(ctx, args) {
+    var u = args[0], users = NS.state.session.users || {};
+    if (!u || !Object.prototype.hasOwnProperty.call(users, u)) return 1;
+    ctx.io.write('\nYou tear from the guardian its name and word of power:\n' +
+      '    username:  ' + u + '\n' +
+      '    password:  ' + users[u] + '\n' +
+      'Use them to pass:  su ' + u + '   (then enter the password)\n');
+    return 0;
+  }
   // R23: print the command history, right-aligned numbers like bash. The
   // faculty grading download (Menu > Download History) reads the same list.
   function historyB(ctx, args) {
@@ -174,10 +206,48 @@
   }
   function clearB() { if (NS.terminal && NS.terminal.clear) NS.terminal.clear(); return 0; }
   function helpB(ctx) {
-    ctx.io.write('Spells you can cast: ls  cd  cat  pwd  echo  export  cp  mv  rm  touch  chmod  grep  find  ./<item>\n' +
-                 'Game lore:          status   quest   help\n' +
-                 'Learn any spell:    man <command>   (e.g.  man ls )\n' +
+    var known = Object.keys(NS.state.session.spells || {}).sort();
+    ctx.io.write('Spells you know: ' + (known.length ? known.join('  ') : '(none yet)') + '\n' +
+                 'Your spellbook:     spells          every spell in the game:  grimoire\n' +
+                 'What a spell does:  man <command>   (e.g.  man ls )\n' +
+                 'Game lore:          status   quest   ./<item>\n' +
                  'Tip: Tab completes names; Up/Down recall past commands.\n');
+    return 0;
+  }
+  // R30: the spellbook. The full set of "spells" is every teachable command
+  // (builtins + coreutils, minus shell plumbing and hidden bq-* hooks).
+  var SPELL_BLOCK = { ':': 1, '.': 1, '[': 1, 'true': 1, 'false': 1, 'set': 1, 'declare': 1, 'local': 1, 'return': 1, 'break': 1, 'continue': 1, 'shift': 1, 'source': 1, 'exit': 1 };
+  function allSpells() {
+    var names = {};
+    function addAll(o) { for (var k in o) { if (k.indexOf('bq-') === 0 || SPELL_BLOCK[k]) continue; names[k] = true; } }
+    if (NS.coreutils) addAll(NS.coreutils.table);
+    if (NS.builtins) addAll(NS.builtins.table);
+    return Object.keys(names).sort();
+  }
+  function spellsB(ctx) {
+    var known = Object.keys(NS.state.session.spells || {}).sort();
+    ctx.io.write('\x1b[1m-- Your Spellbook --\x1b[0m\n');
+    ctx.io.write(known.length ? '  ' + known.join('   ') + '\n' : '  (you know no spells yet)\n');
+    ctx.io.write('You know ' + known.length + ' of ' + allSpells().length + ' spells. ( grimoire  lists them all.)\n');
+    return 0;
+  }
+  function grimoireB(ctx) {
+    var all = allSpells(), known = NS.state.session.spells || {}, n = 0;
+    ctx.io.write('\x1b[1m-- The Grimoire: every spell in these catacombs --\x1b[0m\n');
+    all.forEach(function (s) {
+      var has = !!known[s]; if (has) n++;
+      ctx.io.write('  ' + (has ? '\x1b[32m*\x1b[0m ' : '  ') + s + (has ? '' : '\x1b[2m   (unlearned)\x1b[0m') + '\n');
+    });
+    ctx.io.write('You have learned ' + n + ' of ' + all.length + '.\n');
+    return 0;
+  }
+  // hidden hook: content (a tome, a spellstone, a teacher) teaches a spell
+  function learnB(ctx, args) {
+    var name = args[0]; if (!name) return 1;
+    var sp = NS.state.session.spells || (NS.state.session.spells = {});
+    if (sp[name]) return 0;
+    sp[name] = true; NS.state.emit();
+    ctx.io.write('You commit the  ' + name + '  spell to memory. ( spells  to see your book.)\n');
     return 0;
   }
 
@@ -266,9 +336,10 @@
     echo: echo, printf: printf, read: readB,
     let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
-    pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami,
+    pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, su: suB,
     clear: clearB, help: helpB, test: testB, '[': testB, history: historyB,
-    status: statusB, quest: questB, 'bq-victory': victoryB
+    status: statusB, quest: questB, spells: spellsB, grimoire: grimoireB,
+    'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes };

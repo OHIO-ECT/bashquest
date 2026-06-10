@@ -7,13 +7,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R29 | Make `whoami` matter: it already prints `$USER`, but it must report the EFFECTIVE user and update after `su` (so a player can confirm who they are before trying a locked folder), and it needs a `man whoami` page + a slot in the `help` spell list. The su-aware part needs R24; the docs can land anytime | S | R24 |
-| R28 | `find` honours user permissions: it cannot descend into or list directories/files the effective user has no rights to (like real `find` reporting "Permission denied" and skipping them), so it can't be used to peek past a locked folder before you `su`. Same enforcement for `tree`/`ls -R` | S | R24 |
-| R30 | Spellbook (learnable commands): the adventurer starts knowing only BASIC spells (`ls`/`cd`/`cat`/`pwd`/`help`...) and LEARNS new ones along the way (taught by scrolls, teachers, encounters, or pickups), tracked in session state. Two views: a command that lists every spell in the game (the full grimoire) and one that lists only the spells the adventurer currently KNOWS. `help` should reflect known spells. Open design point: whether casting an unlearned spell is refused (hard gate) or merely untracked - decide when building | M | - |
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
-| R27 | Treasure is locked behind its guardian: loot in a Room cannot be collected until you defeat the monster/challenge, which yields the user/password to `su` and grant yourself rights to the treasure file. No fight, no loot | M | R24 |
-| R24 | Encounters gate the path AND enforce it with real permissions: a Room's monster/trap cannot be fled (`cd ..`/bypass blocked or punished) until beaten, and beating it yields a username + password. The way onward is a lower folder/file the adventurer has NO rights to - you must `su <user>` with those creds to gain rights and pass. Needs a VFS ownership/mode (rwx) model enforced by `cd`/`cat`/`ls`/`./`, plus an `su` builtin (prompts for pw, switches effective user) and working `chmod`/`chown` | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
@@ -114,6 +109,29 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
   banner and `status`; entering one in the setup screen regenerates the
   IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- R24 + R27 + R28 + R29 permissions/`su` subsystem: the VFS gained an
+  owner+mode (owner/other rwx, no groups) model - nodes are world-open by
+  default, only an explicit owner+mode locks one. `session.user` is the
+  effective user; `su <user>` prompts for the password (won from a guardian)
+  and switches it; `su adventurer` returns home. Enforced at the COMMAND layer
+  (cd needs x, cat/ls need r + traversal x via `vfs.canReach`, `./script`
+  needs x), so the game's own privileged mutations are never blocked. `chmod`
+  takes octal modes now and `chown` works. R28: `find`/`tree` skip locked dirs
+  ("Permission denied" / "[error opening dir]") so you can't peek past a gate.
+  R29: `whoami` reports the effective user (and `man whoami`/`su`/`chown`).
+  R24/R27 dungeon: the generator plants a warden gate (guaranteed once,
+  occasional deeper) - a `warden` whose victory runs the hidden `bq-reveal`
+  to surrender username+password, and a `strongbox` owned by that user at mode
+  0700, so only after `su` can you `./strongbox` and loot it. Credentials live
+  in `session.users` (seeded from `meta.users`, restored on death so a gate is
+  re-passable). (L)
+- R30 Spellbook: the adventurer starts each delve knowing only BASIC spells
+  (ls/cd/cat/pwd/echo/help/clear/whoami/man/quest/status/spells/grimoire) and
+  LEARNS the rest along the way. `spells` lists your book; `grimoire` lists
+  every spell with learned/unlearned marks; `help` now shows your known spells.
+  The hidden `bq-learn` teaches one; random dungeons scatter `spellstone`
+  pickups that teach a command. NOT a hard gate - unlearned spells still work,
+  the book is a collectible/progress tracker. (M)
 - R22 Adventure > Floor > Room: random dungeons are now FLOORS of rooms, not a
   bare chain. `opts.depth` counts floors; each floor is a set of sibling rooms
   off a landing, exactly one of which is the stairs down (it becomes the next
@@ -197,7 +215,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 85/85 assertions
+- Verification: headless-browser `--dump-dom` self-test, 99/99 assertions
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon
@@ -208,5 +226,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   heal, portal ln -s/lstat, library tome read-loop, copyable mend spell,
   griffon feed, ranged archer duel, history command + download artifact, R25
   branch-linear/forky + fork-depth-weighted, R26 hints some-not-all/
-  depth-weighted/breadcrumb-true, with the win path searching the floor maze
-  for the amulet), plus screenshots. (M)
+  depth-weighted/breadcrumb-true, R24 warden-gate su flow (treasure locked ->
+  warden defeated -> su effective -> treasure looted), R28 find/tree/cat
+  permission denial, R29 whoami effective, R30 spells/grimoire/learn, with the
+  win path searching the floor maze for the amulet), plus screenshots. (M)
