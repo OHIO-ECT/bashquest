@@ -12,7 +12,14 @@
     <img src="images/ducky-small-canvas-clear-bashquest.png" alt="ECT Bashquest">
     <div class="ect-header-divider"></div>
     <div class="ect-header-title"><div class="school">ECT Bashquest</div></div>
-    <div class="ect-header-app-title"><div class="app-description">Plundering the CLI</div></div>
+    <div class="ect-header-app-title bq-tagline"><div class="app-description">Plundering the CLI</div></div>
+    <div class="bq-code-box" id="bq-code-box" hidden>
+      <span class="bq-code-label">Adventure Code</span>
+      <span class="bq-code-wrap">
+        <input id="bq-code-field" class="bq-code-field" type="text" readonly spellcheck="false" aria-label="Adventure code">
+        <button id="bq-code-copy" class="bq-code-copy" title="Copy adventure code" aria-label="Copy adventure code"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5"/><path d="M10.5 5.5v-2A1.5 1.5 0 0 0 9 2H4a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>
+      </span>
+    </div>
     <div class="ect-hamburger">
       <button id="bq-menu-btn" class="ect-hamburger-btn" aria-haspopup="true" aria-expanded="false" aria-label="Menu">&#9776;</button>
       <nav id="bq-menu" class="ect-nav-menu" role="menu"></nav>
@@ -48,6 +55,7 @@
   <script src="src/interpreter.js"></script>
   <script src="src/rng.js"></script>
   <script src="src/generator.js"></script>
+  <script src="src/share.js"></script>
   <script src="src/game.js"></script>
   <script src="src/hud.js"></script>
   <script src="src/terminal.js"></script>

@@ -94,6 +94,40 @@ body {
 .ect-header-divider { height: 36px; }
 .ect-header-title .school { font-size: 1.2rem; }
 
+/* Tagline sits on the LEFT next to the title; it shrinks (ellipsis) and then
+   hides entirely when width runs short - the menu + code box take precedence. */
+.ect-header-title { flex: 0 0 auto; }
+.bq-tagline { flex: 1; min-width: 0; text-align: left; }
+.bq-tagline .app-description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Adventure Code field (left of the hamburger) with a copy icon */
+.bq-code-box { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.bq-code-box[hidden] { display: none; }
+.bq-code-label {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--bq-ink-muted);
+}
+.bq-code-wrap {
+  display: flex; align-items: center;
+  border: 1px solid var(--bq-line); border-radius: 6px;
+  background: var(--bq-surface);
+}
+.bq-code-field {
+  width: 138px; border: none; background: transparent; color: var(--bq-ink);
+  font-family: ui-monospace, monospace; font-size: 0.92rem; letter-spacing: 1px;
+  padding: 5px 0 5px 10px;
+}
+.bq-code-field:focus { outline: none; }
+.bq-code-copy {
+  background: none; border: none; cursor: pointer; padding: 4px 8px;
+  color: var(--bq-accent); display: flex; align-items: center;
+}
+.bq-code-copy:hover { color: var(--bq-ink); }
+.bq-code-copy svg { width: 16px; height: 16px; }
+
+@media (max-width: 1020px) { .bq-code-label { display: none; } }
+@media (max-width: 720px)  { .bq-tagline { display: none; } }
+
 html[data-theme="dark"] .ect-header,
 html[data-theme="dark"] .ect-header-toggle {
   background: var(--bq-surface);
@@ -317,6 +351,23 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
   background: var(--bq-accent); color: #fff; border: none;
   padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer;
 }
+.bq-modal-actions button.bq-ng-cancel { background: var(--bq-line); color: var(--bq-ink); }
+
+/* ── New Adventure setup screen (R20) + adventure codes (R19) ── */
+.bq-modal-card h3 { color: var(--bq-accent); margin-bottom: 6px; }
+.bq-ng-row { display: block; margin: 4px 0; cursor: pointer; }
+.bq-ng-custom { margin: 10px 0 2px 24px; display: flex; gap: 14px; flex-wrap: wrap; }
+.bq-ng-custom[hidden] { display: none; }   /* display:flex would beat [hidden] */
+.bq-ng-custom label { font-weight: 600; }
+.bq-ng-custom select { margin-left: 6px; padding: 3px 6px; }
+.bq-ng-code {
+  width: 100%; box-sizing: border-box; padding: 8px 10px;
+  font-family: ui-monospace, monospace; font-size: 1.05em;
+  letter-spacing: 2px; text-transform: uppercase;
+  border: 1px solid var(--bq-line); border-radius: 6px;
+  background: var(--bq-surface); color: var(--bq-ink);
+}
+.bq-ng-err { color: var(--bq-err-fg); font-weight: 600; }
 
 /* ── boot states ───────────────────────────────────────────── */
 .bq-boot-loading, .bq-boot-error {

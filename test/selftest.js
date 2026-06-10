@@ -30,9 +30,12 @@
     check('boot', true);
     // boot default is a fresh RANDOM dungeon (the starter is via the menu)
     check('boot-random', NS.game.isRandom() && V.exists('/entrance/stairs', {}));
+    check('codebox-boot', !document.getElementById('bq-code-box').hidden &&
+      document.getElementById('bq-code-field').value === NS.game.code());
     NS.game.startStarter();          // swap to the original quest for the assertions below
     await delay(20);
     check('starter-loaded', !NS.game.isRandom() && V.exists('/entrance/cellar', {}));
+    check('codebox-hidden-starter', document.getElementById('bq-code-box').hidden);
     check('start-hp-10', S.session.env.HP === '10' && S.hp() === 10);
     check('ubuntu-prompt', /adventurer@catacombs/.test(document.getElementById('bq-prompt').innerHTML) && /bq-pr-wd/.test(document.getElementById('bq-prompt').innerHTML));
 
@@ -158,6 +161,39 @@
     await T.submit('cd /entrance');
     var sWin = await seg('./stairs');
     check('rand-win', /ESCAPED THE DUNGEON|YOU WIN/.test(sWin));
+
+    // ── R19/R20: adventure codes + difficulty setup screen ──────────────
+    var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });
+    var dec = NS.share.decode(enc.toLowerCase());   // decode is case/dash-forgiving
+    check('share-roundtrip', !!dec && dec.seed === 305419896 && dec.preset === 'custom' &&
+      dec.depth === 9 && dec.dmgScale === 1.5 && dec.hp === 12);
+    var bad = (enc.charAt(0) === 'A' ? 'B' : 'A') + enc.slice(1);
+    check('share-checksum-rejects', NS.share.decode(bad) === null && NS.share.decode('not a code') === null);
+
+    NS.game.newRandom({ seed: 777, preset: 'brutal' });
+    await delay(20);
+    check('preset-brutal-hp', S.session.env.HP === '8');
+    var code777 = NS.game.code(), dec777 = NS.share.decode(code777);
+    check('preset-code', !!dec777 && dec777.seed === 777 && dec777.preset === 'brutal' && dec777.depth === 11);
+
+    // New Game opens the setup modal (R20); Casual begins a casual delve
+    document.querySelector('#bq-menu [data-act="new-game"]').click();
+    await delay(20);
+    var modalEl = document.getElementById('bq-modal');
+    check('ng-modal', !modalEl.hidden && !!document.querySelector('input[name="bq-ng-diff"]') && !!document.getElementById('bq-ng-code'));
+    document.querySelector('input[name="bq-ng-diff"][value="casual"]').checked = true;
+    document.querySelector('[data-act="ng-begin"]').click();
+    await delay(30);
+    check('ng-begin-casual', modalEl.hidden && NS.game.isRandom() && S.session.env.HP === '15');
+
+    // entering the brutal dungeon's code rebuilds that exact dungeon
+    document.querySelector('#bq-menu [data-act="new-game"]').click();
+    await delay(20);
+    document.getElementById('bq-ng-code').value = code777;
+    document.querySelector('[data-act="ng-begin"]').click();
+    await delay(30);
+    check('ng-begin-code', NS.game.seed() === 777 && NS.game.code() === code777 && S.session.env.HP === '8');
+    check('codebox-updates', document.getElementById('bq-code-field').value === code777);
 
     finish(log, null);
   }

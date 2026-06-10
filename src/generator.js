@@ -56,7 +56,9 @@
     opts = opts || {};
     var rng = NS.rng.create(seed);
     var depth = opts.depth || 7;
-    var dmgScale = opts.dmgScale || 1;            // R20 difficulty hook
+    var dmgScale = opts.dmgScale || 1;            // R20 difficulty hooks:
+    var encScale = opts.encScale || 1;            //   monster-encounter odds
+    var lootScale = opts.lootScale || 1;          //   item abundance (scarcity)
     var entries = [];
     function add(path, type, content, exec, target) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target }); }
     function dir(p) { add(p, 'dir'); }
@@ -97,11 +99,11 @@
 
     // ── room population ──────────────────────────────────────────────────
     function populate(roomPath, i, total) {
-      if (rng.chance(Math.min(0.72, 0.3 + i * 0.05))) addMonster(roomPath, i, total, 1);
-      if (rng.chance(0.32)) addPotion(roomPath);
-      if (rng.chance(0.42)) addTreasure(roomPath, i);
-      if (rng.chance(0.12)) addWeapon(roomPath);
-      if (rng.chance(0.10)) addArmor(roomPath);
+      if (rng.chance(Math.min(0.9, (0.3 + i * 0.05) * encScale))) addMonster(roomPath, i, total, 1);
+      if (rng.chance(0.32 * lootScale)) addPotion(roomPath);
+      if (rng.chance(0.42 * lootScale)) addTreasure(roomPath, i);
+      if (rng.chance(0.12 * lootScale)) addWeapon(roomPath);
+      if (rng.chance(0.10 * lootScale)) addArmor(roomPath);
     }
     function vault(roomPath, i, total) {
       var v = roomPath + '/vault';
@@ -161,7 +163,7 @@
       'if grep --quiet amulet <<< "$I"; then\n' +
       '  echo "Amulet of Bash in hand, you climb the stairs into blinding daylight."\n' +
       '  echo "================  YOU ESCAPED THE DUNGEON. YOU WIN!  ================"\n' +
-      '  echo "(Menu > New Random Dungeon to delve a fresh one.)"\n' +
+      '  echo "(Menu > New Game to delve a fresh one.)"\n' +
       'else\n' +
       '  echo "These stairs climb toward daylight -- but you carry no Amulet of Bash."\n' +
       '  echo "Descend deeper and find it first."\n' +

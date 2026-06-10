@@ -76,6 +76,64 @@
     ].join('');
   }
 
+  // ── New Game setup screen (R20) + adventure-code entry (R19) ──────────
+  function newGameHtml() {
+    var rows = NS.share.LEVELS.map(function (lv) {
+      return '<label class="bq-ng-row"><input type="radio" name="bq-ng-diff" value="' + lv.key + '"' +
+        (lv.key === 'normal' ? ' checked' : '') + '> <b>' + lv.name + '</b> &mdash; ' + lv.desc + '</label>';
+    }).join('');
+    rows += '<label class="bq-ng-row"><input type="radio" name="bq-ng-diff" value="custom">' +
+      ' <b>Custom</b> &mdash; a sandbox: pick your own numbers</label>';
+    var depthOpts = '';
+    for (var d = 3; d <= 15; d++) depthOpts += '<option value="' + d + '"' + (d === 7 ? ' selected' : '') + '>' + d + ' levels</option>';
+    var dmgOpts = [[0.5, 'Gentle'], [1, 'Standard'], [1.5, 'Fierce'], [2, 'Savage'], [2.5, 'Lethal'], [3, 'Murderous']]
+      .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 1 ? ' selected' : '') + '>' + o[1] + ' (x' + o[0] + ')</option>'; }).join('');
+    var hpOpts = [5, 8, 10, 12, 15, 20, 25, 30]
+      .map(function (h) { return '<option value="' + h + '"' + (h === 10 ? ' selected' : '') + '>' + h + ' HP</option>'; }).join('');
+    return [
+      '<h2>New Adventure</h2>',
+      '<p>Every delve is procedurally generated &mdash; no two are alike. ',
+      'Choose how deadly this one should be:</p>',
+      '<div class="bq-ng-diffs">', rows, '</div>',
+      '<div class="bq-ng-custom" id="bq-ng-custom" hidden>',
+        '<label>Depth <select id="bq-ng-depth">', depthOpts, '</select></label>',
+        '<label>Foes <select id="bq-ng-dmg">', dmgOpts, '</select></label>',
+        '<label>Vitality <select id="bq-ng-hp">', hpOpts, '</select></label>',
+      '</div>',
+      '<h3>Adventure Code</h3>',
+      '<p>Have a code from another adventurer? Enter it to delve the very ',
+      'same dungeon. (A code overrides the difficulty above; your current ',
+      'dungeon’s code is shown at its entrance and by <code>status</code>.)</p>',
+      '<input id="bq-ng-code" type="text" class="bq-ng-code" placeholder="XXXX-XXXX-XXXX" spellcheck="false" autocomplete="off" maxlength="20">',
+      '<p id="bq-ng-err" class="bq-ng-err" hidden>That adventure code is not valid &mdash; check it and try again.</p>',
+      '<div class="bq-modal-actions">',
+        '<button class="bq-ng-cancel" data-act="modal-close">Cancel</button> ',
+        '<button data-act="ng-begin">Begin the Delve</button>',
+      '</div>'
+    ].join('');
+  }
+
+  function beginNewGame() {
+    var codeEl = $('bq-ng-code'), err = $('bq-ng-err');
+    var code = codeEl ? codeEl.value.trim() : '';
+    if (code) {
+      var dec = NS.share.decode(code);
+      if (!dec) { if (err) err.hidden = false; if (codeEl) codeEl.focus(); return; }
+      closeModal();
+      if (NS.game) NS.game.newRandom(dec);
+      return;
+    }
+    var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
+    var opts = { preset: sel ? sel.value : 'normal' };
+    if (opts.preset === 'custom') {
+      opts.depth = parseInt($('bq-ng-depth').value, 10);
+      opts.dmgScale = parseFloat($('bq-ng-dmg').value);
+      opts.hp = parseInt($('bq-ng-hp').value, 10);
+    }
+    closeModal();
+    if (NS.game) NS.game.newRandom(opts);
+  }
+
   function aboutHtml() {
     return [
       '<h2>About Bashquest</h2>',
@@ -95,7 +153,8 @@
 
   function dispatch(act) {
     switch (act) {
-      case 'new-game':        menuOpen(false); if (NS.game) NS.game.newRandom({}); break;
+      case 'new-game':        menuOpen(false); showModal(newGameHtml()); break;   // R20 setup screen
+      case 'ng-begin':        beginNewGame(); break;
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
@@ -141,6 +200,37 @@
     if (modal) modal.addEventListener('click', function (e) {
       if (e.target === modal) { closeModal(); if (NS.terminal) NS.terminal.focus(); }
     });
+    // New Adventure screen: picking Custom reveals the sandbox selects
+    if (modal) modal.addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'bq-ng-diff') {
+        var c = $('bq-ng-custom');
+        if (c) c.hidden = (e.target.value !== 'custom');
+      }
+    });
+
+    // header Adventure Code widget: select-all on focus, copy icon copies
+    var codeField = $('bq-code-field'), copyBtn = $('bq-code-copy');
+    if (codeField) codeField.addEventListener('focus', function () { codeField.select(); });
+    if (copyBtn) {
+      var copyIcon = copyBtn.innerHTML;
+      var checkIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+      var copyTimer = null;
+      function copied() {
+        copyBtn.innerHTML = checkIcon;
+        if (copyTimer) clearTimeout(copyTimer);
+        copyTimer = setTimeout(function () { copyBtn.innerHTML = copyIcon; copyTimer = null; }, 1200);
+      }
+      copyBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        var v = codeField ? codeField.value : '';
+        if (!v) return;
+        function fallback() {
+          try { codeField.select(); document.execCommand('copy'); copied(); } catch (err) { /* leave icon as-is */ }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(copied, fallback);
+        else fallback();
+      });
+    }
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { menuOpen(false); closeModal(); }

@@ -43,7 +43,8 @@ baggage and does **not** apply here.
 ## Architecture
 
 Script load order (see index.html): `util state vfs lexer parser expand
-coreutils builtins interpreter game hud terminal theme menu main`.
+coreutils builtins interpreter rng generator share game hud terminal theme
+menu main`.
 
 - [src/vfs.js](src/vfs.js) - the dungeon as a mutable in-memory tree. Nodes are
   `dir` / `file{exec,content}` / `link{target}`. `resolve(path,{followFinal})`
@@ -89,7 +90,17 @@ coreutils builtins interpreter game hud terminal theme menu main`.
   R19/R20). `generator.generate(seed, opts)` returns `{entries, meta}` of VFS
   records; the scripts it emits are plain bash the interpreter runs (keep them
   in the supported subset). `opts.depth` / `opts.dmgScale` are the difficulty
-  hooks. NOTE: `vault` is reserved for side branches - never a spine room name.
+  hooks (plus `opts.encScale` for monster odds and `opts.lootScale` for item
+  abundance). NOTE: `vault` is reserved for side branches - never a spine room
+  name.
+- [src/share.js](src/share.js) - R19/R20: the difficulty ladder
+  (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
+  the adventure-code codec. `encode({seed,preset,depth,dmgScale,hp})` packs 52
+  bits (version 2 / seed 32 / preset 3 / depth 5 / dmg*10 5 / hp 5) into 11
+  Crockford-base32 chars + 1 checksum char, formatted `XXXX-XXXX-XXXX`;
+  `decode` is case/dash-forgiving (I/L->1, O->0) and returns null on any
+  malformed/checksum-failed code. dmgScale therefore quantizes to 0.1 steps
+  (max 3.1), depth/hp max 31.
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play
@@ -125,7 +136,15 @@ coreutils builtins interpreter game hud terminal theme menu main`.
 ## UX decisions the user has made (don't reverse without asking)
 
 - **Header is "ECT Bashquest" only** (no Scripps/McClure lines). Logo is the
-  project ducky at 36px. Subtitle "Plundering the CLI" (no hyphen).
+  project ducky at 36px. Subtitle "Plundering the CLI" (no hyphen) sits on the
+  LEFT next to the title; it ellipsizes and then hides (<=720px) when width
+  runs short - the menu and Adventure Code widget take precedence
+  (user 2026-06-10).
+- **Header Adventure Code widget** left of the hamburger: read-only field with
+  the current code + copy icon (inline SVG, clipboard API with execCommand
+  fallback, 1.2s checkmark feedback). Shown for random dungeons only
+  (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
+  label hides <=1020px (user 2026-06-10).
 - **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on one menu row
   with a state pill.
 - **Menu surface is ENE-light** (white/dark-surface, green border, sycamore
@@ -135,9 +154,12 @@ coreutils builtins interpreter game hud terminal theme menu main`.
 - **Title-case every word in a menu entry** (`New Game`, `Show Quest`,
   `Clear All Local Data`).
 - **Clear All Local Data renders in red** (`.hr-menu-danger`).
-- **The random dungeon is the default adventure** (boot + `New Game` both roll
-  a fresh one); the hand-authored starter lives behind the `Play Original
-  Quest` menu entry (user 2026-06-10).
+- **The random dungeon is the default adventure** (boot rolls a fresh Normal
+  one); the hand-authored starter lives behind the `Play Original Quest` menu
+  entry (user 2026-06-10).
+- **`New Game` opens the R20 setup screen** (difficulty ladder + adventure-code
+  entry), it does NOT start a dungeon directly; boot stays frictionless (no
+  modal). The current dungeon's code shows in its banner and in `status`.
 
 ## Theme architecture
 

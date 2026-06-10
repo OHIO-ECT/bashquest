@@ -19,8 +19,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | R10 | Spells: copyable scripts you `cp` into a room and run (e.g. a `light` spell, a `mend` spell that restores HP) | M | - |
 | R11 | Portal puzzle: create a symlink door with `ln -s` to open a shortcut between two rooms (uses lstat `[ -L ]`) | M | - |
 | R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
-| R19 | Shareable "adventure codes": the seed already regenerates the IDENTICAL dungeon (R18 is seeded); add a short shareable code (encode seed + depth/difficulty, decode to play the same dungeon) like hotrack's share URL, and a way to enter one | M | - |
-| R20 | Random-dungeon setup screen shown BEFORE a new random adventure starts. Difficulty is the top option, using hostbound's levels: Casual / Normal / Hard / Brutal / Extreme (+ Custom for a sandbox). Difficulty scales HP, encounter rolls, dungeon size/depth, item scarcity (generator already takes `opts.depth`/`opts.dmgScale`) | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | R6,R7 |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | R11 |
@@ -46,8 +44,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - F2: `selftest.html` lives in the repo root as a regression harness; consider
   moving it under `test/` once a path-rewrite (so `../iz.css` and `dungeon/`
   resolve from a subdir) is in place. Serve from `w:\tools` to run it today.
-- ~~F3: keep the bashcrawl reference out of the deploy bundle.~~ DONE - the
-  user moved it out of the repo to `w:\tools\bashcrawl-stable-2024.02.09`.
 
 ## Done
 
@@ -113,12 +109,26 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   `Play Original Quest` menu entry (friendly message if it has not loaded).
   The ASCII Bashquest load screen shows on EVERY dungeon (the random intro
   adds the depth/seed line, then "You stand at the entrance"). (S)
+- R19 + R20: difficulty + shareable adventure codes (`share.js`). `New Game`
+  opens a setup screen (R20) with hostbound's ladder - Casual / Normal / Hard /
+  Brutal / Extreme + Custom sandbox (depth, foe damage, vitality selects) -
+  scaling depth, monster damage (`dmgScale`), encounter odds (`encScale`),
+  loot abundance (`lootScale`), and starting HP (reapplied on death reset).
+  Every random dungeon gets a 12-char Crockford-base32 adventure code (52-bit
+  payload: version/seed/preset/depth/dmg/HP + checksum char) shown in the
+  banner and `status`; entering one in the setup screen regenerates the
+  IDENTICAL dungeon (R19). Decode is case/dash-forgiving (I/L->1, O->0). (M)
+- Header rework: tagline "Plundering the CLI" moved to the LEFT next to the
+  title (ellipsizes, hides <=720px - menu takes precedence); an Adventure Code
+  widget (read-only field + copy icon, random dungeons only) sits left of the
+  hamburger. (S)
 - R1: full SGR set in the terminal renderer - 16 standard/bright colours,
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-Edge `--dump-dom` self-test, 42/42 assertions (boot,
-  random-by-default boot, starter swap, start-HP, scroll, ls long/pipe, SGR
-  attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
-  find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, + random
-  dungeon: determinism, structure, full win path), plus screenshots. (M)
+- Verification: headless-browser `--dump-dom` self-test, 52/52 assertions
+  (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
+  SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
+  find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon
+  determinism/structure/win path, adventure-code round-trip/checksum, presets,
+  setup-screen begin via difficulty and via code), plus screenshots. (M)

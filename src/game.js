@@ -13,7 +13,7 @@
   'use strict';
 
   var discovered = {};
-  var current = { random: false, seed: 0, meta: null };
+  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0 };
   var starterEntries = null;
 
   function visit(path) { discovered[path] = true; }
@@ -53,7 +53,9 @@
   function bannerRandom(meta, clearScreen) {
     if (clearScreen && NS.terminal) NS.terminal.clear();
     NS.terminal.banner(ASCII_BANNER);
-    NS.terminal.sys('Procedurally generated - ' + meta.depth + ' levels deep.   Seed: ' + meta.seed + '\n');
+    NS.terminal.sys('Procedurally generated - ' + meta.depth + ' levels deep.   Difficulty: ' + (current.diffName || 'Normal'));
+    if (current.code) NS.terminal.sys('Adventure code:  ' + current.code + '   (share it to replay this exact dungeon)');
+    NS.terminal.sys('');
     NS.terminal.sys('You stand at the entrance. It is pitch black.');
     NS.terminal.sys('Read the entrance with  cat scroll.txt , then  ls  to look around. (Type  help  any time.)\n');
   }
@@ -62,8 +64,21 @@
     else bannerStarter(clearScreen);
   }
 
+  // header Adventure Code widget: shows the current code (random dungeons only)
+  function updateCodeBox() {
+    var box = document.getElementById('bq-code-box');
+    var field = document.getElementById('bq-code-field');
+    if (!box || !field) return;
+    var show = !!(current.random && current.code);
+    field.value = show ? current.code : '';
+    box.hidden = !show;
+  }
+
   function afterLoad(message, clearScreen) {
     resetSession();
+    // difficulty-scaled starting vitality (survives the $SHELL death reset)
+    if (current.random && current.hp) NS.state.session.env.HP = String(current.hp);
+    updateCodeBox();
     if (message) NS.terminal.sys('\n' + message);
     showBanner(clearScreen);
     NS.terminal.refreshPrompt();
@@ -86,17 +101,33 @@
         ' - try again in a moment.');
       return;
     }
-    current = { random: false, seed: 0, meta: null };
+    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0 };
     NS.vfs.seed(starterEntries);
     afterLoad(null, true);
   }
-  // New Game / New Random Dungeon (R18).
+  // New Game / random dungeon (R18). opts: {seed, preset, depth, dmgScale,
+  // hp, encScale, lootScale} - a difficulty preset (R20) fills any field not
+  // given explicitly; the resolved settings are encoded as an adventure code
+  // (R19) so the exact dungeon can be shared and replayed.
   function newRandom(opts) {
     opts = opts || {};
+    var lv = NS.share.level(opts.preset || 'normal');   // null => custom sandbox
     var seed = (opts.seed != null) ? (opts.seed >>> 0) : (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
-    var gen = NS.generator.generate(seed, opts);
+    var cfg = {
+      seed: seed,
+      preset: lv ? lv.key : 'custom',
+      depth: opts.depth || (lv ? lv.depth : 7),
+      dmgScale: opts.dmgScale || (lv ? lv.dmgScale : 1),
+      hp: opts.hp || (lv ? lv.hp : 10),
+      encScale: opts.encScale || (lv ? lv.encScale : 1),
+      lootScale: opts.lootScale || (lv ? lv.lootScale : 1)
+    };
+    var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
-    current = { random: true, seed: gen.meta.seed, meta: gen.meta };
+    current = {
+      random: true, seed: gen.meta.seed, meta: gen.meta,
+      code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp
+    };
     afterLoad(null, true);
   }
 
@@ -108,7 +139,7 @@
     ctx.io.write('  Vitality:  ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' HP') + '\n');
     ctx.io.write('  Location:  ' + NS.state.session.cwd + '\n');
     ctx.io.write('  Satchel:   ' + (inv.length ? inv.join(', ') : '(empty)') + '\n');
-    if (current.random) ctx.io.write('  Dungeon:   random, seed ' + current.seed + '\n');
+    if (current.random) ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
     return 0;
   }
   function printQuest(ctx) {
@@ -135,6 +166,7 @@
     setStarter: setStarter, startStarter: startStarter, newRandom: newRandom,
     reset: reset, banner: bannerStarter,
     printStatus: printStatus, printQuest: printQuest, runCommand: runCommand,
-    isRandom: function () { return current.random; }, seed: function () { return current.seed; }
+    isRandom: function () { return current.random; }, seed: function () { return current.seed; },
+    code: function () { return current.code; }
   };
 })(window.bashquest = window.bashquest || {});
