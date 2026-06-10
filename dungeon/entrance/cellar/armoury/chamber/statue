@@ -7,10 +7,7 @@ if ! grep --quiet sword <<< "$I"; then
   echo "Flee to the armoury and run  ./sword  before you wake it."
   exit 1
 fi
-if [ -z "$HP" ]; then
-  echo "Unfortified, your nerve fails. Drink a  ./potion  in the armoury first."
-  exit 1
-fi
+echo "You face the guardian with $HP HP. (A potion in the armoury mends you to 15.)"
 
 gameover() {
   echo

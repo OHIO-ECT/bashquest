@@ -46,6 +46,7 @@
   function scrollToEnd() { outEl.scrollTop = outEl.scrollHeight; }
 
   var io = {
+    isTTY: true,                                      // ls --color=auto etc. colour only at the prompt
     write: function (s) { render(String(s), ''); },
     writeErr: function (s) { render(String(s), 'bq-stderr'); },
     readLine: function (prompt) {

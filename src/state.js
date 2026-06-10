@@ -21,8 +21,8 @@
       OSTYPE: 'linux-gnu',
       PS1:    '',
       I:      '',              // inventory, comma-separated
+      HP:     '10',            // every adventurer starts with 10 vitality
       IFS:    ' \t\n'
-      // HP is intentionally absent until a potion sets it (matches bashcrawl).
     };
   }
 

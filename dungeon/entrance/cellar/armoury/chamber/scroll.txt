@@ -1,13 +1,14 @@
 The chamber air bites cold. A great  statue*  of a mailed warrior looms
 in the dark -- the guardian of this place.
 
-Do not wake it unarmed. With a sword on your hip and a potion in your
-blood, rouse it with:
+Do not wake it unarmed. With a sword on your hip -- and, if you can spare
+it, a potion's vigour -- rouse it with:
 
     ./statue
 
 When it asks you to strike, type any number and press Enter -- fortune and
 your blade will do the rest.
 
-If your vitality falls to zero, the dark drags you back to the mouth of the
-catacombs to begin anew. So drink before you fight.
+You begin the quest with 10 HP; the armoury potion mends you to 15. If your
+vitality falls to zero, the dark drags you back to the mouth of the
+catacombs to begin anew -- so drink before you fight.

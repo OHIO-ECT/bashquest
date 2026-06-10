@@ -64,8 +64,8 @@
       line = 'Light the dark with  ls , read the  scroll.txt  ( cat scroll.txt ), and find your way into the cellar.';
     } else if (!has('sword')) {
       line = 'You have begun to plunder. Seek the armoury and arm yourself before you go deeper.';
-    } else if (NS.state.hp() == null) {
-      line = 'You are armed. Find a potion to steel your vitality before facing what guards the chamber.';
+    } else if (!has('coins')) {
+      line = 'Armed at last. Mend yourself with the armoury  ./potion , then face the  statue  in the chamber.';
     } else {
       line = 'Descend through the catacombs, best the guardians, and uncover the way out.';
     }

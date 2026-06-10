@@ -48,29 +48,112 @@
   }
   function lines(text) { var t = text.replace(/\n$/, ''); return t === '' ? [] : t.split('\n'); }
 
-  // ── ls ────────────────────────────────────────────────────────────────
-  function ls(ctx, args) {
-    var pf = parseFlags(args);
-    var f = pf.flags, paths = pf.rest.length ? pf.rest : ['.'];
-    var all = !!(f.a || f.A || f.all), classify = !!(f.F || f.classify), one = !!(f['1'] || f.l);
-    var multi = paths.length > 1, status = 0, chunks = [];
-    paths.forEach(function (p) {
-      var r = NS.vfs.listDir(p, co());
-      if (!r.ok) { err(ctx, 'ls: cannot access \'' + p + '\': No such file or directory\n'); status = 2; return; }
-      var entries = r.entries.filter(function (e) { return all || e.name.charAt(0) !== '.'; });
-      var rendered = entries.map(function (e) { return decorate(e.name, e.node, classify); });
-      var body = (one || f.l) ? rendered.join('\n') : rendered.join('  ');
-      chunks.push((multi ? p + ':\n' : '') + (body ? body + '\n' : ''));
-    });
-    out(ctx, chunks.join(multi ? '\n' : ''));
-    return status;
+  // ── ls (GNU coreutils-style) ─────────────────────────────────────────
+  var LS_TIME = new Date();      // one mtime for the whole seeded dungeon
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function padL(s, n) { s = String(s); while (s.length < n) s = ' ' + s; return s; }
+  function padR(s, n) { s = String(s); while (s.length < n) s = s + ' '; return s; }
+  function z2(n) { return (n < 10 ? '0' : '') + n; }
+  function lsDate(d) { return MON[d.getMonth()] + ' ' + padL(d.getDate(), 2) + ' ' + z2(d.getHours()) + ':' + z2(d.getMinutes()); }
+  function lsMode(node) {
+    if (NS.vfs.isDir(node)) return 'drwxr-xr-x';
+    if (NS.vfs.isLink(node)) return 'lrwxrwxrwx';
+    return NS.vfs.isExec(node) ? '-rwxr-xr-x' : '-rw-r--r--';
   }
-  // ANSI color + -F suffix. Terminal maps the SGR codes to themed spans.
-  function decorate(name, node, classify) {
-    if (NS.vfs.isDir(node)) return '\x1b[32m' + name + (classify ? '/' : '') + '\x1b[0m';
-    if (NS.vfs.isLink(node)) return '\x1b[36m' + name + (classify ? '@' : '') + '\x1b[0m';
-    if (NS.vfs.isExec(node)) return '\x1b[33m' + name + (classify ? '*' : '') + '\x1b[0m';
-    return name;
+  function lsSize(node) { return NS.vfs.isDir(node) ? 4096 : NS.vfs.isLink(node) ? (node.target || '').length : (node.content || '').length; }
+  function lsNlink(node) { if (!NS.vfs.isDir(node)) return 1; var n = 2, ch = node.children; for (var k in ch) if (NS.vfs.isDir(ch[k])) n++; return n; }
+  function lsBlocks(node) { if (NS.vfs.isLink(node)) return 0; if (NS.vfs.isDir(node)) return 4; var s = (node.content || '').length; return s > 0 ? Math.ceil(s / 4096) * 4 : 0; }
+  function humanSize(n) {
+    if (n < 1024) return String(n);
+    var u = ['K', 'M', 'G', 'T'], i = -1, v = n;
+    do { v /= 1024; i++; } while (v >= 1024 && i < u.length - 1);
+    return (v >= 10 ? String(Math.round(v)) : (Math.ceil(v * 10) / 10).toFixed(1)) + u[i];
+  }
+  function lsColor(node) { return NS.vfs.isDir(node) ? '32' : NS.vfs.isLink(node) ? '36' : NS.vfs.isExec(node) ? '33' : null; }
+  function lsPaint(name, node, useColor) { var c = lsColor(node); return (useColor && c) ? ('\x1b[' + c + 'm' + name + '\x1b[0m') : name; }
+  function lsClass(node, on) { if (!on) return ''; if (NS.vfs.isDir(node)) return '/'; if (NS.vfs.isLink(node)) return '@'; if (NS.vfs.isExec(node)) return '*'; return ''; }
+  function lsKey(name) { return name.replace(/^\.+/, '').toLowerCase(); }
+
+  function ls(ctx, args) {
+    var pf = parseFlags(args, {}), f = pf.flags;
+    var operands = pf.rest.length ? pf.rest : ['.'];
+    var all = !!(f.a || f.all), almost = !!(f.A || f['almost-all']);
+    var long = !!(f.l), human = !!(f.h || f['human-readable']);
+    var classifyOn = !!(f.F || f.classify), one = !!(f['1']);
+    var dirSelf = !!(f.d || f.directory), reverse = !!(f.r || f.reverse);
+    var useColor = !!ctx.io.isTTY;
+    if (!useColor) one = true;          // GNU ls defaults to one-per-line when stdout isn't a tty
+    var status = 0, files = [], dirs = [];
+
+    operands.forEach(function (p) {
+      var r = NS.vfs.resolve(p, co());
+      if (!r.ok) { err(ctx, "ls: cannot access '" + p + "': No such file or directory\n"); status = 2; return; }
+      if (dirSelf || !NS.vfs.isDir(r.node)) files.push({ name: p, node: r.node });
+      else dirs.push({ name: p, node: r.node });
+    });
+
+    var blocks = [];
+    if (files.length) blocks.push(renderEntries(files));
+    dirs.forEach(function (d) { blocks.push(((operands.length > 1) ? d.name + ':\n' : '') + renderEntries(gather(d))); });
+    out(ctx, blocks.filter(function (s) { return s !== ''; }).join('\n'));
+    return status;
+
+    function gather(d) {
+      var entries = [];
+      if (all) {
+        entries.push({ name: '.', node: d.node });
+        var pr = NS.vfs.resolve(d.name + '/..', co());
+        entries.push({ name: '..', node: pr.ok ? pr.node : d.node });
+      }
+      var ch = d.node.children;
+      for (var k in ch) { if (!all && !almost && k.charAt(0) === '.') continue; entries.push({ name: k, node: ch[k] }); }
+      entries.sort(function (a, b) { var ka = lsKey(a.name), kb = lsKey(b.name); return ka < kb ? -1 : ka > kb ? 1 : (a.name < b.name ? -1 : 1); });
+      if (reverse) entries.reverse();
+      return entries;
+    }
+    function renderEntries(entries) {
+      if (long) return renderLong(entries);
+      if (!entries.length) return '';
+      if (one) return entries.map(function (e) { return lsPaint(e.name, e.node, useColor) + lsClass(e.node, classifyOn); }).join('\n') + '\n';
+      return columnize(entries.map(function (e) {
+        return { plain: e.name + lsClass(e.node, classifyOn), colored: lsPaint(e.name, e.node, useColor) + lsClass(e.node, classifyOn) };
+      }));
+    }
+    function renderLong(entries) {
+      if (!entries.length) return '';
+      var owner = ctx.env.USER || 'adventurer';
+      var rows = entries.map(function (e) {
+        return {
+          mode: lsMode(e.node), nlink: String(lsNlink(e.node)), owner: owner, group: owner,
+          size: human ? humanSize(lsSize(e.node)) : String(lsSize(e.node)), date: lsDate(LS_TIME),
+          name: lsPaint(e.name, e.node, useColor) + lsClass(e.node, classifyOn) + (NS.vfs.isLink(e.node) ? ' -> ' + e.node.target : '')
+        };
+      });
+      var wN = 0, wS = 0, wO = 0, wG = 0;
+      rows.forEach(function (r) { wN = Math.max(wN, r.nlink.length); wS = Math.max(wS, r.size.length); wO = Math.max(wO, r.owner.length); wG = Math.max(wG, r.group.length); });
+      var total = 0; entries.forEach(function (e) { total += lsBlocks(e.node); });
+      var lines2 = ['total ' + (human ? humanSize(total * 1024) : String(total))];
+      rows.forEach(function (r) { lines2.push(r.mode + ' ' + padL(r.nlink, wN) + ' ' + padR(r.owner, wO) + ' ' + padR(r.group, wG) + ' ' + padL(r.size, wS) + ' ' + r.date + ' ' + r.name); });
+      return lines2.join('\n') + '\n';
+    }
+  }
+
+  // GNU column-major layout to an 80-column width.
+  function columnize(items) {
+    var W = 80, gap = 2, n = items.length;
+    if (!n) return '';
+    var maxLen = 0; items.forEach(function (i) { maxLen = Math.max(maxLen, i.plain.length); });
+    var cols = Math.max(1, Math.min(n, Math.floor((W + gap) / (maxLen + gap))));
+    var rows = Math.ceil(n / cols); cols = Math.ceil(n / rows);
+    var colW = [];
+    for (var c = 0; c < cols; c++) { var m = 0; for (var r = 0; r < rows; r++) { var idx = c * rows + r; if (idx < n) m = Math.max(m, items[idx].plain.length); } colW[c] = m; }
+    var s = '';
+    for (var rr = 0; rr < rows; rr++) {
+      var line = '';
+      for (var cc = 0; cc < cols; cc++) { var i2 = cc * rows + rr; if (i2 < n) { var it = items[i2]; line += it.colored + (cc < cols - 1 ? new Array(colW[cc] - it.plain.length + gap + 1).join(' ') : ''); } }
+      s += line + '\n';
+    }
+    return s;
   }
 
   // ── cat ────────────────────────────────────────────────────────────────
@@ -89,7 +172,19 @@
 
   // ── file mutators ───────────────────────────────────────────────────────
   function touch(ctx, args) { parseFlags(args).rest.forEach(function (p) { NS.vfs.touch(p, co()); }); return 0; }
-  function mkdir(ctx, args) { var pf = parseFlags(args); pf.rest.forEach(function (p) { NS.vfs.mkdirp(p, co()); }); return 0; }
+  function mkdir(ctx, args) {
+    var pf = parseFlags(args), parents = !!(pf.flags.p || pf.flags.parents), status = 0;
+    if (!pf.rest.length) { err(ctx, 'mkdir: missing operand\n'); return 1; }
+    pf.rest.forEach(function (p) {
+      if (parents) { NS.vfs.mkdirp(p, co()); return; }
+      if (NS.vfs.lexists(p, co())) { err(ctx, "mkdir: cannot create directory '" + p + "': File exists\n"); status = 1; return; }
+      var pr = NS.vfs.resolveParent(p, co());
+      if (!pr.ok || !NS.vfs.isDir(pr.dir)) { err(ctx, "mkdir: cannot create directory '" + p + "': No such file or directory\n"); status = 1; return; }
+      pr.dir.children[pr.name] = { type: 'dir', name: pr.name, children: {} };
+      NS.state.emit();
+    });
+    return status;
+  }
   function rm(ctx, args) {
     var pf = parseFlags(args), f = pf.flags, status = 0;
     pf.rest.forEach(function (p) {
@@ -99,17 +194,27 @@
     return status;
   }
   function cp(ctx, args) {
-    var pf = parseFlags(args), f = pf.flags, r = pf.rest;
-    if (r.length < 2) { err(ctx, 'cp: missing destination\n'); return 1; }
+    var pf = parseFlags(args), f = pf.flags, r = pf.rest, recursive = !!(f.r || f.R || f.a);
+    if (r.length === 0) { err(ctx, 'cp: missing file operand\n'); return 1; }
+    if (r.length === 1) { err(ctx, "cp: missing destination file operand after '" + r[0] + "'\n"); return 1; }
     var dst = r.pop(), status = 0;
-    r.forEach(function (s) { var res = NS.vfs.cp(s, dst, { cwd: cwd(), recursive: !!(f.r || f.R || f.a) }); if (!res.ok) { err(ctx, 'cp: cannot copy \'' + s + '\'\n'); status = 1; } });
+    r.forEach(function (s) {
+      if (!NS.vfs.lexists(s, co())) { err(ctx, "cp: cannot stat '" + s + "': No such file or directory\n"); status = 1; return; }
+      var res = NS.vfs.cp(s, dst, { cwd: cwd(), recursive: recursive });
+      if (!res.ok) { err(ctx, res.error === 'EISDIR' ? "cp: -r not specified; omitting directory '" + s + "'\n" : "cp: cannot create regular file '" + dst + "'\n"); status = 1; }
+    });
     return status;
   }
   function mv(ctx, args) {
     var pf = parseFlags(args), r = pf.rest;
-    if (r.length < 2) { err(ctx, 'mv: missing destination\n'); return 1; }
+    if (r.length === 0) { err(ctx, 'mv: missing file operand\n'); return 1; }
+    if (r.length === 1) { err(ctx, "mv: missing destination file operand after '" + r[0] + "'\n"); return 1; }
     var dst = r.pop(), status = 0;
-    r.forEach(function (s) { var res = NS.vfs.mv(s, dst, co()); if (!res.ok) { err(ctx, 'mv: cannot move \'' + s + '\'\n'); status = 1; } });
+    r.forEach(function (s) {
+      if (!NS.vfs.lexists(s, co())) { err(ctx, "mv: cannot stat '" + s + "': No such file or directory\n"); status = 1; return; }
+      var res = NS.vfs.mv(s, dst, co());
+      if (!res.ok) { err(ctx, "mv: cannot move '" + s + "' to '" + dst + "'\n"); status = 1; }
+    });
     return status;
   }
   function ln(ctx, args) {
@@ -135,28 +240,41 @@
   function grep(ctx, args) {
     var pf = parseFlags(args, {}), f = pf.flags, r = pf.rest;
     var quiet = !!(f.q || f.quiet), only = !!(f.o || f['only-matching']), inv = !!(f.v || f['invert-match']);
-    var ic = !!(f.i), nflag = !!(f.n), cflag = !!(f.c);
-    var fixed = !!(f.F || f['fixed-strings']);
+    var ic = !!(f.i), nflag = !!(f.n), cflag = !!(f.c), fixed = !!(f.F || f['fixed-strings']);
     if (!r.length) return 1;
     var patt = r.shift();
-    var src = inputText(ctx, r);
-    var re;
+    var re, gre;
     try { re = new RegExp(fixed ? patt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : patt, ic ? 'i' : ''); }
     catch (e) { re = new RegExp(patt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), ic ? 'i' : ''); }
-    var ls = lines(src.text), found = false, count = 0, buf = [];
-    for (var i = 0; i < ls.length; i++) {
-      var m = re.test(ls[i]);
-      if (inv) m = !m;
-      if (m) {
-        found = true; count++;
-        if (!quiet && !cflag) {
-          if (only && !inv) { var mm = ls[i].match(new RegExp(re.source, 'g' + (ic ? 'i' : ''))); buf.push((mm ? mm.join('\n') : '')); }
-          else buf.push((nflag ? (i + 1) + ':' : '') + ls[i]);
+    gre = new RegExp(re.source, 'g' + (ic ? 'i' : ''));
+
+    var sources;
+    if (r.length) sources = r.map(function (fn) {
+      if (fn === '-') return { name: '(standard input)', text: ctx.stdin || '' };
+      var rd = NS.vfs.readFile(fn, co());
+      return { name: fn, text: rd.ok ? rd.content : null, err: rd.ok ? null : rd.error };
+    });
+    else sources = [{ name: null, text: ctx.stdin || '' }];
+
+    var multi = r.length > 1, anyFound = false, hadErr = false, buf = [];
+    sources.forEach(function (src) {
+      if (src.text === null) { err(ctx, "grep: " + src.name + ": " + (src.err === 'EISDIR' ? 'Is a directory' : 'No such file or directory') + "\n"); hadErr = true; return; }
+      var ls = lines(src.text), c = 0;
+      for (var i = 0; i < ls.length; i++) {
+        var m = re.test(ls[i]); if (inv) m = !m;
+        if (m) {
+          anyFound = true; c++;
+          if (!quiet && !cflag) {
+            var pre = (multi ? src.name + ':' : '') + (nflag ? (i + 1) + ':' : '');
+            if (only && !inv) { var mm = ls[i].match(gre); if (mm) mm.forEach(function (x) { buf.push(pre + x); }); }
+            else buf.push(pre + ls[i]);
+          }
         }
       }
-    }
-    if (!quiet) { if (cflag) out(ctx, count + '\n'); else if (buf.length) out(ctx, buf.join('\n') + '\n'); }
-    return found ? 0 : 1;
+      if (cflag && !quiet) buf.push((multi ? src.name + ':' : '') + c);
+    });
+    if (!quiet && buf.length) out(ctx, buf.join('\n') + '\n');
+    return anyFound ? 0 : (hadErr ? 2 : 1);
   }
 
   function compileSed(script) {
@@ -270,10 +388,20 @@
     };
   }
   function wc(ctx, args) {
-    var pf = parseFlags(args), f = pf.flags, src = inputText(ctx, pf.rest);
-    var text = src.text, l = (text.match(/\n/g) || []).length, w = (text.trim() ? text.trim().split(/\s+/).length : 0), c = text.length;
-    if (f.l) out(ctx, l + '\n'); else if (f.w) out(ctx, w + '\n'); else if (f.c) out(ctx, c + '\n');
-    else out(ctx, '\t' + l + '\t' + w + '\t' + c + '\n');
+    var pf = parseFlags(args), f = pf.flags, files = pf.rest;
+    function counts(t) { return { l: (t.match(/\n/g) || []).length, w: (t.trim() ? t.trim().split(/\s+/).length : 0), c: t.length }; }
+    function fmt(cc, name) {
+      var sel = [];
+      if (f.l) sel.push(cc.l); if (f.w) sel.push(cc.w); if (f.c || f.m) sel.push(cc.c);
+      if (!sel.length) sel = [cc.l, cc.w, cc.c];
+      var width = Math.max.apply(null, sel.map(function (x) { return String(x).length; }));
+      return sel.map(function (x) { return padL(x, width); }).join(' ') + (name ? ' ' + name : '');
+    }
+    if (files.length) {
+      var lns = [];
+      files.forEach(function (fn) { var rd = NS.vfs.readFile(fn, co()); if (!rd.ok) { err(ctx, 'wc: ' + fn + ': No such file or directory\n'); return; } lns.push(fmt(counts(rd.content), fn)); });
+      out(ctx, lns.join('\n') + (lns.length ? '\n' : ''));
+    } else { out(ctx, fmt(counts(ctx.stdin || ''), '') + '\n'); }
     return 0;
   }
   function sortC(ctx, args) {

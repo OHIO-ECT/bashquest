@@ -19,9 +19,11 @@
     var T = NS.terminal, S = NS.state, V = NS.vfs;
     var log = [];
     function check(name, cond) { log.push([name, !!cond]); }
+    async function seg(cmd) { var b = outText().length; await T.submit(cmd); return outText().slice(b); }
 
     if (NS.bootError) { check('boot', false); return finish(log, 'BOOT ERROR: ' + NS.bootError); }
     check('boot', true);
+    check('start-hp-10', S.session.env.HP === '10' && S.hp() === 10);
 
     await T.submit('cat scroll.txt');
     check('entrance-scroll', /catacombs/i.test(outText()));
@@ -30,6 +32,12 @@
     check('ll-registered', S.session.aliases.ll === 'ls -alh');
     await T.submit('ll');
     check('ll-lists', /scroll/.test(outText()) && /cellar/.test(outText()));
+
+    // GNU-faithful ls: long format, and piped ls is single-column (no colour)
+    var sLong = await seg('ls -al');
+    check('ls-long', /drwxr-xr-x/.test(sLong) && /-rw-r--r--/.test(sLong) && /total \d/.test(sLong));
+    var sPipe = await seg('ls | wc -l');
+    check('ls-pipe-wc', /(^|\D)2(\D|$)/.test(sPipe.replace(/ls \| wc -l/, '')));
 
     await T.submit('ls -F');
     check('ls-shows-cellar', /cellar\//.test(outText()));
@@ -73,6 +81,8 @@
     await T.submit('cd /entrance/cellar/scriptorium');
     await T.submit('find . -name key');
     check('find-key', /shelves\/dusty\/key/.test(outText()));
+    var sGrep = await seg('grep -n rune runes scroll.txt');
+    check('grep-multifile-prefix', /runes:\d+:/.test(sGrep) && /scroll\.txt:\d+:/.test(sGrep));
     await T.submit('cp shelves/dusty/key .');
     check('key-copied', V.exists('/entrance/cellar/scriptorium/key', {}));
     await T.submit('./lock');
@@ -93,6 +103,7 @@
     check('reset-entrance', S.session.cwd === '/entrance');
     check('reset-cleared-I', (S.session.env.I || '') === '');
     check('reset-cleared-probe', !S.session.env.PROBE);
+    check('reset-hp-10', S.session.env.HP === '10');
     check('ll-survives-reset', S.session.aliases.ll === 'ls -alh');
 
     finish(log, null);
