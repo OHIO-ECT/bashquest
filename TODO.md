@@ -7,9 +7,11 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
+| R50 | Shop sell-UX polish (`generator.buildShopBash` + `bq-sell`): (1) add a blank-line GAP at the bottom of the ware list, then a single action row `(S)ell an item from your pack / (Q)uit Shop` (rename the `Leave` row to "Quit Shop", and merge the two action lines into one). (2) Make Sell a SUBMENU: typing `s` lists the pack's `$I` items NUMBERED, each with a GUESSED price RANGE rather than the exact value (e.g. `1) ruby  ~40-60 gp`), and the player picks a number to sell that item. The precise value already exists (`sellValue`); show a fuzzed range around it (and optionally land the actual sale somewhere within the range instead of a fixed price). Pocketed potions and gear should appear in the list too | S | - |
 | R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). The R33 name/`(type)` split is shipped, so this can read `(type)` directly | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
 | R48 | Colorize EVERY typeable command/option in game output so a player can tell what to TYPE from what to READ (a recurring confusion). A FIRST PASS shipped (bright-yellow `cmd()`/`hi()` highlight on the banners, `help`, `quest`, and the random entrance scroll; combat attack prompt keys coloured `[Enter]`/`auto`/`run`). This is the COMPREHENSIVE sweep of the rest: floor + dead-end + amulet + trial scrolls, `hint` files, `status`, the shop menu wares/labels, victory/loot/combat messages, the starter dungeon's authored scrolls + encounter prose, and the Getting Started modal. Establish the convention (typeable = bright yellow; scrolls embed real ESC since `cat` does not interpret `\e`, JS surfaces use `\x1b`) and apply it everywhere | M | - |
+| R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
 | R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the shipped `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
@@ -30,6 +32,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Fixes (cleanups noticed while building)
 
+- F8: a "Healing Flask" bought at the shop heals INSTANTLY and never enters the
+  backpack (user expected it in inventory). Cause: the fixed-ware buy action is
+  `let HP=HP+8` (drink-on-buy), so nothing is added to `$I`. FIX: make it a
+  pocketed item consistent with the R41 potion-to-pack model - on buy, add
+  `healing-flask` to `$I` and stash its effect via `bq-take` so
+  `drink healing-flask` heals later (and it can be sold). Trivial change to the
+  healing ware in `generator.shopScript`.
 - ~~F7: a defeated foe could be re-fought via its corpse.~~ DONE - victory did
   `mv <name> carcass`, which just RENAMED the live combat script, so `./carcass`
   (or `./rubble` for the statue) re-ran the whole fight at full HP and re-farmed
@@ -67,6 +76,15 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R49 early-game survivability (b + c of the option menu): new PCs no longer
+  open rock-bottom. (b) `freshEnv` starts them with a **dagger** (1d6+1) and
+  **leather** (+2 AC, so base AC is 12) EQUIPPED - not in `$I`, so the
+  death-reset still clears the backpack cleanly. (c) the XP-to-level curve is now
+  `levelForXp` = `T(L)=50*(L-1)*L` (L2 at 100 XP, L3 300, L4 600, L5 1000, L10
+  4500, L20 19000) instead of a flat 1000/level, so `MAXHP` climbs while you are
+  fragile and steepens later. The remaining options (raise HP, soften death,
+  gentler floors, more healing, default Casual) stay in R49. (`start-gear`,
+  updated `xp-levelup`/`xp-multilevel` tests; 147/147.) (S)
 - R33 monster renames: every foe wears a bash/Linux-flavoured name with the
   original Rogue creature as its `(type)` (`Fork-bomb Bat (bat)` ... `Sudo Dragon
   (dragon)`). The `MONSTERS` roster is now `[fun, ac, hp, th, dmg, xp, type]`;

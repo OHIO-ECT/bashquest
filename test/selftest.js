@@ -37,6 +37,10 @@
     check('starter-loaded', !NS.game.isRandom() && V.exists('/entrance/cellar', {}));
     check('codebox-hidden-starter', document.getElementById('bq-code-box').hidden);
     check('start-hp-10', S.session.env.HP === '10' && S.hp() === 10);
+    // R49(b): a new PC starts armed (dagger 1d6) and armored (leather, AC 12),
+    // equipped only - the backpack ($I) is still empty.
+    check('start-gear', S.session.env.WEAPON === 'dagger' && S.session.env.WDICE === '1' && S.session.env.WSIDES === '6' &&
+      S.session.env.ARMOR === 'leather' && S.session.env.AC === '12' && (S.session.env.I || '') === '');
     check('ubuntu-prompt', /adventurer@catacombs/.test(document.getElementById('bq-prompt').innerHTML) && /bq-pr-wd/.test(document.getElementById('bq-prompt').innerHTML));
 
     await T.submit('cat scroll.txt');
@@ -100,12 +104,12 @@
     check('statue-defeated', V.exists('/entrance/cellar/armoury/chamber/rubble', {}) && !V.exists('/entrance/cellar/armoury/chamber/statue', {}));
     // R36: combat is d20-vs-AC with HP attrition; each round shows a HP summary
     var sfText = outText().slice(sfStart);
-    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /Your HP \d+\/\d+/.test(sfText) && /Stone Sentinel HP \d+\/\d+/.test(sfText));
+    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /AC \d+, HP \d+\/\d+, Atk \+\d/.test(sfText) && /Stone Sentinel AC \d+, HP \d+\/\d+, Atk \+\d/.test(sfText));
 
     if (V.exists('/entrance/cellar/armoury/chamber/treasure', {})) {
       await T.submit('./treasure');
       // R34: the purse adds to the numeric $GOLD total, shown atop the Backpack
-      check('gold-coins', (parseInt(S.session.env.GOLD, 10) || 0) >= 25 && /\bgp\b/.test(document.getElementById('bq-inv').innerHTML));
+      check('gold-coins', (parseInt(S.session.env.GOLD, 10) || 0) >= 25 && /\bgp\b/.test(document.getElementById('bq-gold').innerHTML));
       var sGoldStat = await seg('status');
       check('status-gold', /Gold:\s+\d+ gp/.test(sGoldStat) && !V.exists('/entrance/cellar/armoury/chamber/treasure', {}));
     } else { check('gold-coins', false); check('status-gold', false); }
@@ -325,7 +329,7 @@
     var firstRound = outText().slice(b45);
     await T.submit('run'); await flee.catch(function () {});
     check('combat-flee', V.exists(gate.room + '/warden', {}) && !V.exists(gate.room + '/carcass', {}));
-    check('foe-keeps-damage', /Warden HP 3\/10/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
+    check('foe-keeps-damage', /Warden AC \d+, HP 3\/10/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
     // R47: defeat the warden via AUTO-ATTACK -- type `auto` once and the fight
     // resolves itself, no more input. (Also exercises warden victory + cleanup.)
     var wf = T.submit('./warden'); await delay(30);
@@ -358,25 +362,26 @@
     // ── R39 XP/level + R37 weapons + R38 armor (equip + HUD stats) ──────
     await T.submit('export XP=0'); await T.submit('export LVL=1'); await T.submit('export ATK=0');
     await T.submit('export MAXHP=10'); await T.submit('export HP=10');
-    await T.submit('bq-xp 1000');                 // cross one level boundary
+    await T.submit('bq-xp 100');                  // R49c curve: L2 at 100 XP
     check('xp-levelup', S.session.env.LVL === '2' && parseInt(S.session.env.MAXHP, 10) === 20 &&
       parseInt(S.session.env.ATK, 10) === 1 && parseInt(S.session.env.HP, 10) === 20);
-    await T.submit('bq-xp 2500');                 // total 3500 -> jump straight to level 4
-    check('xp-multilevel', S.session.env.LVL === '4' && parseInt(S.session.env.ATK, 10) === 3);
+    await T.submit('bq-xp 900');                  // total 1000 -> jump straight to level 5
+    check('xp-multilevel', S.session.env.LVL === '5' && parseInt(S.session.env.ATK, 10) === 4);
     // R37: equip a weapon -> damage dice + to-hit land in env and status
     await T.submit('bq-equip weapon mace 2 4 1 0');
     check('equip-weapon', S.session.env.WEAPON === 'mace' && S.session.env.WDICE === '2' &&
       S.session.env.WSIDES === '4' && S.session.env.WBONUS === '1');
     var sStat = await seg('status');
-    check('status-weapon', /mace 2d4\+1/.test(sStat) && /Level:\s+4/.test(sStat) && /\+3 to hit/.test(sStat));
+    check('status-weapon', /Mace 2d4\+1/.test(sStat) && /Level:\s+5/.test(sStat) && /\+4 to hit/.test(sStat));
     // R38: armor + shield raise AC cumulatively over base 10
     await T.submit('bq-equip armor leather 2');
     check('equip-armor', parseInt(S.session.env.AC, 10) === 12 && S.session.env.ARMOR === 'leather');
     await T.submit('bq-equip shield shield 1');
     check('equip-shield', parseInt(S.session.env.AC, 10) === 13);
-    // the HUD stat block reflects level / weapon / AC
+    // the HUD stat block reflects level / XP bar / weapon / AC
     var statsTxt = document.getElementById('bq-stats').textContent;
-    check('hud-stats', /Lv/.test(statsTxt) && /mace/.test(statsTxt) && /13/.test(statsTxt));
+    check('hud-stats', /LVL/.test(statsTxt) && /XP/.test(statsTxt) && /Mace/.test(statsTxt) && /13/.test(statsTxt) &&
+      !!document.querySelector('#bq-stats .bq-xp-fill'));
 
     // ── R28: find/tree/cat honour permissions on a locked directory ─────
     NS.vfs.mkdirp('/entrance/lockbox', {});
@@ -489,7 +494,7 @@
     check('gold-script', !!ggold);
     // R36: ATK/AC are tracked player stats, shown in status
     var sStat = await seg('status');
-    check('status-atk-ac', /Attack:\s+\+\d/.test(sStat) && /AC:\s+\d/.test(sStat) && S.session.env.AC === '10');
+    check('status-atk-ac', /Attack:\s+\+\d/.test(sStat) && /AC:\s+\d/.test(sStat) && S.session.env.AC === '12');   // R49: base 10 + starting leather
 
     // ── R19/R20: adventure codes + difficulty setup screen ──────────────
     var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ECT Bashquest</title>
+  <title>ECT BashQuest</title>
   <link rel="icon" type="image/png" href="images/ducky-small-canvas-clear-bashquest.png">
   <link rel="apple-touch-icon" href="images/ducky-small-canvas-clear-bashquest.png">
   <link rel="stylesheet" href="../iz.css">
@@ -53,15 +53,15 @@
 
     <aside id="bq-hud" class="bq-hud" aria-label="Adventurer status">
       <div class="bq-hud-panel bq-hud-hp">
-        <div class="bq-hud-h">HP</div>
         <div class="bq-hp-row">
-          <div class="bq-hp-track"><div id="bq-hp-fill" class="bq-hp-fill"></div></div>
+          <span class="bq-stat-k bq-hp-k">HP</span>
           <div id="bq-hp-num" class="bq-hp-num">-</div>
+          <div class="bq-hp-track"><div id="bq-hp-fill" class="bq-hp-fill"></div></div>
         </div>
         <div id="bq-stats" class="bq-stats"></div>
       </div>
       <div class="bq-hud-panel bq-hud-inv">
-        <div class="bq-hud-h">Backpack</div>
+        <div class="bq-hud-h bq-inv-head"><span>Backpack</span><span id="bq-gold" class="bq-gold"></span></div>
         <div id="bq-inv" class="bq-inv"><div class="bq-inv-empty">empty</div></div>
       </div>
       <div class="bq-hud-panel bq-hud-map">

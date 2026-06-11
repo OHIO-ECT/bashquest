@@ -392,7 +392,7 @@
   function d20Body(name, st, victory, gameoverMsg, typeLabel) {
     // ANSI colours (rendered by terminal.js SGR): green = your hits, red = the
     // foe's, cyan = the die, dim = misses, bold = the HP summary line.
-    var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
+    var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', BCY = '\\e[1;36m', BMA = '\\e[1;35m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
     // R33: announce the foe's fun name with its (type) once, when the fight opens.
     var intro = typeLabel ? 'echo -e "' + DIM + 'A ' + name + ' (' + typeLabel + ') bars your way.' + RST + '"\n' : '';
     return '#!/bin/bash\n' +
@@ -407,7 +407,7 @@
       intro +
       'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
-      '  echo -e "  ' + DIM + 'Your HP' + RST + ' ' + GRN + '$HP/$MAXHP' + RST + '     -     ' + DIM + cap(name) + ' HP' + RST + ' ' + RED + '$MHP/' + st.hp + RST + '"\n' +
+      '  echo -e "' + DIM + 'AC ' + RST + BCY + '$AC' + RST + DIM + ', HP ' + RST + GRN + '$HP/$MAXHP' + RST + DIM + ', Atk ' + RST + BMA + '+$BON' + RST + '     -     ' + DIM + cap(name) + ' AC ' + RST + BCY + st.ac + RST + DIM + ', HP ' + RST + RED + '$MHP/' + st.hp + RST + DIM + ', Atk ' + RST + BMA + '+' + st.th + RST + '"\n' +
       // R47: auto-attack -- once on, skip the prompt and keep swinging
       '  if [ "$AUTO" = "1" ]; then\n' +
       '    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n' +

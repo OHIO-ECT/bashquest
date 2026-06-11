@@ -56,6 +56,12 @@
     return '~' + (n === '/' ? '' : n);
   }
 
+  // Title-case an item name for display: "ring-mail" -> "Ring Mail".
+  function titleCase(s) {
+    return String(s).split(/[\s-]+/).filter(Boolean)
+      .map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  }
+
   NS.util = {
     splitPath: splitPath,
     normalize: normalize,
@@ -65,6 +71,7 @@
     escapeHtml: escapeHtml,
     randomInt: randomInt,
     bashRandom: bashRandom,
-    tildeDisplay: tildeDisplay
+    tildeDisplay: tildeDisplay,
+    titleCase: titleCase
   };
 })(window.bashquest = window.bashquest || {});

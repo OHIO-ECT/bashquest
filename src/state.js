@@ -26,8 +26,13 @@
       HP:     '10',            // every adventurer starts with 10 HP
       MAXHP:  '10',            // max HP (for the combat X/Y readout); R39 level raises it
       ATK:    '0',             // R36: attack bonus (to-hit); R37 weapons / R39 level add
-      AC:     '10',            // R36: armor class (d20 base 10); R38 armor adds
-      XP:     '0',             // R39: experience; every 1000 XP = a level
+      AC:     '12',            // R36/R49: base 10 + the starting leather (+2)
+      // R49(b): a new adventurer is no longer rock-bottom unarmed/AC-10 - they
+      // start with a dagger (1d6+1) and leather (+2 AC), EQUIPPED (not in the
+      // backpack, so $I stays empty and the death-reset still clears cleanly).
+      WEAPON: 'dagger', WDICE: '1', WSIDES: '6', WBONUS: '1', WHIT: '0',
+      ARMOR:  'leather', AARM: '2',
+      XP:     '0',             // R39: experience; a level-up curve (R49c) raises stats
       LVL:    '1',             // R39: character level (max 99)
       IFS:    ' \t\n'
     };

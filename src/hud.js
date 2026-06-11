@@ -11,7 +11,7 @@
 (function (NS) {
   'use strict';
   var U = NS.util;
-  var hpEl, hpFill, hpNum, statsEl, invEl, mapEl;
+  var hpEl, hpFill, hpNum, statsEl, invEl, goldEl, mapEl;
   var lastHp = null, maxHp = 0;
 
   // ── procedural item glyphs (no embedded images, per the asset rule) ──
@@ -42,8 +42,11 @@
   function renderHp() {
     var hp = NS.state.hp();
     if (hp == null) { hpFill.style.width = '0%'; hpNum.innerHTML = '-'; lastHp = null; return; }
+    // R49: denominator is $MAXHP (matches `status`), so the bar reflects the
+    // level-grown max - not just the highest HP seen this session.
+    var maxEnv = parseInt(NS.state.session.env.MAXHP, 10) || 0;
     if (hp > maxHp) maxHp = hp;
-    var denom = Math.max(maxHp, 1);
+    var denom = Math.max(maxEnv, hp, 1);
     var ratio = Math.max(0, Math.min(1, hp / denom));
     hpFill.style.width = (ratio * 100).toFixed(0) + '%';
     hpFill.className = 'bq-hp-fill' + (ratio <= 0.25 ? ' crit' : ratio <= 0.5 ? ' warn' : '');
@@ -60,24 +63,34 @@
     var lvl = parseInt(e.LVL, 10) || 1, xp = parseInt(e.XP, 10) || 0;
     var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);
     var ac = parseInt(e.AC, 10) || 10;
-    var wpn = e.WEAPON ? e.WEAPON + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) : 'unarmed';
-    var arm = e.ARMOR || (e.SHIELD ? '' : 'none');
-    if (e.SHIELD) arm = (e.ARMOR ? e.ARMOR + ' + ' : '') + e.SHIELD;
+    var tc = U.titleCase;
+    var wpn = e.WEAPON ? tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) : 'unarmed';
+    var arm = e.ARMOR ? tc(e.ARMOR) : (e.SHIELD ? '' : 'none');
+    if (e.SHIELD) arm = (e.ARMOR ? tc(e.ARMOR) + ' + ' : '') + tc(e.SHIELD);
     function row(label, val, sub) {
       return '<div class="bq-stat"><span class="bq-stat-k">' + label + '</span>' +
         '<span class="bq-stat-v">' + U.escapeHtml(val) + (sub ? ' <span class="bq-stat-sub">' + U.escapeHtml(sub) + '</span>' : '') + '</span></div>';
     }
+    // R49: an XP bar that fills toward the next level (curve T(L)=50*(L-1)*L).
+    var Tl = 50 * (lvl - 1) * lvl, Tn = 50 * lvl * (lvl + 1);
+    var into = xp - Tl, span = Tn - Tl;
+    var pct = (lvl >= 99) ? 100 : Math.max(0, Math.min(100, span > 0 ? (into / span) * 100 : 0));
+    var xpNum = (lvl >= 99) ? 'MAX' : (into + ' / ' + span);
+    var xpRow = '<div class="bq-stat bq-stat-bar"><span class="bq-stat-k">XP</span>' +
+      '<span class="bq-xp-num">' + U.escapeHtml(xpNum) + '</span>' +
+      '<span class="bq-xp-track"><span class="bq-xp-fill" style="width:' + pct.toFixed(0) + '%"></span></span></div>';
     statsEl.innerHTML =
-      row('Lv', String(lvl), xp + ' XP') +
+      row('LVL', String(lvl), '') +
+      xpRow +
       row('ATK', '+' + atk, wpn) +
       row('AC', String(ac), arm);
   }
 
   function renderInv() {
     var items = NS.state.inventory();
-    var gold = parseInt(NS.state.session.env.GOLD, 10) || 0;     // R34: gold sits atop the backpack
-    var goldRow = '<div class="bq-gold"><svg viewBox="0 0 16 16" aria-hidden="true">' + glyph('coins') + '</svg><b>' + gold + '</b> gp</div>';
-    invEl.innerHTML = goldRow + (items.length ? items.map(chip).join('') : '<div class="bq-inv-empty">empty</div>');
+    var gold = parseInt(NS.state.session.env.GOLD, 10) || 0;     // R34: gold rides on the Backpack header line
+    if (goldEl) goldEl.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + glyph('coins') + '</svg><b>' + gold + '</b> gp';
+    invEl.innerHTML = items.length ? items.map(chip).join('') : '<div class="bq-inv-empty">empty</div>';
   }
 
   // ── minimap (R16): discovered rooms as a `tree`-style directory listing,
@@ -124,6 +137,7 @@
     hpNum = document.getElementById('bq-hp-num');
     statsEl = document.getElementById('bq-stats');
     invEl = document.getElementById('bq-inv');
+    goldEl = document.getElementById('bq-gold');
     mapEl = document.getElementById('bq-map');
     NS.state.onChange(render);
     render();

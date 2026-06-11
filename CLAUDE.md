@@ -254,9 +254,22 @@ menu main`.
     (called by monster/warden victory blocks) adds XP; every 1000 = a level
     (max 99), each level +10 `MAXHP` (and heals it) and +1 `ATK`; one big award
     can cross several levels. Reset to 0/1 each delve via `freshEnv`.
-  - **HUD/status:** a `.bq-stats` block under the HP bar shows `Lv` (XP), `ATK`
-    (`ATK+WHIT`, weapon dice), `AC` (armor+shield) - `hud.js renderStats`,
-    `#bq-stats`. `status` prints the same plus Level/weapon/armor lines.
+  - **R49 survivability:** new PCs start LESS squishy. `freshEnv` equips a
+    starting **dagger** (`WEAPON/WDICE/WSIDES/WBONUS/WHIT` = dagger 1d6+1) and
+    **leather** (`ARMOR`=leather, `AARM`=2, base `AC`=12) - EQUIPPED ONLY, not
+    added to `$I` (so the `$SHELL` death-reset still wipes the backpack to empty;
+    `reset-cleared-I`). The XP-to-level curve is `builtins.levelForXp`
+    (`T(L)=50*(L-1)*L`: L2@100, L3@300, L4@600, L5@1000 - fast early so `MAXHP`
+    grows while fragile, steep late), replacing the old flat 1000/level. The
+    remaining R49 levers (raise HP, soften the death penalty, gentler early
+    floors, more healing, default Casual) are still backlog.
+  - **HUD/status:** a `.bq-stats` block under the HP bar shows `LVL`, an `XP`
+    progress bar that fills toward the next level (`.bq-xp-track/.bq-xp-fill`,
+    using the R49c curve), `ATK` (`ATK+WHIT`, weapon dice), and `AC`
+    (armor+shield) - `hud.js renderStats`, `#bq-stats`. `status` prints the same
+    plus Level/weapon/armor lines, and `bq-xp` reports the XP earned + amount to
+    the next level. The HUD HP bar's denominator is `$MAXHP` (matches `status`),
+    not just the highest HP seen.
   - **R47 auto-attack:** typing `auto`/`a` at the swing prompt sets `AUTO=1`;
     thereafter the loop SKIPS the `read` and swings every round (a short
     `sleep 0.4` so it is watchable) until the fight ends one way or the other.
@@ -265,7 +278,8 @@ menu main`.
     the `archer` (which repeats `LASTAIM`).
   Output is COLOURISED via `echo -e` ANSI
   (cyan die, green your hits, red the foe's, dim misses), and each round opens
-  with a `Your HP X/$MAXHP  -  <Foe> HP A/B` summary line. `$MAXHP` (env, set
+  with an `AC $AC, HP X/$MAXHP  -  <Foe> AC <ac>, HP A/B` summary line (the
+  archer is a ranged duel with no AC, so it shows only the player's AC). `$MAXHP` (env, set
   at dungeon load, clamped up at combat start) drives the player's X/Y.
   **R45 RUN AWAY!:** typing `run` (a `case` on the read input) provokes one free
   Attack of Opportunity (the foe's d20 vs `$AC`) then returns - the foe is NOT
@@ -475,6 +489,13 @@ that via CDP). The harness lives under `test/` (F2); the page carries a
 `<base href="../">` so its repo-root-relative paths (`../iz.css`, `src/*.js`,
 `images/`, and main.js's `dungeon/` fetch) all resolve from `bashquest/`
 unchanged. So a future move is just the move - no per-path rewrite.
+
+**Gotcha:** [test/selftest.html](test/selftest.html) is a hand-maintained MIRROR
+of [index.html](index.html)'s body (the HUD/terminal markup), NOT a copy. When
+you change index.html's STRUCTURE (panel layout, new element ids like
+`#bq-gold`), mirror it into selftest.html too, or a test that queries the new id
+throws and the whole run times out (`no result captured`). Purely-visual CSS
+tweaks don't need mirroring; new/renamed element ids do.
 
 **Gotcha:** still serve from the **parent** `w:\tools` (not the repo root) so
 `../iz.css` and `dungeon/` resolve like production. Serving the repo root makes

@@ -165,9 +165,10 @@
   function printStatus(ctx) {
     var hp = NS.state.hp(), inv = NS.state.inventory(), e = ctx.env;
     var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);   // R37+R39: level bonus + weapon magic
-    var wpn = e.WEAPON ? '  (' + e.WEAPON + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) +
+    var tc = NS.util.titleCase;
+    var wpn = e.WEAPON ? '  (' + tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) +
       ((parseInt(e.WBONUS, 10) || 0) ? '+' + e.WBONUS : '') + ')' : '  (unarmed, 1d3)';
-    var arm = e.ARMOR ? '  (' + e.ARMOR + (e.SHIELD ? ' + ' + e.SHIELD : '') + ')' : (e.SHIELD ? '  (' + e.SHIELD + ')' : '');
+    var arm = e.ARMOR ? '  (' + tc(e.ARMOR) + (e.SHIELD ? ' + ' + tc(e.SHIELD) : '') + ')' : (e.SHIELD ? '  (' + tc(e.SHIELD) + ')' : '');
     ctx.io.write('\x1b[1m-- Adventurer --\x1b[0m\n');
     ctx.io.write('  Name:      ' + (e.USER || 'adventurer') + '\n');
     ctx.io.write('  Level:     ' + (parseInt(e.LVL, 10) || 1) + '   (' + (parseInt(e.XP, 10) || 0) + ' XP)\n');   // R39

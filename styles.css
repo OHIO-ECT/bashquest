@@ -315,31 +315,42 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 }
 .bq-hp-fill.warn { background: linear-gradient(90deg, #c79018, #e0b84a); }
 .bq-hp-fill.crit { background: linear-gradient(90deg, #a83224, #e0654f); }
-.bq-hp-num { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 44px; text-align: right; }
+/* HP number: a fixed column to the LEFT of the bar (matches the XP row), so the
+   bars line up and the value sits where the other stat values do. Same size as
+   the other stat values (e.g. AC). */
+.bq-hp-num { flex: 0 0 62px; text-align: left; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.82rem; }
 .bq-hp-flash { animation: bq-flash 0.5s ease; }
 @keyframes bq-flash { 0% { background: var(--bq-err-bg); } 100% { background: transparent; } }
 
-/* R37/R38/R39: combat stat lines under the HP bar (Level / Attack / AC) */
+/* R37/R38/R39: combat stat lines under the HP bar (Level / XP bar / Attack / AC) */
 .bq-stats { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
 .bq-stat { display: flex; align-items: baseline; gap: 8px; font-size: 0.82rem; }
+.bq-stat.bq-stat-bar { align-items: center; }
 .bq-stat-k {
-  flex: 0 0 28px; font-weight: 700; font-size: 0.68rem; letter-spacing: 0.06em;
+  flex: 0 0 30px; font-weight: 700; font-size: 0.68rem; letter-spacing: 0.06em;
   text-transform: uppercase; color: var(--bq-accent);
 }
 .bq-stat-v { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--bq-ink); }
 .bq-stat-sub { font-weight: 400; color: var(--bq-ink-muted); }
+/* R49: the XP-to-next-level bar (a thinner, blue cousin of the HP bar) */
+.bq-xp-track {
+  flex: 1 1 auto; height: 9px; border-radius: 5px; overflow: hidden;
+  background: var(--bq-line-soft); border: 1px solid var(--bq-line);
+}
+.bq-xp-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #3465a4, #5a8fd6); transition: width 0.25s ease; }
+.bq-xp-num { flex: 0 0 62px; text-align: left; font-variant-numeric: tabular-nums; font-size: 0.82rem; color: var(--bq-ink-muted); }
 
 /* Inventory chips */
 .bq-inv { display: flex; flex-wrap: wrap; gap: 6px; }
 .bq-inv-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
-/* R34: gold total, its own line at the top of the Backpack panel */
+/* R34: gold total rides on the Backpack header line (right-aligned). Its font
+   matches the "Backpack" header (inherits 0.72rem from .bq-hud-h). */
+.bq-inv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bq-gold {
-  display: flex; align-items: center; gap: 6px;
-  margin-bottom: 8px; padding-bottom: 8px;
-  border-bottom: 1px solid var(--bq-line);
-  font-size: 0.95rem; color: #c8a13a;   /* gold */
+  display: inline-flex; align-items: center; gap: 5px;
+  color: #c8a13a;   /* gold */
 }
-.bq-gold svg { width: 16px; height: 16px; }
+.bq-gold svg { width: 14px; height: 14px; }
 .bq-gold b { color: var(--bq-ink); }
 .bq-chip {
   display: inline-flex; align-items: center; gap: 5px;

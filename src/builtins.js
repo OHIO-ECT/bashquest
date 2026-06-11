@@ -241,10 +241,13 @@
   function revealB(ctx, args) {
     var u = args[0], users = NS.state.session.users || {};
     if (!u || !Object.prototype.hasOwnProperty.call(users, u)) return 1;
+    // R48: highlight the typeable command (and the creds you will type) in
+    // bright yellow so the player can tell what to run from the prose.
+    var HI = '\x1b[1;33m', H0 = '\x1b[0m';
     ctx.io.write('\nYou tear from the guardian its name and word of power:\n' +
-      '    username:  ' + u + '\n' +
-      '    password:  ' + users[u] + '\n' +
-      'Open the strongbox by running it AS them:  su ' + u + ' ./strongbox\n' +
+      '    username:  ' + HI + u + H0 + '\n' +
+      '    password:  ' + HI + users[u] + H0 + '\n' +
+      'Open the strongbox by running it AS them:  ' + HI + 'su ' + u + ' ./strongbox' + H0 + '\n' +
       '(then enter the password). You run it as them; you do not become them.\n');
     return 0;
   }
@@ -341,18 +344,30 @@
     try { return await NS.interpreter.runScriptContent(args.join(' '), ctx, 'sudo', []); }
     finally { setUser(ctx, prev); }
   }
-  // R39 hidden hook: award XP and apply level-ups. Every 1000 XP = a level
-  // (max 99); each level grants +10 max HP (and heals that much) and +1 to-hit
-  // ($ATK). A single big award can cross several levels at once.
+  // R39/R49(c): the XP-to-level curve. The OLD flat 1000-per-level left a new
+  // PC stuck at level 1 (and 10 MAXHP) for a long time, since floor-1 foes give
+  // single-digit XP. The curve T(L)=50*(L-1)*L makes the EARLY levels cheap
+  // (L2 at 100 XP, L3 at 300, L4 at 600, L5 at 1000) so MAXHP climbs while you
+  // are fragile, and steeper later (L10 at 4500, L20 at 19000).
+  function levelForXp(xp) {
+    var L = 1;
+    while (L < 99 && 50 * L * (L + 1) <= xp) L++;   // 50*L*(L+1) = T(L+1)
+    return L;
+  }
+  // R39 hidden hook: award XP and apply level-ups. Each level grants +10 max HP
+  // (and heals that much) and +1 to-hit ($ATK). A single big award can cross
+  // several levels at once.
   function xpB(ctx, args) {
     var award = parseInt(args[0], 10) || 0;
     if (award <= 0) return 0;
     var env = ctx.env;
     var xp = (parseInt(env.XP, 10) || 0) + award;
     var lvl = parseInt(env.LVL, 10) || 1;
-    var newLvl = Math.min(99, Math.floor(xp / 1000) + 1);
+    var newLvl = levelForXp(xp);
     env.XP = String(xp);
-    ctx.io.write('\x1b[2mYou gain ' + award + ' XP.  (' + xp + ' total)\x1b[0m\n');
+    var nextT = (newLvl < 99) ? 50 * newLvl * (newLvl + 1) : null;   // R49c: XP threshold for newLvl+1
+    ctx.io.write('\x1b[2mYou gain ' + award + ' XP.  (' + xp + ' XP total' +
+      (nextT != null ? ', ' + (nextT - xp) + ' to level ' + (newLvl + 1) : ', MAX level') + ')\x1b[0m\n');
     if (newLvl > lvl) {
       var g = newLvl - lvl;
       env.MAXHP = String((parseInt(env.MAXHP, 10) || 10) + 10 * g);

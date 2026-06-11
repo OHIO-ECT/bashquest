@@ -26,7 +26,7 @@ gameover() {
 }
 
 fight() {
-  echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mStone Sentinel HP\e[0m \e[1;31m$MHP/18\e[0m"
+  echo -e "\e[2mAC \e[0m\e[1;36m$AC\e[0m\e[2m, HP \e[0m\e[1;32m$HP/$MAXHP\e[0m\e[2m, Atk \e[0m\e[1;35m+$BON\e[0m     -     \e[2mStone Sentinel AC \e[0m\e[1;36m12\e[0m\e[2m, HP \e[0m\e[1;31m$MHP/18\e[0m\e[2m, Atk \e[0m\e[1;35m+3\e[0m"
   if [ "$AUTO" = "1" ]; then
     echo -e "  \e[2m(auto-attacking...)\e[0m"
     sleep 0.4

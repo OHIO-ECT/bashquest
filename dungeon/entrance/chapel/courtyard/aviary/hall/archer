@@ -24,7 +24,7 @@ gameover() {
 }
 
 duel() {
-  echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mSocket Archer HP\e[0m \e[1;31m$FOE/6\e[0m"
+  echo -e "\e[2mAC \e[0m\e[1;36m$AC\e[0m\e[2m, HP \e[0m\e[1;32m$HP/$MAXHP\e[0m\e[2m, Atk \e[0m\e[1;35m+$(( ATK + ${WHIT:-0} ))\e[0m     -     \e[2mSocket Archer HP\e[0m \e[1;31m$FOE/6\e[0m"
   if [ "$AUTO" = "1" ]; then
     echo -e "  \e[2m(auto-firing aim $LASTAIM...)\e[0m"
     sleep 0.4
