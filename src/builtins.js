@@ -416,7 +416,7 @@
   }
   function sellValue(item) {
     if (GEM_VALUE[item] != null) return GEM_VALUE[item];          // gems vary
-    if (/-potion$/.test(item)) return 8;                          // potions
+    if (/-potion$|flask/.test(item)) return 8;                    // potions + the healing flask
     var gp = gearGp(item); if (gp != null) return Math.max(1, Math.floor(gp / 2));   // gear: half retail
     return 5;                                                     // misc trinket
   }
@@ -483,18 +483,45 @@
     for (var i = 0; i < gear.length; i++) ctx.io.write(shopRow(String(i + 1), gear[i].label, gear[i].gp) + '\n');
     return 0;
   }
-  // hidden hook: sell a pack item for a value that varies by item (gems, gear, potions).
+  // remove an item from the pack and credit `price` gold.
+  function doSell(ctx, item, price) {
+    ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
+    ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + price);
+    if (NS.state.session.potions) delete NS.state.session.potions[item];
+    ctx.io.write('Sold ' + titleCase(item) + ' for ' + price + ' gp.  (' + ctx.env.GOLD + ' gp.)\n');
+    NS.state.emit();
+  }
+  // hidden hook: sell a NAMED pack item for the precise value (gems/gear/potions).
   function sellB(ctx, args) {
     var item = args[0];
     if (!item) { ctx.io.write('Sell what? (type  s , then a name from your pack)\n'); return 0; }
     if (!NS.state.hasItem(item)) { ctx.io.write('You have no ' + item + ' to sell.\n'); return 0; }
     if (item === 'amulet') { ctx.io.write('The Amulet of Bash is beyond price. The shopkeeper will not touch it.\n'); return 0; }
-    var value = sellValue(item);
-    ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
-    ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + value);
-    if (NS.state.session.potions) delete NS.state.session.potions[item];
-    ctx.io.write('Sold ' + item + ' for ' + value + ' gp.  (' + ctx.env.GOLD + ' gp.)\n');
-    NS.state.emit();
+    doSell(ctx, item, sellValue(item));
+    return 0;
+  }
+  // R50 hidden hook: the shop's Sell SUBMENU - a numbered list of pack items,
+  // each with a GUESSED price range (the shopkeeper hasn't appraised it yet);
+  // the player picks a number and the actual sale lands somewhere in that range.
+  async function sellmenuB(ctx) {
+    var inv = NS.state.inventory().filter(function (x) { return x !== 'amulet'; });
+    if (!inv.length) { ctx.io.write('Your pack holds nothing to sell.\n'); return 0; }
+    var ranges = inv.map(function (item) {
+      var v = sellValue(item);
+      return { lo: Math.max(1, Math.round(v * 0.7)), hi: Math.max(2, Math.round(v * 1.3)) };
+    });
+    ctx.io.write('\x1b[1mSell which item from your pack?\x1b[0m\n');
+    inv.forEach(function (item, i) {
+      ctx.io.write('   \x1b[1;33m' + (i + 1) + '\x1b[0m  ' + rpad(titleCase(item), 22) + '\x1b[2m~' + ranges[i].lo + '-' + ranges[i].hi + ' gp\x1b[0m\n');
+    });
+    ctx.io.write('   \x1b[1;33m0\x1b[0m  (cancel)\n');
+    ctx.io.write('\x1b[1;33mSell #\x1b[0m: ');
+    var pick = parseInt(await ctx.io.readLine(), 10);
+    if (!pick || pick < 1 || pick > inv.length) { ctx.io.write('You keep your goods.\n'); return 0; }
+    var item = inv[pick - 1], r = ranges[pick - 1];
+    var span = r.hi - r.lo + 1;
+    var price = r.lo + (span > 0 ? Math.floor(NS.util.randomInt(span)) : 0);   // land within the shown range
+    doSell(ctx, item, price);
     return 0;
   }
   // R41 hidden hook: pocket a potion. Its effect is stashed (hidden) until drunk.
@@ -623,7 +650,7 @@
     status: statusB, quest: questB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-take': takeB
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

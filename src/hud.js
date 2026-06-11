@@ -30,6 +30,7 @@
     };
     if (g[key]) return g[key];
     // alias a few synonyms
+    if (/potion|flask|elixir|draught|vial/.test(key)) return g.potion;   // pocketed potions + the healing flask (F8)
     if (/emerald|jewel|ruby|diamond/.test(key)) return g.gem;
     if (/orb|pearl/.test(key)) return g.crystal;
     if (/bracelet|ring|trinket/.test(key)) return g.amulet;
@@ -114,7 +115,7 @@
       rows.push('<div class="bq-map-row' + (path === cur ? ' cur' : '') + '">' +
         U.escapeHtml(prefix + name) + '</div>');
     }
-    row('', '/', '/');
+    row('', '~', '/');   // the dungeon root shows as ~ (matches the prompt's tilde)
     (function walk(node, prefix) {
       var names = Object.keys(node.children).sort();
       names.forEach(function (nm, i) {

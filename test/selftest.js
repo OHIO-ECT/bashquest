@@ -617,12 +617,23 @@
     check('gate-pipe-blocked', /metamagic feat/.test(gPipe) && !/\b1\b/.test(gPipe.replace(/echo hi \| wc -l/, '')));
     var gLsa = await seg('ls -a');
     check('gate-flag-blocked', /heightening for/.test(gLsa) && !/scroll\.txt/.test(gLsa.replace(/ls -a/, '')));
+    await T.submit('export GOLD=50');                     // afford a flask below
     var bShop = outText().length;
     var shopP2 = T.submit('./shop'); await delay(20);
     var bEnter = outText().length;
     await T.submit(''); await delay(20);                  // Enter alone is a no-op: the shop stays open + redraws
     var afterEnter = outText().slice(bEnter);
     check('shop-enter-noop', /Non-rotating Stock/.test(afterEnter) && !/step away/.test(afterEnter));
+    await T.submit('7'); await delay(20);                 // F8: buy the Healing Flask (slot 7) -> into the pack, not an instant heal
+    check('shop-flask-pocketed', S.hasItem('healing-flask') && (NS.state.session.potions || {})['healing-flask']);
+    // R50: the Sell submenu lists pack items numbered with a guessed price RANGE
+    var bSell = outText().length;
+    await T.submit('s'); await delay(20);                 // open the sell submenu (lists the flask)
+    var sellMenu = outText().slice(bSell);
+    await T.submit('1'); await delay(20);                 // pick item #1 to sell
+    // (assert on text past the live-timer offset desync - see CLAUDE.md gotcha)
+    check('shop-sell-submenu', /item from your pack/.test(sellMenu) && /Healing Flask/.test(sellMenu) &&
+      /~\d+-\d+ gp/.test(sellMenu) && !S.hasItem('healing-flask'));
     await T.submit('q'); await shopP2.catch(function () {});
     var shopOut = outText().slice(bShop);
     check('script-not-gated', /Rotating Stock/.test(shopOut) && S.session.env.GOLD != null);

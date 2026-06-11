@@ -7,7 +7,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R50 | Shop sell-UX polish (`generator.buildShopBash` + `bq-sell`): (1) add a blank-line GAP at the bottom of the ware list, then a single action row `(S)ell an item from your pack / (Q)uit Shop` (rename the `Leave` row to "Quit Shop", and merge the two action lines into one). (2) Make Sell a SUBMENU: typing `s` lists the pack's `$I` items NUMBERED, each with a GUESSED price RANGE rather than the exact value (e.g. `1) ruby  ~40-60 gp`), and the player picks a number to sell that item. The precise value already exists (`sellValue`); show a fuzzed range around it (and optionally land the actual sale somewhere within the range instead of a fixed price). Pocketed potions and gear should appear in the list too | S | - |
 | R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). The R33 name/`(type)` split is shipped, so this can read `(type)` directly | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
 | R48 | Colorize EVERY typeable command/option in game output so a player can tell what to TYPE from what to READ (a recurring confusion). A FIRST PASS shipped (bright-yellow `cmd()`/`hi()` highlight on the banners, `help`, `quest`, and the random entrance scroll; combat attack prompt keys coloured `[Enter]`/`auto`/`run`). This is the COMPREHENSIVE sweep of the rest: floor + dead-end + amulet + trial scrolls, `hint` files, `status`, the shop menu wares/labels, victory/loot/combat messages, the starter dungeon's authored scrolls + encounter prose, and the Getting Started modal. Establish the convention (typeable = bright yellow; scrolls embed real ESC since `cat` does not interpret `\e`, JS surfaces use `\x1b`) and apply it everywhere | M | - |
@@ -32,13 +31,12 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Fixes (cleanups noticed while building)
 
-- F8: a "Healing Flask" bought at the shop heals INSTANTLY and never enters the
-  backpack (user expected it in inventory). Cause: the fixed-ware buy action is
-  `let HP=HP+8` (drink-on-buy), so nothing is added to `$I`. FIX: make it a
-  pocketed item consistent with the R41 potion-to-pack model - on buy, add
-  `healing-flask` to `$I` and stash its effect via `bq-take` so
-  `drink healing-flask` heals later (and it can be sold). Trivial change to the
-  healing ware in `generator.shopScript`.
+- ~~F8: a bought "Healing Flask" healed INSTANTLY and never entered the
+  backpack.~~ DONE - the shop healing ware now runs `bq-take healing-flask 8 0
+  "..."` instead of `let HP=HP+8`, so it goes INTO `$I` (effect stashed in
+  `session.potions`) to `drink healing-flask` later or sell. Added a `potion`
+  glyph alias for `flask`/potion names so it shows a flask icon in the backpack.
+  (`shop-flask-pocketed` test.)
 - ~~F7: a defeated foe could be re-fought via its corpse.~~ DONE - victory did
   `mv <name> carcass`, which just RENAMED the live combat script, so `./carcass`
   (or `./rubble` for the statue) re-ran the whole fight at full HP and re-farmed
@@ -76,6 +74,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R50 shop sell-UX: a blank-line GAP closes the ware list, then one action row
+  `(S)ell an item from your pack / (Q)uit Shop` (the S/Q keys highlighted, Leave
+  renamed Quit Shop). Selling is now a SUBMENU - `s` runs `bq-sellmenu`, which
+  lists the pack's `$I` items NUMBERED with a GUESSED price range (`~lo-hi gp`,
+  the exact `sellValue` fuzzed +/-30%), reads a pick, and the actual sale lands
+  somewhere IN that range (`doSell` shared with the precise `bq-sell <item>`).
+  (`shop-sell-submenu` test.) (S)
 - R49 early-game survivability (b + c of the option menu): new PCs no longer
   open rock-bottom. (b) `freshEnv` starts them with a **dagger** (1d6+1) and
   **leather** (+2 AC, so base AC is 12) EQUIPPED - not in `$I`, so the

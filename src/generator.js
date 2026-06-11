@@ -649,8 +649,10 @@
     // scroll), rendered + sold by the bq-gear builtin (re-rolled every 2 minutes
     // with a live countdown). These NON-ROTATING wares number from 7.
     var wares = [];
+    // F8: the flask goes INTO the pack (bq-take), so you carry it and choose
+    // when to  drink healing-flask  (or sell it) - not an instant heal on buy.
     wares.push({ label: 'Healing Flask (+8 HP)', price: 12,
-      action: ['let HP=HP+8', 'if [ "$HP" -gt "$MAXHP" ]; then HP=$MAXHP; fi', 'export HP', 'echo "You quaff it. HP now $HP."'] });
+      action: ['bq-take healing-flask 8 0 "You uncork the healing flask and drink. Warmth floods back."'] });
     wares.push({ label: 'Tome of Find', price: 9999, action: ['bq-learn find'] });
     wares.push({ label: 'Crown of Sudo', price: 99999, action: ['bq-sudoer', 'bq-learn sudo'] });
     if (mastery) {
@@ -689,14 +691,14 @@
       '  echo\n' +
       '  echo -e "\\e[1;32mNon-rotating Stock:\\e[0m"\n' +
       menu +
-      "  echo '" + SR('S', 'Sell An Item From Your Pack', '').replace(/'/g, '') + "'\n" +
-      "  echo '" + SR('Q', 'Leave', '').replace(/'/g, '') + "'\n" +
+      '  echo\n' +                                    // R50: a gap before the action row
+      '  echo -e "  (\\e[1;33mS\\e[0m)ell an item from your pack   /   (\\e[1;33mQ\\e[0m)uit Shop"\n' +
       '  echo -ne "  \\e[2mGold: $GOLD gp\\e[0m     \\e[1;33mYour choice\\e[0m: "\n' +
       '  read CH\n' +
       '  case "$CH" in\n' +
       '    1|2|3|4|5|6) bq-gear buy "$CH" ;;\n' +       // buy a rotating-stock item
       cases +
-      '    s|S) echo -n "Sell which item? "; read ITEM; bq-sell "$ITEM" ;;\n' +
+      '    s|S) bq-sellmenu ;;\n' +                     // R50: numbered sell submenu with guessed price ranges
       '    q|Q) echo "You step away from the counter."; break ;;\n' +
       '    "") ;;\n' +                                 // Enter on its own does nothing (just redraws)
       '    *) echo "The shopkeeper shrugs." ;;\n' +
