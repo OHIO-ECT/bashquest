@@ -3,11 +3,11 @@ iron  lock*  bars the door at the far end.
 
 Tools for a patient searcher:
 
-    find . -name key      hunt for anything called "key" in here or below
-    grep rune *           search every book in this room for a word
-    cp <from> <to>        copy a thing from one place to another
+    `find . -name key`      hunt for anything called "key" in here or below
+    `grep rune *`           search every book in this room for a word
+    `cp <from> <to>`        copy a thing from one place to another
 
 The lock wants its key. The key is hidden somewhere on these shelves.
 Find where it lies, copy it here beside the lock, then run:
 
-    ./lock
+    `./lock`

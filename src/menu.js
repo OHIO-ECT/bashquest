@@ -19,6 +19,7 @@
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
       '<a href="#" data-act="show-quest">Show Quest</a>' +
       '<a href="#" data-act="show-status">Show Status</a>' +
+      '<a href="#" data-act="bestiary">Bestiary</a>' +
       '<a href="#" data-act="download-history">Download History</a>' +
       '<div class="bq-menu-sub">' +
         '<a href="#" data-act="settings-toggle">' +
@@ -301,6 +302,28 @@
     if (NS.game) NS.game.newRandom(opts);
   }
 
+  // R32: the Bestiary window - foes met this delve (fun name, (type), damage,
+  // times fought), read from session.bestiary via game.bestiaryList().
+  function bestiaryHtml() {
+    var esc = NS.util.escapeHtml;
+    var foes = (NS.game && NS.game.bestiaryList) ? NS.game.bestiaryList() : [];
+    if (!foes.length) {
+      return '<p>You have faced no foes yet this delve. The catalogue fills as you fight - ' +
+        'come back once you have crossed blades.</p>' +
+        '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
+    }
+    var rows = foes.map(function (e) {
+      return '<tr><td class="bq-best-name">' + esc(e.name) + '</td>' +
+        '<td class="bq-best-type">(' + esc(e.type) + ')</td>' +
+        '<td>1-' + e.dmg + '</td>' +
+        '<td>' + e.count + '</td></tr>';
+    }).join('');
+    return '<p>Every creature you have faced this delve:</p>' +
+      '<table class="bq-bestiary"><thead><tr><th>Creature</th><th>Type</th><th>Damage</th><th>Fought</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table>' +
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
+  }
+
   // hostbound-style about card: logo, authors, inspirations, school, (c)
   function aboutHtml() {
     return [
@@ -347,6 +370,7 @@
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
+      case 'bestiary':        menuOpen(false); showModal('Bestiary', bestiaryHtml()); break;   // R32
       case 'download-history': menuOpen(false); downloadHistory(); break;   // R23: faculty grading
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
       case 'hivis':           NS.theme.toggleHiVis(); break;

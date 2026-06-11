@@ -15,6 +15,7 @@ if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi   # R45: resume a guardian you woun
 BON=$(( ATK + 2 ))     # the short sword grants +2 to hit
 AUTO=0                 # R47: auto-attack flag
 if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
+bq-seen "golem" "Stone Sentinel" 5   # R32: record in the bestiary
 echo -e "\e[2mA Stone Sentinel (golem) grinds awake.\e[0m  (A potion in the armoury mends you to 15.)"
 
 gameover() {

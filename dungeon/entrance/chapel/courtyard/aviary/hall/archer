@@ -13,6 +13,7 @@ FOE=6
 AUTO=0; LASTAIM=2                        # R47: auto-fire flag + last aim called
 if [ -f "$HPF" ]; then FOE=$(cat "$HPF"); fi   # R45: resume an archer you wounded then fled
 if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
+bq-seen "archer" "Socket Archer" 4   # R32: record in the bestiary
 echo -e "\e[2mA Socket Archer (archer) nocks an arrow across the hall.\e[0m Loose your own!"
 
 gameover() {

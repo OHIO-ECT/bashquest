@@ -4,11 +4,11 @@ thick with dust and the smell of old magic.
 You have one spell ready: a torch that reveals everything in a room.
 To cast it, type this and press Enter:
 
-    ls
+    `ls`
 
-To walk into a room, type  cd  followed by the room's name. For example:
+To walk into a room, type  `cd`  followed by the room's name. For example:
 
-    cd cellar
+    `cd cellar`
 
 Look around first. Then descend into the cellar below.
 
@@ -16,9 +16,9 @@ Other ways open from here too. A ruined  chapel  stands off the entrance,
 its garden and aviary beyond. And some doors hide from a plain torch --
 to reveal what lurks unseen (names that begin with a dot), ask:
 
-    ls -a
+    `ls -a`
 
 This entrance is a safe haven. When you are wounded, return here and rest:
 press Enter on an empty line to recover 1 HP a second until you are whole.
 
-(Stuck? Type  help  for a list of spells, or  quest  to recall your aim.)
+(Stuck? Type  `help`  for a list of spells, or  `quest`  to recall your aim.)

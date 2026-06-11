@@ -10,8 +10,8 @@ if [ -e meal ]; then
   echo "The Daemon Griffon (griffin) snaps up the meal and gentles, then drops a golden feather."
   rm meal
   export I="feather,$I"
-  echo "You take the  feather . The high  hall  beyond is open to you ( cd hall )."
+  echo -e "You take the  feather . The high  hall  beyond is open to you ( \e[1;33mcd hall\e[0m )."
 else
   echo "The starving Daemon Griffon blocks the way, eyeing you for meat you do not have."
-  echo "Conjure a meal and offer it:  touch meal , then  ./griffon ."
+  echo -e "Conjure a meal and offer it:  \e[1;33mtouch meal\e[0m , then  \e[1;33m./griffon\e[0m ."
 fi

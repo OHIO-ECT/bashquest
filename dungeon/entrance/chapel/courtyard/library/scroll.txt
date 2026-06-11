@@ -4,7 +4,7 @@ A LIBRARY of seeking, its shelves bowed under unreadable weight. A living
 Read the tome to fix three arts of seeking in your mind. Its pages
 rearrange each time, so turn them all (press Enter to turn each page):
 
-    ./tome
+    `./tome`
 
 The two spells are scripts you can carry. COPY a spell to wherever you
 need it, then cast it there with  ./  :
@@ -14,8 +14,8 @@ need it, then cast it there with  ./  :
 
 For example, to mend yourself right here:
 
-    cp mend .        copy the spell into this room
-    ./mend           cast it
+    `cp mend .`        copy the spell into this room
+    `./mend`           cast it
 
 Copies keep their power, so you can carry a spell deep and cast it where
 it matters.

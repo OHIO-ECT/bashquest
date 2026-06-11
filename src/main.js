@@ -22,6 +22,9 @@
       if (f.type === 'link') { entries.push({ path: f.path, type: 'link', target: f.target }); return; }
       var r = await fetch('dungeon' + f.path, { cache: 'no-store' });
       var content = r.ok ? await r.text() : '';
+      // R48: scroll/lore text marks typeable commands with backticks -> highlight
+      // them. Executable scripts are left alone (their backticks are command sub).
+      if (!f.exec) content = NS.util.colorizeCmds(content);
       entries.push({ path: f.path, type: 'file', exec: !!f.exec, content: content });
     }));
     return entries;

@@ -4,16 +4,16 @@ A sealed iron door is flanked by two empty sockets. A single  orb*  glows
 on a plinth between them. The door wants an orb in EACH socket, but there
 is only one. So make copies of it:
 
-    cp orb socket-left
-    cp orb socket-right
-    ./door
+    `cp orb socket-left`
+    `cp orb socket-right`
+    `./door`
 
 Beyond the door waits a  forge* . Its coals are fouled by a  cracked-orb
 . Destroy it, lay the rusted blade on the anvil, then strike:
 
-    rm cracked-orb
-    mv rusted-blade anvil
-    ./forge
+    `rm cracked-orb`
+    `mv rusted-blade anvil`
+    `./forge`
 
-Three words rule this room:  cp  copies,  mv  moves or renames, and  rm
+Three words rule this room:  `cp`  copies,  `mv`  moves or renames, and  `rm`
 destroys forever. Spend them wisely.

@@ -180,14 +180,36 @@ menu main`.
   potion to `$I`; `drink <item>` (a basic spell) reveals + applies it later
   (poison can still `$SHELL`-kill via a thrown `{__ctl:'reset'}`), or sell it.
   The hand-authored STARTER potion stays a simple y/n drink (the `hp-15` test).
-- **Typeable-command highlight (R48 first pass):** a recurring player confusion
-  is "what do I READ vs TYPE". Convention: typeable commands/options are
-  **bright yellow** (`\x1b[1;33m`). JS surfaces use `game.cmd()` (banners,
-  `help`, `quest`); scrolls embed the REAL ESC byte via `generator.hi()` (NOT
-  `\e` - `cat` does not interpret `\e`, unlike `echo -e` in combat scripts).
-  The combat attack prompt colours its keys distinctly (`[Enter]` green / `auto`
-  cyan / `run` red). Done so far: banners, help, quest, random entrance scroll,
-  attack prompt. The full content sweep is backlog R48.
+- **Typeable-command highlight (R48):** a recurring player confusion is "what do
+  I READ vs TYPE". Convention: typeable commands/options are **bright yellow**
+  (`\x1b[1;33m`). THREE mechanisms, one look:
+  1. **JS surfaces** wrap with `\x1b[1;33m` - `game.cmd()` (banners, `help`,
+     `quest`), `generator.hi()` (floor/dead-end/trial scrolls, combat victory/
+     loot/amulet messages), `builtins.hi()` (`bq-learn`/`bq-take`/`bq-unlock`).
+  2. **scroll.txt files** mark commands with **backticks** (`` `cat hint` ``);
+     `util.colorizeCmds` converts them to ANSI at fetch (`main.js`, NON-exec
+     files only - exec scripts keep real command-sub backticks). This is the
+     only way to colour a `cat`-displayed file body (it can't interpret `\e`).
+  3. **dungeon EXEC scripts** use `echo -e "\e[1;33m...\e[0m"` (griffon, gate;
+     combat attack-prompt keys are `[Enter]` green / `auto` cyan / `run` red,
+     and the Atk bonus is bright purple). The Getting Started modal's `<code>`
+     is gold (`.bq-modal-card code`, theme-aware).
+- **Bestiary (R32):** foes catalogue themselves as a fight opens via the hidden
+  `bq-seen "<type>" "<funName>" <maxDmg>` hook - wired into `d20Body` (all
+  generated foes + warden + trial foes) and the hand-authored statue/archer
+  (NOT the griffon, a feed puzzle). Stored in `session.bestiary` keyed by
+  `(type)` (the R33 split), `{name,type,dmg,count}`, fresh each delve. The
+  `Bestiary` hamburger entry opens a window (`menu.bestiaryHtml`, `.bq-bestiary`
+  table); the `bestiary` builtin prints the same to the terminal
+  (`game.printBestiary`/`bestiaryList`). Once a foe is met, a clickable
+  skull-iconed `Bestiary` chip LEADS the backpack (`hud.renderInv`, a
+  `.bq-chip-bestiary` span carrying `data-act="bestiary"` so the menu's click
+  delegate opens the window).
+- **Equipped-gear glow (HUD):** a backpack chip whose name matches the equipped
+  `$WEAPON`/`$ARMOR`/`$SHIELD` gets a green glow (`.bq-chip-equipped`,
+  `hud.renderInv`). The STARTING dagger/leather are equipped-only (not in `$I`),
+  so they don't show a chip at all - only found/bought gear that sits in `$I`
+  glows.
 - **Groups + trials (R31):** the VFS gained a `group` layer - `canAccess` now
   resolves owner -> group (if the player is a member) -> other rwx; nodes carry
   an optional `group`, seeded like `owner`/`mode`. The player's memberships live

@@ -359,6 +359,11 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
   font-size: 0.82rem; font-weight: 600; color: var(--bq-ink);
 }
 .bq-chip svg { width: 16px; height: 16px; flex-shrink: 0; }
+/* an EQUIPPED weapon/armor/shield gets a green glow in the backpack */
+.bq-chip-equipped { border-color: #57c98a; box-shadow: 0 0 7px 1px rgba(87, 201, 138, 0.7); }
+/* R32: the Bestiary leads the backpack as a clickable chip */
+.bq-chip-bestiary { cursor: pointer; border-color: var(--bq-accent); }
+.bq-chip-bestiary:hover { background: var(--bq-line); box-shadow: 0 0 7px 1px rgba(23, 128, 96, 0.45); }
 
 /* Minimap */
 .bq-map { width: 100%; overflow: auto; }
@@ -402,7 +407,16 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-modal-card code {
   background: var(--bq-line-soft); padding: 1px 5px; border-radius: 4px;
   font-family: ui-monospace, monospace;
+  color: #9a6b00; font-weight: 700;   /* R48: modal commands read as TYPEABLE (gold) */
 }
+html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .bq-modal-card code { color: #e0b84a; } }
+/* R32: Bestiary table */
+.bq-bestiary { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 0.9rem; }
+.bq-bestiary th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bq-ink-muted); border-bottom: 1px solid var(--bq-line); padding: 4px 8px; }
+.bq-bestiary td { padding: 5px 8px; border-bottom: 1px solid var(--bq-line-soft); }
+.bq-bestiary .bq-best-name { font-weight: 700; color: var(--bq-ink); }
+.bq-bestiary .bq-best-type { color: var(--bq-ink-muted); font-style: italic; }
 .bq-modal-actions { text-align: right; margin-top: 18px; }
 .bq-modal-actions button {
   background: var(--bq-accent); color: #fff; border: none;

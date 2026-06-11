@@ -7,9 +7,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). The R33 name/`(type)` split is shipped, so this can read `(type)` directly | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
-| R48 | Colorize EVERY typeable command/option in game output so a player can tell what to TYPE from what to READ (a recurring confusion). A FIRST PASS shipped (bright-yellow `cmd()`/`hi()` highlight on the banners, `help`, `quest`, and the random entrance scroll; combat attack prompt keys coloured `[Enter]`/`auto`/`run`). This is the COMPREHENSIVE sweep of the rest: floor + dead-end + amulet + trial scrolls, `hint` files, `status`, the shop menu wares/labels, victory/loot/combat messages, the starter dungeon's authored scrolls + encounter prose, and the Getting Started modal. Establish the convention (typeable = bright yellow; scrolls embed real ESC since `cat` does not interpret `\e`, JS surfaces use `\x1b`) and apply it everywhere | M | - |
 | R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
 | R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the shipped `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
@@ -74,6 +72,32 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R32 Bestiary: foes catalogue themselves as each fight opens via a hidden
+  `bq-seen "<type>" "<funName>" <maxDmg>` hook (in `d20Body` for all generated
+  foes + the warden + trial foes, and in the hand-authored statue/archer),
+  recorded in `session.bestiary` keyed by `(type)` (fresh each delve). A
+  `Bestiary` hamburger entry opens a window (`menu.bestiaryHtml`) listing each
+  creature - fun name, `(type)`, damage `1-N`, times fought - and a `bestiary`
+  builtin prints the same to the terminal (`game.printBestiary`/`bestiaryList`;
+  a basic spell with a man page). Reads R33's `(type)` split directly. Once a
+  foe is met, a clickable skull-iconed `Bestiary` chip leads the backpack
+  (`data-act="bestiary"`). Equipped weapon/armor/shield chips also glow green
+  (`.bq-chip-equipped`). (`monster-records-seen`, `bestiary-recorded`/
+  `bestiary-cmd`/`bestiary-window`/`bestiary-backpack-chip`/`bestiary-chip-opens`,
+  `equipped-glow` tests.) (M)
+- R48 colorize typeable commands (comprehensive sweep): a player can now tell
+  what to TYPE from what to READ. Convention = bright yellow. Three mechanisms,
+  one look: (1) JS surfaces use `\x1b[1;33m` (game.`cmd()`, generator `hi()`,
+  builtins `hi()`) - banners, `help`, `quest`, generated floor/dead-end/trial
+  scrolls, combat victory/loot/amulet messages, `bq-learn`/`bq-take`/`bq-unlock`
+  hints; (2) **scroll.txt files mark commands with backticks** (`` `cat hint` ``)
+  and `util.colorizeCmds` converts them to ANSI at fetch (`main.js`, non-exec
+  files only - exec scripts keep real command-sub backticks); all 11 starter
+  scrolls done; (3) dungeon EXEC scripts use `echo -e "\e[1;33m...\e[0m"`
+  (griffon/gate; combat attack-prompt keys already coloured). The Getting
+  Started modal's `<code>` is gold (`.bq-modal-card code`, theme-aware).
+  (`scroll-colorized` test.) A few low-traffic echoes (vault door/forge,
+  fountain, weapon/armor swap y/n prompts) can be touched up later. (M)
 - R50 shop sell-UX: a blank-line GAP closes the ware list, then one action row
   `(S)ell an item from your pack / (Q)uit Shop` (the S/Q keys highlighted, Leave
   renamed Quit Shop). Selling is now a SUBMENU - `s` runs `bq-sellmenu`, which

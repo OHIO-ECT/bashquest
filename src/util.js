@@ -62,6 +62,15 @@
       .map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
   }
 
+  // R48: highlight TYPEABLE commands in prose. Scroll text marks a command with
+  // backticks (`cat scroll.txt`); this turns each into bright-yellow ANSI so a
+  // player can tell what to TYPE from what to READ. Used for scroll.txt content
+  // (the file body, displayed by `cat`, can't interpret a bash \e) - NOT for
+  // executable scripts, whose backticks are real command substitution.
+  function colorizeCmds(s) {
+    return String(s).replace(/`([^`\n]+)`/g, '\x1b[1;33m$1\x1b[0m');
+  }
+
   NS.util = {
     splitPath: splitPath,
     normalize: normalize,
@@ -72,6 +81,7 @@
     randomInt: randomInt,
     bashRandom: bashRandom,
     tildeDisplay: tildeDisplay,
-    titleCase: titleCase
+    titleCase: titleCase,
+    colorizeCmds: colorizeCmds
   };
 })(window.bashquest = window.bashquest || {});

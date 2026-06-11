@@ -3,8 +3,8 @@ Racks of rusted gear line the armoury walls.
 The items here are small spells you run by name. The  ./  in front means
 "the one right here in this room":
 
-    ./sword
-    ./potion
+    `./sword`
+    `./potion`
 
 The  potion*  will ask you a question -- type your answer and press Enter.
 
@@ -12,5 +12,5 @@ A blade on your hip and warm blood in your veins will both be needed in
 the  chamber  that lies beyond this room.
 
 Two more useful spells while you wander:
-    pwd        -- print exactly where you are standing
-    cd ..      -- walk back to the room you came from (the ..  means "up")
+    `pwd`        -- print exactly where you are standing
+    `cd ..`      -- walk back to the room you came from (the ..  means "up")

@@ -23,7 +23,7 @@
 
   // R30: spells the adventurer starts every delve knowing; the rest are
   // learned along the way (a tome, a spellstone, a teacher).
-  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'spells', 'grimoire', 'drink'];
+  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'bestiary', 'spells', 'grimoire', 'drink'];
 
   function visit(path) { discovered[path] = true; }
   function discoveredList() {
@@ -197,6 +197,23 @@
     ctx.io.write('\x1b[1m-- Quest --\x1b[0m\n  ' + line + '\n');
     return 0;
   }
+  // R32: the bestiary as terminal text (the menu opens the same data as a window)
+  function bestiaryList() {
+    var b = NS.state.session.bestiary || {};
+    return Object.keys(b).map(function (k) { return b[k]; })
+      .sort(function (a, c) { return a.name < c.name ? -1 : a.name > c.name ? 1 : 0; });
+  }
+  function printBestiary(ctx) {
+    var foes = bestiaryList();
+    ctx.io.write('\x1b[1m-- Bestiary  (foes met this delve) --\x1b[0m\n');
+    if (!foes.length) { ctx.io.write('  You have faced nothing yet. Come back once you have crossed blades.\n'); return 0; }
+    foes.forEach(function (e) {
+      ctx.io.write('  \x1b[1m' + e.name + '\x1b[0m \x1b[2m(' + e.type + ')\x1b[0m  -  damage 1-' + e.dmg +
+        ',  fought ' + e.count + (e.count === 1 ? ' time' : ' times') + '\n');
+    });
+    ctx.io.write('You have catalogued ' + foes.length + ' creature' + (foes.length === 1 ? '' : 's') + '.\n');
+    return 0;
+  }
 
   function runCommand(line) { if (NS.terminal && NS.terminal.submit) NS.terminal.submit(line); }
 
@@ -204,7 +221,7 @@
     visit: visit, discoveredList: discoveredList,
     setStarter: setStarter, startStarter: startStarter, newRandom: newRandom,
     reset: reset, banner: bannerStarter,
-    printStatus: printStatus, printQuest: printQuest, runCommand: runCommand,
+    printStatus: printStatus, printQuest: printQuest, printBestiary: printBestiary, bestiaryList: bestiaryList, runCommand: runCommand,
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
     code: function () { return current.code; },
     gate: function () { return current.meta && current.meta.gate; }   // R24/R27: a warden gate, for tests/UX

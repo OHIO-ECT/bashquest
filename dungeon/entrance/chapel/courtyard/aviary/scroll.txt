@@ -4,8 +4,8 @@ crouches across the way you must pass, eyeing you.
 It will not move until it is fed. You carry no meat, so CONJURE a meal
 from nothing -- make an empty thing and name it, then offer it:
 
-    touch meal        will a "meal" into being
-    ./griffon         offer it to the beast
+    `touch meal`        will a "meal" into being
+    `./griffon`         offer it to the beast
 
 A well-fed griffon opens the way to the high  hall  beyond, where
 something colder than any statue waits.

@@ -345,8 +345,8 @@
   function floorScroll(floor, total, rng, width) {
     return 'FLOOR ' + floor + ' of ' + total + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
       'Rooms open from this landing. One holds the stairs down to Floor ' + (floor + 1) + ';\n' +
-      'the others end in cold stone. Search them ( cd  in,  cd ..  back), and\n' +
-      'watch for a  hint  ( cat hint ) that may name the way down.\n';
+      'the others end in cold stone. Search them ( ' + hi('cd') + '  in,  ' + hi('cd ..') + '  back), and\n' +
+      'watch for a  hint  ( ' + hi('cat hint') + ' ) that may name the way down.\n';
   }
   function amuletRoomScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
@@ -356,7 +356,7 @@
   function deadEndScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
       'Floor ' + floor + ' of ' + total + '. The room chokes shut here -- a wall of\n' +
-      'fallen rock, no stairs down. Not the way. Back to the landing:  cd ..\n';
+      'fallen rock, no stairs down. Not the way. Back to the landing:  ' + hi('cd ..') + '\n';
   }
   function stairsScript() {
     return '#!/bin/bash\n' +
@@ -379,8 +379,8 @@
       '  echo "You take it. Deep in the stone, something vast stirs awake."\n' +
       '  export I="amulet,$I"\n' +
       '  echo\n' +
-      '  echo "Now retrace your steps ( cd .. , again and again ) to the entrance"\n' +
-      '  echo "and run  ./stairs  to climb out and win."\n' +
+      '  echo "Now retrace your steps ( ' + hi('cd ..') + ' , again and again ) to the entrance"\n' +
+      '  echo "and run  ' + hi('./stairs') + '  to climb out and win."\n' +
       'fi\n' +
       'rm -f "$0"\n';                            // R35: the pedestal is bare once taken
   }
@@ -404,6 +404,7 @@
       'BON=$(( ATK + WHIT ))\n' +
       'AUTO=0\n' +                                           // R47: auto-attack flag
       'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'bq-seen "' + (typeLabel || 'foe') + '" "' + name + '" ' + (st.dmg || 0) + '\n' +   // R32: record in the bestiary
       intro +
       'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
@@ -502,7 +503,7 @@
       '    chmod +x spoils\n' +
       corpse('carcass', 'Here lies the ' + name + ' (' + type + '), slain by your hand.\nNothing of the fight remains but cooling meat and the smell of iron.') +
       '    rm -f ' + fname + '\n' +              // R35: the live foe is gone; a carcass you can  cat  is left
-      '    echo "It dropped something ( ./spoils ); the carcass remains ( cat carcass )."\n';
+      '    echo "It dropped something ( ' + hi('./spoils') + ' ); the carcass remains ( ' + hi('cat carcass') + ' )."\n';
     return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...', type);
   }
   function potionScript(color, fx) {
@@ -708,11 +709,11 @@
   // R31: the trial room's scroll, and a guardian whose victory unlocks a vault.
   function trialScroll(floor, total, name, rng) {
     return cap(name) + ' -- a Trial Hall, ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
-      'Floor ' + floor + ' of ' + total + '. Two sealed vaults ( ls ) guard a gem\n' +
+      'Floor ' + floor + ' of ' + total + '. Two sealed vaults ( ' + hi('ls') + ' ) guard a gem\n' +
       'apiece, and two guardians keep them. Each guardian you best breaks ONE\n' +
       'seal -- by a different art: one yields ownership ( the vault becomes\n' +
-      'yours), one admits you to its guild ( see  groups ). Until a seal breaks,\n' +
-      ' cd  into its vault is "Permission denied". Best BOTH to claim BOTH gems.\n';
+      'yours), one admits you to its guild ( see  ' + hi('groups') + ' ). Until a seal breaks,\n' +
+      ' ' + hi('cd') + '  into its vault is "Permission denied". Best BOTH to claim BOTH gems.\n';
   }
   function trialFoeScript(name, fname, st, unlockCmd, type) {
     var victory = '    echo "The ' + name + ' falls, and a seal it kept gives way!"\n' +
@@ -720,7 +721,7 @@
       '    ' + unlockCmd + '\n' +
       corpse('remains-' + fname, 'Here lies the ' + name + ' (' + type + '), a trial-keeper undone.') +
       '    rm -f ' + fname + '\n' +
-      '    echo "( cat remains-' + fname + ' )"\n';
+      '    echo "( ' + hi('cat remains-' + fname) + ' )"\n';
     return d20Body(name, st, victory, 'The ' + name + ' overcomes you. The dark claims you...', type);
   }
   function strongboxScript(reward, guard) {

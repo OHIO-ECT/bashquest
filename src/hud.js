@@ -26,7 +26,8 @@
       key:    '<circle cx="5" cy="6" r="3" fill="none" stroke="#e0b84a" stroke-width="2"/><path d="M7 8l6 6M11 12l2 0M13 10l2 0" stroke="#e0b84a" stroke-width="2"/>',
       gem:    '<path d="M8 2l5 4-5 8-5-8z" fill="#7fd1a0" stroke="#2f9e6b"/>',
       potion: '<path d="M6 2h4v3l2 6a3 3 0 01-8 0l2-6z" fill="#9fd6e8" stroke="#4f9fb0"/>',
-       duck:   '<circle cx="9" cy="8" r="4" fill="#e0b84a"/><circle cx="11" cy="7" r="1" fill="#222"/><path d="M13 8l3 1-3 1z" fill="#d8762a"/>'
+       duck:   '<circle cx="9" cy="8" r="4" fill="#e0b84a"/><circle cx="11" cy="7" r="1" fill="#222"/><path d="M13 8l3 1-3 1z" fill="#d8762a"/>',
+      skull:  '<path d="M8 2a5 5 0 00-5 5v2.5l1 1.5v1.5h2v1h4v-1h2v-1.5l1-1.5V7a5 5 0 00-5-5z" fill="#d7dbe2" stroke="#8a8f9c"/><circle cx="6" cy="8" r="1.3" fill="#222"/><circle cx="10" cy="8" r="1.3" fill="#222"/>'
     };
     if (g[key]) return g[key];
     // alias a few synonyms
@@ -36,8 +37,10 @@
     if (/bracelet|ring|trinket/.test(key)) return g.amulet;
     return '<circle cx="8" cy="8" r="4" fill="#b9c4a4" stroke="#7c8a63"/>';
   }
-  function chip(name) {
-    return '<span class="bq-chip"><svg viewBox="0 0 16 16" aria-hidden="true">' + glyph(name) + '</svg>' + U.escapeHtml(name) + '</span>';
+  function chip(name, equipped) {
+    return '<span class="bq-chip' + (equipped ? ' bq-chip-equipped' : '') + '" title="' +
+      (equipped ? 'equipped' : U.escapeHtml(name)) + '"><svg viewBox="0 0 16 16" aria-hidden="true">' +
+      glyph(name) + '</svg>' + U.escapeHtml(name) + '</span>';
   }
 
   function renderHp() {
@@ -89,9 +92,21 @@
 
   function renderInv() {
     var items = NS.state.inventory();
-    var gold = parseInt(NS.state.session.env.GOLD, 10) || 0;     // R34: gold rides on the Backpack header line
+    var e = NS.state.session.env;
+    var gold = parseInt(e.GOLD, 10) || 0;     // R34: gold rides on the Backpack header line
+    // mark the equipped weapon/armor/shield so their chips get a green glow
+    var equipped = {};
+    if (e.WEAPON) equipped[e.WEAPON] = 1;
+    if (e.ARMOR) equipped[e.ARMOR] = 1;
+    if (e.SHIELD) equipped[e.SHIELD] = 1;
     if (goldEl) goldEl.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + glyph('coins') + '</svg><b>' + gold + '</b> gp';
-    invEl.innerHTML = items.length ? items.map(chip).join('') : '<div class="bq-inv-empty">empty</div>';
+    // R32: once you have met a foe, a clickable Bestiary chip leads the backpack
+    var bestN = Object.keys(NS.state.session.bestiary || {}).length;
+    var bestChip = bestN ? '<span class="bq-chip bq-chip-bestiary" data-act="bestiary" role="button" tabindex="0" ' +
+      'title="Open the Bestiary (' + bestN + ' foe' + (bestN === 1 ? '' : 's') + ' met)">' +
+      '<svg viewBox="0 0 16 16" aria-hidden="true">' + glyph('skull') + '</svg>Bestiary</span>' : '';
+    var body = bestChip + (items.length ? items.map(function (n) { return chip(n, equipped[n]); }).join('') : '');
+    invEl.innerHTML = body || '<div class="bq-inv-empty">empty</div>';
   }
 
   // ── minimap (R16): discovered rooms as a `tree`-style directory listing,

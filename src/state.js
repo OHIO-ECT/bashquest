@@ -56,6 +56,7 @@
     groups: {},          // R31: the adventurer's group memberships (won by beating trials)
     potions: {},         // R41: pocketed potions -> hidden effect {hp,harmful,msg}, until drunk
     shopGear: null,      // R41: the shop's current rotating gear stock (recomputed on render)
+    bestiary: {},        // R32: foes met this delve, keyed by (type) -> {name,type,dmg,count}
     gated: false,        // R42/R43: Spell-Mastery mode (opt-in; gates power flags + operators on INTERACTIVE input)
     feats: {},           // R43: owned metamagic feats (pipe/chain/redirect/cmdsub/glob)
     heightenings: {},    // R42: owned command power-flags, keyed "cmd:flag"
@@ -75,6 +76,7 @@
     session.groups = {};            // R31: re-seeded per delve by game.afterLoad
     session.potions = {};           // R41: pocketed-potion effects, fresh each delve
     session.shopGear = null;
+    session.bestiary = {};          // R32: foes met, fresh each delve
     session.gated = false;          // R42/R43: re-applied per dungeon by game.afterLoad
     session.feats = {};
     session.heightenings = {};

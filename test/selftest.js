@@ -45,6 +45,10 @@
 
     await T.submit('cat scroll.txt');
     check('entrance-scroll', /awaken/i.test(outText()));   // 'awaken' is in the scroll, not the prompt
+    // R48: scroll commands marked with backticks become bright-yellow ANSI at
+    // fetch (util.colorizeCmds); no raw backticks survive in the displayed text.
+    var entSc = V.readFile('/entrance/scroll.txt', {});
+    check('scroll-colorized', entSc.ok && /\x1b\[1;33mls\x1b\[0m/.test(entSc.content) && entSc.content.indexOf('`') < 0);
 
     // default `ll` alias (= ls -alh) is present from the start
     check('ll-registered', S.session.aliases.ll === 'ls -alh');
@@ -382,6 +386,13 @@
     var statsTxt = document.getElementById('bq-stats').textContent;
     check('hud-stats', /LVL/.test(statsTxt) && /XP/.test(statsTxt) && /Mace/.test(statsTxt) && /13/.test(statsTxt) &&
       !!document.querySelector('#bq-stats .bq-xp-fill'));
+    // equipped gear gets a green glow in the backpack (the chip carries bq-chip-equipped)
+    await T.submit('export I=mace,ruby');
+    var ichips = document.querySelectorAll('#bq-inv .bq-chip');
+    var maceChip = [].filter.call(ichips, function (c) { return /mace/.test(c.textContent); })[0];
+    var rubyChip = [].filter.call(ichips, function (c) { return /ruby/.test(c.textContent); })[0];
+    check('equipped-glow', !!maceChip && maceChip.classList.contains('bq-chip-equipped') &&
+      !!rubyChip && !rubyChip.classList.contains('bq-chip-equipped'));
 
     // ── R28: find/tree/cat honour permissions on a locked directory ─────
     NS.vfs.mkdirp('/entrance/lockbox', {});
@@ -488,6 +499,35 @@
     var gfoe = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries
       .filter(function (e) { return /MHP=\d/.test(e.content || '') && /\/[a-z]+-[a-z-]+$/.test(e.path); })[0];
     check('monster-fun-name', !!gfoe && /\([a-z][a-z ]*\) bars your way/.test(gfoe.content || ''));
+    // ── R32: Bestiary - foes record themselves (bq-seen), shown in a window ──
+    var gseen = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries
+      .filter(function (e) { return /bq-seen "/.test(e.content || ''); })[0];
+    check('monster-records-seen', !!gseen);
+    NS.game.newRandom({ seed: 8, preset: 'casual' });   // bestiary resets each delve
+    await delay(20);
+    check('bestiary-empty', Object.keys(S.session.bestiary || {}).length === 0);
+    await T.submit('bq-seen "bat" "Fork-bomb Bat" 2');
+    await T.submit('bq-seen "bat" "Fork-bomb Bat" 2');   // fought twice
+    await T.submit('bq-seen "orc" "Octal Orc" 4');
+    check('bestiary-recorded', (S.session.bestiary || {}).bat && S.session.bestiary.bat.count === 2 &&
+      S.session.bestiary.bat.dmg === 2 && S.session.bestiary.orc);
+    var sBest = await seg('bestiary');
+    check('bestiary-cmd', /Fork-bomb Bat/.test(sBest) && /\(bat\)/.test(sBest) && /fought 2 times/.test(sBest));
+    document.querySelector('#bq-menu [data-act="bestiary"]').click();
+    await delay(10);
+    var bestBody = document.getElementById('bq-modal-body').innerHTML;
+    check('bestiary-window', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'Bestiary' &&
+      /Fork-bomb Bat/.test(bestBody) && /Octal Orc/.test(bestBody) && /bq-bestiary/.test(bestBody));
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+    // R32: a clickable Bestiary chip LEADS the backpack once a foe is met
+    var firstChip = document.querySelector('#bq-inv .bq-chip');
+    check('bestiary-backpack-chip', !!firstChip && firstChip.classList.contains('bq-chip-bestiary') &&
+      firstChip.getAttribute('data-act') === 'bestiary');
+    firstChip.click(); await delay(10);
+    check('bestiary-chip-opens', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'Bestiary');
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
     // R34: generated gold drops increment the numeric $GOLD total
     var ggold = NS.generator.generate(7, { depth: 8, branch: 0.5 }).entries
       .filter(function (e) { return /let GOLD=GOLD\+\d/.test(e.content || ''); })[0];

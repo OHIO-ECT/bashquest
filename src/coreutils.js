@@ -671,6 +671,8 @@
                'Reports your name, HP, location, backpack, and which dungeon you walk. The HUD panels mirror this readout.'],
     quest:    ['recall your purpose',
                'Prints your current aim - what the dungeon expects of you next. It changes as you progress.'],
+    bestiary: ['study the foes you have met',
+               'Lists every creature you have faced this delve - its fun name, its (type), the damage it deals, and how many times you have fought it. The hamburger menu opens the same catalogue as a window. Foes record themselves as each fight begins.'],
     type:     ['ask what a word truly is',
                'type ll reveals whether a word is an alias, a shell builtin, a function, or a command. Handy when a nickname shadows the real thing.'],
     whoami:   ['ask who you currently are',

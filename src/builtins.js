@@ -11,6 +11,7 @@
   var U = NS.util;
   function cwd() { return NS.state.session.cwd; }
   function copts() { return { cwd: cwd() }; }
+  function hi(s) { return '\x1b[1;33m' + s + '\x1b[0m'; }   // R48: highlight a typeable command
 
   function cEscapes(s) {
     return String(s).replace(/\\(n|t|r|b|a|e|f|v|0|\\)/g, function (m, c) {
@@ -183,7 +184,7 @@
     if (method === 'chown') {
       var p = args[1]; if (!p) return 1;
       NS.vfs.chown(p, 'adventurer', copts()); NS.state.emit();
-      ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m  ' + p + '  passes into your hands ( cd ' + p + ' ).\n');
+      ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m  ' + p + '  passes into your hands ( ' + hi('cd ' + p) + ' ).\n');
       return 0;
     }
     if (method === 'join') return joinB(ctx, args.slice(1));
@@ -194,7 +195,7 @@
       var rr = NS.vfs.resolve(pp, copts());
       if (rr.ok) NS.vfs.chmod(pp, NS.vfs.modeOf(rr.node) | 0x38, copts());   // | 0070: group rwx
       NS.state.emit();
-      ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m the  ' + pp + '  opens to your guild ( cd ' + pp + ' ).\n');
+      ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m the  ' + pp + '  opens to your guild ( ' + hi('cd ' + pp) + ' ).\n');
       return 0;
     }
     return 1;
@@ -306,7 +307,7 @@
     var sp = NS.state.session.spells || (NS.state.session.spells = {});
     if (sp[name]) return 0;
     sp[name] = true; NS.state.emit();
-    ctx.io.write('You commit the  ' + name + '  spell to memory. ( spells  to see your book.)\n');
+    ctx.io.write('You commit the  ' + hi(name) + '  spell to memory. ( ' + hi('spells') + '  to see your book.)\n');
     return 0;
   }
   // R43 hidden hook: grant a metamagic FEAT (a shell operator). Bought at a shop
@@ -524,13 +525,28 @@
     doSell(ctx, item, price);
     return 0;
   }
+  // R32 hidden hook: a foe records itself in the Bestiary when a fight opens.
+  //   bq-seen "<type>" "<funName>" <maxDmg>
+  // Keyed by (type) so the A-Z roster groups cleanly; tracks the worst damage
+  // seen and how many times you have engaged it this delve.
+  function seenB(ctx, args) {
+    var type = args[0], name = args[1], dmg = parseInt(args[2], 10) || 0;
+    if (!type) return 0;
+    var b = NS.state.session.bestiary || (NS.state.session.bestiary = {});
+    var e = b[type] || (b[type] = { type: type, name: name || type, dmg: 0, count: 0 });
+    e.count++;
+    if (name) e.name = name;
+    if (dmg > e.dmg) e.dmg = dmg;
+    NS.state.emit();
+    return 0;
+  }
   // R41 hidden hook: pocket a potion. Its effect is stashed (hidden) until drunk.
   function takeB(ctx, args) {
     var name = args[0]; if (!name) return 1;
     var pots = NS.state.session.potions || (NS.state.session.potions = {});
     pots[name] = { hp: parseInt(args[1], 10) || 0, harmful: (args[2] === '1'), msg: args.slice(3).join(' ') };
     if (!NS.state.hasItem(name)) ctx.env.I = name + ',' + (ctx.env.I || '');
-    ctx.io.write('You stow the ' + name.replace(/-/g, ' ') + ' in your pack. ( drink ' + name + '  later, or sell it.)\n');
+    ctx.io.write('You stow the ' + name.replace(/-/g, ' ') + ' in your pack. ( ' + hi('drink ' + name) + '  later, or sell it.)\n');
     NS.state.emit();
     return 0;
   }
@@ -631,6 +647,7 @@
   // status / quest live in game.js but are exposed as builtins
   function statusB(ctx) { return NS.game ? NS.game.printStatus(ctx) : 0; }
   function questB(ctx) { return NS.game ? NS.game.printQuest(ctx) : 0; }
+  function bestiaryB(ctx) { return NS.game ? NS.game.printBestiary(ctx) : 0; }   // R32
   // hidden hook the generated stairs script runs on escape: fireworks popup.
   // Guarded on actually carrying the amulet so typing it bare does nothing.
   function victoryB(ctx) {
@@ -647,10 +664,10 @@
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, groups: groupsB, su: suB, sudo: sudoB,
     clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB,
-    status: statusB, quest: questB, spells: spellsB, grimoire: grimoireB,
+    status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

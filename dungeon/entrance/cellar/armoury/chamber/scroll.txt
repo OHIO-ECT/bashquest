@@ -4,7 +4,7 @@ in the dark -- the guardian of this place.
 Do not wake it unarmed. With a sword on your hip -- and, if you can spare
 it, a potion's vigour -- rouse it with:
 
-    ./statue
+    `./statue`
 
 Combat is by the d20: each round you press Enter to swing, roll a d20, add
 your bonuses, and if you meet or beat the guardian's armour you wound it.
