@@ -62,6 +62,18 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Totality Mode enrichment (replayability + populating the empty world). The TM
+  filesystem now carries believable system files (`/etc/*`, `/var/log/*`, `~`
+  dotfiles) AND seed-randomized content scattered through `/opt /usr/local
+  /usr/share /usr/games /var/lib /var/cache /srv /mnt` (`generator.pickStash`):
+  end-game monsters (`tmMonster`), hoards (`tmLoot`), a shop, and an armory with
+  TM-only gear (`TM_WEAPON`/`TM_ARMOR`/`TM_SHIELD`). The sudo-charm room and the
+  throne-room name are now RANDOM per seed (was fixed `/opt/toolshed` +
+  `/root/throne`), with a `/etc/motd` breadcrumb naming the charm room;
+  `meta.sudoRoom`/`sudoExe`/`throneRoom` + `game.tmInfo()` expose the locations.
+  Entering TM keeps the player at `~/entrance` and auto-prints the goal + the
+  3-step path to root in the banner. (`tm-loc-*`/`tm-populated`/`tm-motd-*`/
+  `tm-banner-goal` tests.)
 - R13-style relay puzzle in the PROCEDURAL dungeon (`generator.addRelay`,
   guaranteed once on a floor-2+ dead end like the R31 trial). The room becomes a
   spire: a `button` flips a `.direction` dotfile and re-points the `elevator`

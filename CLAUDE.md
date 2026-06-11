@@ -387,11 +387,28 @@ menu main`.
     `/entrance`) and `terminal.restHeal` rests in the right room
     (`game.homeRoom()`). GOAL: the **Sword of Root** in `/root` (root-owned 0700),
     guarded by the Red Dragon **Sudozar** (`generator.sudozarScript`). The
-    root-gated finale teaches the whole R24 perms stack: `/opt/toolshed/sudo`
-    grants sudoer, `sudo cat /etc/shadow` (root 0600) reveals `meta.rootpw`,
-    `su root` lets you enter `/root`, and slaying Sudozar exports `sword-of-root`
-    then fires `bq-victory totality` (the `'totality'` ending, title "The Sword
-    of Root", in `menu.js` `ENDINGS`).
+    root-gated finale teaches the whole R24 perms stack: a `sudo` charm grants
+    sudoer, `sudo cat /etc/shadow` (root 0600) reveals `meta.rootpw`, `su root`
+    lets you enter `/root`, and slaying Sudozar exports `sword-of-root` then fires
+    `bq-victory totality` (the `'totality'` ending, title "The Sword of Root", in
+    `menu.js` `ENDINGS`).
+  - **TM is POPULATED + REPLAYABLE (seed-driven):** `generator.totality(seed)`
+    seeds a believable Ubuntu (system files across `/etc /var /usr /boot`) and
+    scatters seed-randomized content through `/opt /usr/local /usr/share
+    /usr/games /var/lib /var/cache /srv /mnt` via `pickStash()`: end-game-tuned
+    monsters (`tmMonster`), hoards (`tmLoot`), a `shop`, and an `armory` of
+    TM-only gear (`TM_WEAPON`/`TM_ARMOR`/`TM_SHIELD`, stronger than the base
+    tables). The **sudo-charm room and the throne-room name are RANDOM per seed**
+    (not the old fixed `/opt/toolshed` + `/root/throne`); `/etc/shadow` stays
+    fixed (real Linux), and a `/etc/motd` breadcrumb NAMES this delve's charm
+    room. `meta.sudoRoom`/`sudoExe`/`throneRoom` carry the chosen paths and
+    `game.tmInfo()` exposes them (the self-test navigates by them, never by a
+    literal path). `enterTotality` rolls a fresh `seed` each time, so the layout
+    changes every delve, and `game.bannerTotality` auto-prints the GOAL + the
+    3-step path to root on entry (the player stays at `~/entrance`, where
+    `./stairs` left them) PLUS a red death warning that points at Save/Load Quest
+    (TM death wipes gear + restarts fresh; a loaded save becomes the restart
+    point) with a save-scumming wink.
 - [src/rng.js](src/rng.js) + [src/generator.js](src/generator.js) - R18
   procedural dungeons (inspired by Rogue, `w:\tools\reference\rogue`). `rng.js` is a
   seeded mulberry32 (deterministic - same seed => same dungeon, the basis for

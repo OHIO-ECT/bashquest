@@ -72,6 +72,11 @@
     { n: 'chain-mail', ac: 5, gp: 150 }, { n: 'half-plate', ac: 6, gp: 300 }, { n: 'plate', ac: 8, gp: 700 }
   ];
   var SHIELDS = [{ n: 'shield', ac: 1, gp: 10 }, { n: 'large-shield', ac: 2, gp: 40 }];
+  // R44: end-game gear that exists ONLY in Totality Mode - stronger than anything
+  // in the base tables, so the post-win world has something worth plundering.
+  var TM_WEAPON = { n: 'runesteel-greatsword', d: 5, s: 6, b: 3, h: 2, gp: 1200 };
+  var TM_ARMOR = { n: 'mithril-plate', ac: 10, gp: 2000 };
+  var TM_SHIELD = { n: 'aegis', ac: 3, gp: 500 };
   var ATMOS = ['damp and echoing', 'cold as a tomb', 'thick with dust', 'lit by no torch', 'silent as the grave',
     'reeking of mildew', 'choked with cobwebs', 'carved from black rock', 'strewn with old bones', 'slick with cave-slime'];
   var SENSE = ['Something skitters in the dark.', 'Water drips somewhere far off.', 'The air tastes of iron.',
@@ -975,32 +980,96 @@
       entries.push({ path: reroot(e.path), type: e.type, content: e.content, exec: e.exec, target: e.target, owner: e.owner, mode: e.mode, group: e.group });
     });
 
-    // 2) the Ubuntu 24.04 skeleton around it
-    ['/bin', '/sbin', '/lib', '/lib64', '/dev', '/proc', '/sys', '/run', '/mnt', '/srv', '/boot',
-     '/usr', '/usr/bin', '/usr/sbin', '/usr/lib', '/usr/share', '/usr/local', '/usr/local/bin',
-     '/etc', '/etc/sudoers.d', '/var', '/var/log', '/var/lib', '/var/mail', '/tmp', '/opt', '/home'].forEach(dir);
+    // 2) the Ubuntu 24.04 skeleton (dirs) + believable system files so that
+    //    roaming the wider world turns up real content, not bare directories.
+    ['/bin', '/sbin', '/lib', '/lib64', '/dev', '/proc', '/sys', '/run', '/mnt', '/media', '/srv', '/boot',
+     '/usr', '/usr/bin', '/usr/sbin', '/usr/lib', '/usr/share', '/usr/local', '/usr/local/bin', '/usr/games',
+     '/etc', '/etc/sudoers.d', '/var', '/var/log', '/var/lib', '/var/cache', '/var/mail', '/tmp', '/opt', '/home'].forEach(dir);
     dir(TM_HOME);
     file('/etc/os-release', 'PRETTY_NAME="Ubuntu 24.04 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nHOME_URL="https://www.ubuntu.com/"\n');
     file('/etc/hostname', 'catacombs\n');
     file('/etc/passwd', 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nadventurer:x:1000:1000:Adventurer:' + TM_HOME + ':/bin/bash\n');
+    file('/etc/hosts', '127.0.0.1\tlocalhost\n127.0.1.1\tcatacombs\n::1\tlocalhost ip6-localhost\n');
+    file('/etc/fstab', '# <file system> <mount point> <type> <options> <dump> <pass>\n/dev/sda1 / ext4 errors=remount-ro 0 1\n');
+    file('/etc/group', 'root:x:0:\nsudo:x:27:\nadventurer:x:1000:\n');
     file('/var/log/syslog', 'catacombs systemd[1]: Reached target Multi-User System.\ncatacombs sudo[666]: a vast wing-beat was logged near /root, then silence.\n');
+    file('/var/log/auth.log', 'catacombs sshd[404]: Connection closed by the dark.\ncatacombs su[13]: FAILED su for root by adventurer\n');
+    file('/usr/share/doc-README', 'The catacombs run on Ubuntu now. Everything is a file; you are a file.\n');
+    file('/boot/grub-cfg', '# GRUB - boots the catacombs. Do not edit unless you ARE root.\n');
     file(TM_HOME + '/.bashrc', '# ~/.bashrc - sourced by interactive non-login shells\nexport PS1="\\u@\\h:\\w$ "\nalias ll="ls -alh"\n');
-    file(TM_HOME + '/.bash_history', 'cd entrance\nsudo cat /etc/shadow\nsu root\ncd /root\n');
+    file(TM_HOME + '/.profile', '# ~/.profile\nif [ -n "$BASH_VERSION" ]; then . ~/.bashrc; fi\n');
+    file(TM_HOME + '/.bash_history', 'cd entrance\ncat /etc/motd\nsudo cat /etc/shadow\nsu root\ncd /root\n');
     file(TM_HOME + '/scroll.txt', tmHomeScroll());
 
-    // 3) the road to root: a sudo token in the toolshed, root's word in /etc/shadow
-    dir('/opt/toolshed');
-    file('/opt/toolshed/scroll.txt', toolshedScroll());
-    exe('/opt/toolshed/sudo', toolshedSudoScript());
+    // 3) RANDOMIZED content scattered through the system (seed-driven, so every
+    //    delve into TM differs): danger, hoards, a shop, an armory, and the sudo
+    //    charm - all in random stash rooms, not fixed paths. This is what gives
+    //    Totality Mode its replayability.
+    var STASH_PARENTS = ['/opt', '/usr/local', '/usr/share', '/usr/games', '/var/lib', '/var/cache', '/srv', '/mnt'];
+    var STASH_NAMES = ['toolshed', 'depot', 'cache', 'kit', 'quartermaster', 'armory', 'vault', 'lab', 'forge',
+      'works', 'yard', 'crypt', 'hold', 'bunker', 'reliquary', 'stash', 'annex', 'cellar'];
+    var usedRooms = {};
+    function pickStash() {
+      for (var t = 0; t < 60; t++) {
+        var p = rng.pick(STASH_PARENTS) + '/' + rng.pick(STASH_NAMES);
+        if (!usedRooms[p]) { usedRooms[p] = true; dir(p); return p; }
+      }
+      return null;
+    }
+    function tmMonster(roomPath) {
+      var tier = MONSTERS.length - 1 - rng.range(0, 5);            // end-game band (top 6, tuned up)
+      if (tier < 0) tier = 0;
+      var m = MONSTERS[tier];
+      var st = { ac: m[1] + 1, hp: Math.round(m[2] * 1.3), th: m[3] + 1, dmg: Math.max(2, Math.round(m[4] * 1.3)), xp: m[5] * 2 };
+      var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;
+      exe(roomPath + '/' + slug(m[0]), monsterScript(m[0], slug(m[0]), st, reward, 15 + rng.range(0, 40), m[6]));
+    }
+    function tmLoot(roomPath) {
+      var roll = rng.range(0, 3);
+      if (roll === 0) { exe(roomPath + '/gold', goldScript(rng.range(40, 160))); }
+      else if (roll === 1) { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript('a flawless ' + g, g)); }
+      else if (roll === 2) { var w = WEAPONS[rng.range(3, WEAPONS.length - 1)]; exe(roomPath + '/' + w.n, weaponScript(w)); }
+      else { var a = ARMORS[rng.range(2, ARMORS.length - 1)]; exe(roomPath + '/' + a.n, armorScript(a)); }
+    }
+
+    // the sudo charm: a randomly-placed stash holds it (replayable location)
+    var sudoRoom = pickStash();
+    file(sudoRoom + '/scroll.txt', toolshedScroll());
+    exe(sudoRoom + '/sudo', toolshedSudoScript());
+    var sudoExe = sudoRoom + '/sudo';
+    // a shop with end-game gear, and an armory with a guaranteed TM weapon/armor/shield
+    var shopRoom = pickStash();
+    file(shopRoom + '/scroll.txt', tmShopScroll());
+    exe(shopRoom + '/shop', shopScript(rng, false));
+    var armRoom = pickStash();
+    file(armRoom + '/scroll.txt', tmArmoryScroll());
+    exe(armRoom + '/' + TM_WEAPON.n, weaponScript(TM_WEAPON));
+    exe(armRoom + '/' + TM_ARMOR.n, armorScript(TM_ARMOR));
+    exe(armRoom + '/' + TM_SHIELD.n, shieldScript(TM_SHIELD));
+    // scattered danger + hoards
+    var nStash = 5 + rng.range(0, 4);
+    for (var si = 0; si < nStash; si++) {
+      var rp = pickStash();
+      if (!rp) break;
+      file(rp + '/scroll.txt', tmStashScroll(rng));
+      if (rng.chance(0.75)) tmMonster(rp);
+      if (rng.chance(0.65)) tmLoot(rp);
+    }
+
+    // root's word of power (fixed - /etc/shadow IS always /etc/shadow, the lesson),
+    // plus a breadcrumb in /etc/motd that names the random sudo stash this delve.
     var rootpw = 'permission-' + rng.range(1000, 9999);
     fileOwned('/etc/shadow', 'root:' + rootpw + ':20089:0:99999:7:::\ndaemon:*:20089:0:99999:7:::\nadventurer:!:20089:0:99999:7:::\n', 'root', 0x180);   // 0600: only root may read
+    file('/etc/motd', tmMotd(sudoRoom));
 
-    // 4) the finale: /root (0700) -> throne -> Red Dragon Sudozar -> Sword of Root
+    // 4) the finale: /root (0700) -> a randomly-named throne room -> Sudozar
+    var throneName = rng.pick(['throne', 'sanctum', 'keep', 'demesne', 'innermost', 'holdfast']);
+    var throneRoom = '/root/' + throneName;
     dirOwned('/root', 'root', 0x1C0);                                  // 0700
-    fileOwned('/root/scroll.txt', rootScroll(), 'root', 0x180);
-    dirOwned('/root/throne', 'root', 0x1C0);
-    fileOwned('/root/throne/scroll.txt', throneScroll(), 'root', 0x180);
-    exeOwned('/root/throne/sudozar', sudozarScript(opts.dmgScale || 1), 'root', 0x1C0);
+    fileOwned('/root/scroll.txt', rootScroll(throneName), 'root', 0x180);
+    dirOwned(throneRoom, 'root', 0x1C0);
+    fileOwned(throneRoom + '/scroll.txt', throneScroll(), 'root', 0x180);
+    exeOwned(throneRoom + '/sudozar', sudozarScript(opts.dmgScale || 1), 'root', 0x1C0);
 
     var users = {}; for (var u in base.meta.users) users[u] = base.meta.users[u];
     users.root = rootpw;
@@ -1010,6 +1079,7 @@
       meta: {
         totality: true, seed: (seed >>> 0), home: TM_HOME, homeRoom: TO,
         rootpw: rootpw, sword: 'sword-of-root',
+        sudoRoom: sudoRoom, sudoExe: sudoExe, throneRoom: throneRoom,
         amuletPath: reroot(base.meta.amuletPath), users: users,
         gate: base.meta.gate ? { room: reroot(base.meta.gate.room), user: base.meta.gate.user, pw: base.meta.gate.pw, reward: base.meta.gate.reward } : null,
         inner: base.meta
@@ -1023,22 +1093,48 @@
       'system. Your old delve survives as a child of home:\n\n' +
       '    ' + hi('cd entrance') + '   the dungeon you know, every room intact\n' +
       '    ' + hi('cd /') + '         the root of the world, now UNSEALED\n\n' +
-      'Roam it like any Linux box:  ' + hi('ls /') + '  shows  bin  etc  home  opt  root  usr  var .\n\n' +
+      'Roam it like any Linux box -- ' + hi('ls /') + ' , then dig through  /opt  /usr  /var\n' +
+      ' /srv  for hoards, foes, a shop, and an armory. It is bigger and meaner\n' +
+      'than the dungeon, so come well-armed; the gear up here is far finer.\n\n' +
       'YOUR QUEST: claim the  Sword of Root , locked in  /root , the lair of the\n' +
       'superuser. The door bars you ( ' + hi('cd /root') + '  is Permission denied ), for\n' +
       'only  root  may enter, and root is the Red Dragon  Sudozar , Lord of\n' +
       'Permissions.\n\n' +
-      'To pass, you must BECOME root. Two arts will carry you there:\n\n' +
-      '  1.  ' + hi('sudo') + '  borrows the hand of root for a single command. Find the sudo\n' +
-      '      token in  /opt/toolshed  (or buy the Crown of Sudo at a shop).\n' +
-      '  2.  Here, the word of power of root is written where only root may read\n' +
-      '      it:  /etc/shadow . Read it AS root, then  ' + hi('su root') + '  with what you find.\n\n' +
-      'Then walk into  /root , face Sudozar upon its throne, and take the Sword.\n';
+      'To pass, you must BECOME root:\n\n' +
+      '  1.  Find a  sudo  charm hidden somewhere in the system. The last admin\n' +
+      '      left one behind -- read  ' + hi('cat /etc/motd') + '  to learn where. Run it.\n' +
+      '  2.  ' + hi('sudo cat /etc/shadow') + '  to read root\'s word of power.\n' +
+      '  3.  ' + hi('su root') + '  with that word, then  ' + hi('cd /root') + '  and slay Sudozar.\n';
+  }
+  function tmMotd(sudoRoom) {
+    return '#######################################################\n' +
+      '#  catacombs  -  Ubuntu 24.04 LTS                      #\n' +
+      '#######################################################\n\n' +
+      'Last sysadmin notes (this login was lost to the dark):\n\n' +
+      ' * The Sword of Root is sealed in  /root . Only root may enter.\n' +
+      ' * I left a spare  sudo  charm in  ' + sudoRoom + ' .  Run it ( ' + hi('./sudo') + ' ).\n' +
+      ' * root\'s password is written in  /etc/shadow  -- sudo can read it.\n' +
+      ' * Then:  su root ,  cd /root , and may the kernel keep you.\n';
+  }
+  function tmShopScroll() {
+    return 'A back-alley SHOP, half data-centre and half pawn-shop, its racks heavy\n' +
+      'with second-hand gear far finer than anything in the dungeon below.\n\n' +
+      'Trade here:  ' + hi('./shop') + '   (spend the gold you plunder up here).\n';
+  }
+  function tmArmoryScroll() {
+    return 'An ARMORY, left by adventurers who never made it to /root. Take what you\n' +
+      'can carry -- you will need every edge against Sudozar.\n\n' +
+      'Look:  ' + hi('ls') + ' , then lift a piece:  ' + hi('./<name>') + ' .\n';
+  }
+  function tmStashScroll(rng) {
+    return 'A ' + rng.pick(['storeroom', 'cache', 'side-vault', 'maintenance bay', 'supply closet', 'sub-level', 'disused lab']) +
+      ' off the main path, ' + rng.pick(ATMOS) + '. ' + rng.pick(SENSE) + '\n\n' +
+      'See what is here:  ' + hi('ls') + '\n';
   }
   function toolshedScroll() {
-    return 'A cramped TOOLSHED off the main path, reeking of oil and cold iron.\n' +
-      'Some administrator left their tools here in a great hurry.\n\n' +
-      'Among the clutter rests a  sudo  token. Take it:  ' + hi('./sudo') + '\n' +
+    return 'A cramped stash off the main path, reeking of oil and cold iron. Some\n' +
+      'administrator left their tools here in a great hurry.\n\n' +
+      'Among the clutter rests a  sudo  charm. Take it:  ' + hi('./sudo') + '\n' +
       'With it you may run a single command as root at a time ( ' + hi('sudo <command>') + ' ).\n';
   }
   function toolshedSudoScript() {
@@ -1048,10 +1144,10 @@
       'echo -e "Try it on what only root may read:  \\e[1;33msudo cat /etc/shadow\\e[0m"\n' +
       'rm -f "$0"\n';
   }
-  function rootScroll() {
+  function rootScroll(throneName) {
     return 'THE LAIR OF ROOT. You stand where only the superuser may stand.\n\n' +
-      'The air is hot and stinks of sulphur. Ahead, a  throne  room glows red.\n' +
-      'Go on:  ' + hi('cd throne') + '\n';
+      'The air is hot and stinks of sulphur. Ahead, the  ' + throneName + '  glows red.\n' +
+      'Go on:  ' + hi('cd ' + throneName) + '\n';
   }
   function throneScroll() {
     return 'THE THRONE OF PERMISSIONS. Coiled upon a mountain of revoked keys sits\n' +

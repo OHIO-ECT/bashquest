@@ -70,12 +70,27 @@
     NS.terminal.sys('Read the entrance with  ' + cmd('cat scroll.txt') + ' , then  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
   // R44: the Totality Mode banner - shown on entering TM and on a TM death-reset.
+  // It auto-prints the GOAL and the step-by-step path to root, since the player
+  // is dropped at ~/entrance (where ./stairs left them), not on the ~ scroll.
   function bannerTotality(meta, clearScreen) {
     if (clearScreen && NS.terminal) NS.terminal.clear();
     NS.terminal.banner(ASCII_BANNER);
     NS.terminal.sys('\x1b[1;33mTOTALITY MODE\x1b[0m   the walls of the world have fallen.');
-    NS.terminal.sys('Your delve survives as  ~/entrance . The system is open now:  ' + cmd('cd /') + '  to roam it.');
-    NS.terminal.sys('Read your charge:  ' + cmd('cd ~') + ' , then  ' + cmd('cat scroll.txt') + ' . Seek the Sword of Root in  /root .');
+    NS.terminal.sys('Your delve survives as  ~/entrance . The whole system is open:  ' + cmd('cd /') + '  to roam it,');
+    NS.terminal.sys('and dig through  /opt  /usr  /var  /srv  for foes, hoards, a shop, and an armory.');
+    NS.terminal.sys('');
+    NS.terminal.sys('\x1b[1mGOAL:\x1b[0m  claim the Sword of Root in  /root  by slaying the Red Dragon Sudozar.');
+    NS.terminal.sys('/root admits only root, so you must BECOME root:');
+    NS.terminal.sys('  1.  Find a  sudo  charm in the system  (' + cmd('cat /etc/motd') + '  says where) and run it.');
+    NS.terminal.sys('  2.  ' + cmd('sudo cat /etc/shadow') + '   reveals root\'s password.');
+    NS.terminal.sys('  3.  ' + cmd('su root') + ' , then  ' + cmd('cd /root') + ' , then  ' + cmd('./sudozar') + ' .');
+    NS.terminal.sys('Recall this any time with  ' + cmd('quest') + '  or  ' + cmd('cat ~/scroll.txt') + ' .');
+    NS.terminal.sys('');
+    NS.terminal.sys('\x1b[1;31mDEATH IS HARSHER HERE:\x1b[0m  falling wipes your hard-won gear and restarts you fresh.');
+    NS.terminal.sys('So before any fight you doubt, SAVE:  Menu > \x1b[1mSave/Load Quest\x1b[0m > \x1b[1mSave Quest\x1b[0m');
+    NS.terminal.sys('downloads your whole run, and \x1b[1mLoad Quest\x1b[0m brings it back if it all goes wrong.');
+    NS.terminal.sys('(A loaded save even becomes your new restart point.) Save scummers are a noble');
+    NS.terminal.sys('and ancient people; nobody up here is judging.');
     NS.terminal.sys('');
     NS.terminal.sys('You stand at  ~/entrance .  Cast  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
@@ -239,7 +254,7 @@
     if (current.totality) {
       line = NS.state.hasItem('sword-of-root')
         ? 'The Sword of Root is yours and the whole system bows to you. The Totality is won.'
-        : 'Claim the Sword of Root in  /root . Become root to enter:  ' + cmd('sudo') + '  to read  /etc/shadow , then  ' + cmd('su root') + ' , then face Sudozar.';
+        : 'Claim the Sword of Root in  /root . Become root: find a  sudo  charm ( ' + cmd('cat /etc/motd') + '  says where), run it, then  ' + cmd('sudo cat /etc/shadow') + ' , then  ' + cmd('su root') + ' , then slay Sudozar.';
     } else if (current.random) {
       line = NS.state.hasItem('amulet')
         ? 'You hold the Amulet of Bash! Climb back to the entrance and run  ' + cmd('./stairs') + '  to escape.'
@@ -406,6 +421,11 @@
     enterTotality: enterTotality,
     isTotality: function () { return !!current.totality; },
     rootpw: function () { return current.rootpw || null; },
+    // R44: where this delve's randomized finale pieces landed (for the UX + tests)
+    tmInfo: function () {
+      var m = current.meta || {};
+      return { sudoRoom: m.sudoRoom || null, sudoExe: m.sudoExe || null, throneRoom: m.throneRoom || null, rootpw: current.rootpw || null };
+    },
     homeRoom: function () { return current.homeRoom || NS.state.ENTRANCE; },
     reset: reset, banner: bannerStarter,
     printStatus: printStatus, printQuest: printQuest, printBestiary: printBestiary, bestiaryList: bestiaryList,

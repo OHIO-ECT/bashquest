@@ -795,38 +795,56 @@
     check('tm-home', S.session.cwd === '/home/adventurer/entrance' && S.session.env.HOME === '/home/adventurer');
     check('tm-ubuntu-tree', V.isDirPath('/bin', {}) && V.isDirPath('/etc', {}) && V.isDirPath('/usr', {}) && V.isDirPath('/var', {}) && V.isDirPath('/root', {}));
     check('tm-dungeon-nested', V.exists('/home/adventurer/entrance/scroll.txt', {}) && V.exists('/home/adventurer/entrance/stairs', {}));
+    // R44: finale pieces sit at RANDOMIZED, seed-driven locations (replayable) -
+    // same seed reproduces them, different seeds move them.
+    var tA = NS.generator.totality(101), tB = NS.generator.totality(202), tC = NS.generator.totality(101);
+    check('tm-loc-deterministic', tA.meta.sudoRoom === tC.meta.sudoRoom && tA.meta.throneRoom === tC.meta.throneRoom);
+    check('tm-loc-randomized', /^\/(opt|usr|var|srv|mnt)\//.test(tA.meta.sudoRoom) &&
+      (tA.meta.sudoRoom !== tB.meta.sudoRoom || tA.meta.throneRoom !== tB.meta.throneRoom));
+    // the system is POPULATED: a TM armory weapon, a shop outside the dungeon, a foe
+    check('tm-populated',
+      tA.entries.some(function (e) { return /\/runesteel-greatsword$/.test(e.path); }) &&
+      tA.entries.some(function (e) { return /\/shop$/.test(e.path) && e.path.indexOf('/home/adventurer/entrance') !== 0; }) &&
+      tA.entries.some(function (e) { return /MHP=\d/.test(e.content || '') && /^\/(opt|usr|var|srv|mnt)\//.test(e.path); }));
+    // the LIVE delve: a /etc/motd breadcrumb names the random charm room, and the
+    // entry banner auto-prints the goal + the path to root
+    var tm = NS.game.tmInfo();
+    check('tm-motd-breadcrumb', V.readFile('/etc/motd', {}).ok && V.readFile('/etc/motd', {}).content.indexOf(tm.sudoRoom) >= 0);
+    check('tm-banner-goal', /GOAL:/.test(outText()) && /sudo cat \/etc\/shadow/.test(outText()) && /su root/.test(outText()));
+    // and it WARNS about the harsher death rules + points at Save/Load (with a wink)
+    check('tm-banner-warn', /DEATH IS HARSHER|wipes your hard-won gear/.test(outText()) && /Save Quest/.test(outText()) && /scummer/i.test(outText()));
     // in TM the seal is lifted - cd / works
     await T.submit('cd /');
     check('tm-cd-root-ok', S.session.cwd === '/');
     // /root is permission-locked (owner root, 0700) until you BECOME root
     var sRootLock = await seg('cd /root');
     check('tm-root-locked', /Permission denied/.test(sRootLock) && S.session.cwd === '/');
-    // gain sudo from the toolshed; /etc/shadow is unreadable until read AS root
-    await T.submit('cd /opt/toolshed');
+    // gain sudo from the (random) charm room; /etc/shadow is unreadable until read AS root
+    await T.submit('cd ' + tm.sudoRoom);
     await T.submit('./sudo');
-    check('tm-sudo-token', S.session.sudoer === true && !V.exists('/opt/toolshed/sudo', {}));
+    check('tm-sudo-token', S.session.sudoer === true && !V.exists(tm.sudoExe, {}));
     var sShadowLock = await seg('cat /etc/shadow');
     check('tm-shadow-locked', /Permission denied/.test(sShadowLock));
     var rootpw = NS.game.rootpw();
     var sShadow = await seg('sudo cat /etc/shadow');
     check('tm-shadow-sudo', !!rootpw && sShadow.indexOf('root:' + rootpw) >= 0);
-    // su root with the recovered word of power, then walk into the throne
+    // su root with the recovered word of power, then walk into the (random) throne
     var suP = T.submit('su root'); await delay(20); await T.submit(rootpw); await suP;
     check('tm-became-root', S.session.user === 'root');
-    await T.submit('cd /root/throne');
-    check('tm-throne', S.session.cwd === '/root/throne');
+    await T.submit('cd ' + tm.throneRoom);
+    check('tm-throne', S.session.cwd === tm.throneRoom);
     // slay the Red Dragon Sudozar (big stick + auto) -> Sword of Root + ending
     await T.submit('export HP=99999'); await T.submit('export MAXHP=99999'); await T.submit('export ATK=20');
     await T.submit('bq-equip weapon excalibur 6 8 5 6');
     var dragonP = T.submit('./sudozar'); await delay(40); await T.submit('auto');
     for (var dk = 0; dk < 800; dk++) {
-      if (!V.exists('/root/throne/sudozar', {})) break;
+      if (!V.exists(tm.throneRoom + '/sudozar', {})) break;
       if (S.hp() != null && S.hp() <= 0) break;
       await delay(20);
     }
     await dragonP.catch(function () {});
-    check('tm-sword-of-root', S.hasItem('sword-of-root') && !V.exists('/root/throne/sudozar', {}) &&
-      V.exists('/root/throne/carcass', {}));
+    check('tm-sword-of-root', S.hasItem('sword-of-root') && !V.exists(tm.throneRoom + '/sudozar', {}) &&
+      V.exists(tm.throneRoom + '/carcass', {}));
     check('tm-victory-window', !document.getElementById('bq-modal').hidden &&
       document.getElementById('bq-modal-title-text').textContent === 'The Sword of Root' &&
       /Sudozar|Sword of Root/.test(document.getElementById('bq-modal-body').innerHTML));
@@ -879,14 +897,15 @@
     // world AND the TM flag (cd-seal stays lifted, home stays under ~).
     NS.game.enterTotality();
     await delay(20);
-    await T.submit('cd /opt/toolshed'); await T.submit('./sudo');
+    var tmSudoRoom = NS.game.tmInfo().sudoRoom;
+    await T.submit('cd ' + tmSudoRoom); await T.submit('./sudo');
     var tmCode = await NS.game.saveState();
     NS.game.newRandom({ seed: 5, preset: 'casual' });            // disrupt: leaves TM
     await delay(20);
     check('tm-save-disrupt', NS.game.isTotality() === false && S.session.totality === false);
     var tlr = await NS.game.loadState(tmCode);
     check('tm-save-restores', !!(tlr && tlr.ok) && NS.game.isTotality() === true && S.session.totality === true &&
-      S.session.cwd === '/opt/toolshed' && V.isDirPath('/root', {}) && S.session.sudoer === true);
+      S.session.cwd === tmSudoRoom && V.isDirPath('/root', {}) && S.session.sudoer === true);
 
     finish(log, null);
   }
