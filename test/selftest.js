@@ -100,7 +100,7 @@
     check('statue-defeated', V.exists('/entrance/cellar/armoury/chamber/rubble', {}) && !V.exists('/entrance/cellar/armoury/chamber/statue', {}));
     // R36: combat is d20-vs-AC with HP attrition; each round shows a HP summary
     var sfText = outText().slice(sfStart);
-    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /Your HP \d+\/\d+/.test(sfText) && /Guardian HP \d+\/\d+/.test(sfText));
+    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /Your HP \d+\/\d+/.test(sfText) && /Stone Sentinel HP \d+\/\d+/.test(sfText));
 
     if (V.exists('/entrance/cellar/armoury/chamber/treasure', {})) {
       await T.submit('./treasure');
@@ -215,7 +215,7 @@
     function maxFanout(entries) {
       var kids = {};
       entries.forEach(function (e) {
-        if (e.type === 'dir' && !/\/vault$/.test(e.path)) {
+        if (e.type === 'dir' && !/\/(vault|cache|strongroom)$/.test(e.path)) {   // R31 trial sub-vaults excluded
           var parent = e.path.slice(0, e.path.lastIndexOf('/')) || '/';
           kids[parent] = (kids[parent] || 0) + 1;
         }
@@ -233,7 +233,7 @@
       g.entries.forEach(function (e) { if (e.type === 'dir') { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
       var shallow = 0, deep = 0, mid = maxD / 2;
       g.entries.forEach(function (e) {
-        if (e.type !== 'dir' || /\/vault$/.test(e.path)) return;
+        if (e.type !== 'dir' || /\/(vault|cache|strongroom)$/.test(e.path)) return;   // R31 trial sub-vaults excluded
         var d = e.path.split('/').length - 2;
         if (d <= 0) return;
         if (d <= mid) shallow++; else deep++;
@@ -390,6 +390,35 @@
     var sCat = await seg('cat /entrance/lockbox/secret');
     check('cat-perm', /Permission denied/.test(sCat) && !/XYZZY/.test(sCat));
 
+    // ── R31: group perms + the two trial-unlock methods ─────────────────
+    await T.submit('cd /entrance');
+    // (a) a chown-seal: a folder owned by a phantom at 0700 is unreachable
+    // until a beaten trial hands it to you.
+    NS.vfs.mkdirp('/entrance/seal-a', {}); NS.vfs.writeFile('/entrance/seal-a/loot', 'AAA', {});
+    NS.vfs.chown('/entrance/seal-a', 'phantom', {}); NS.vfs.chmod('/entrance/seal-a', 448, {});   // 0700
+    var sSealA = await seg('cd seal-a');
+    check('seal-chown-locked', /Permission denied/.test(sSealA) && S.session.cwd === '/entrance');
+    await T.submit('bq-unlock chown seal-a'); await T.submit('cd seal-a');
+    check('seal-chown-opens', S.session.cwd === '/entrance/seal-a');
+    await T.submit('cd /entrance');
+    // (b) a guild-seal: a folder with ONLY group rwx (0070), opened by joining
+    NS.vfs.mkdirp('/entrance/seal-b', {}); NS.vfs.writeFile('/entrance/seal-b/loot', 'BBB', {});
+    NS.vfs.chown('/entrance/seal-b', 'phantom', {}); NS.vfs.chgrp('/entrance/seal-b', 'ironguild', {});
+    NS.vfs.chmod('/entrance/seal-b', 56, {});   // 0070: group rwx, owner/other nothing
+    var sSealB = await seg('cd seal-b');
+    check('seal-guild-locked', /Permission denied/.test(sSealB));
+    await T.submit('bq-join ironguild'); await T.submit('cd seal-b');
+    check('seal-guild-opens', S.session.cwd === '/entrance/seal-b');
+    var sGroups = (await seg('groups')).replace('groups', '');   // unglue echoed cmd from output
+    check('groups-cmd', /\bironguild\b/.test(sGroups) && /\badventurer\b/.test(sGroups));
+    await T.submit('cd /entrance');
+    // the generator plants a multi-challenge trial: a guardian whose victory
+    // runs an unlock hook, guarding a sealed sub-vault (owner/group locked).
+    var trial = NS.generator.generate(77, { depth: 8, branch: 0.6 });
+    var unlockFoe = trial.entries.filter(function (e) { return /bq-unlock chown|bq-join /.test(e.content || ''); });
+    var sealedDir = trial.entries.filter(function (e) { return e.type === 'dir' && /\/(cache|strongroom)$/.test(e.path) && (e.owner || e.group); });
+    check('trial-generated', unlockFoe.length >= 1 && sealedDir.length >= 1);
+
     // ── R30: spellbook (basics known, grimoire lists all, learning adds) ─
     NS.game.newRandom({ seed: 9, preset: 'casual' });
     await delay(20);
@@ -428,12 +457,32 @@
       var pp = T.submit('.' + heal.path.slice(heal.path.lastIndexOf('/')));
       await delay(30); await T.submit('y'); await pp.catch(function () {});
       check('potion-heals-hp', S.hp() > 10);
+      // R41: the same potion can instead be POCKETED (effect hidden) then drunk later
+      NS.game.newRandom({ seed: 123, depth: 9, branch: 0.5 });
+      await delay(20);
+      await T.submit('cd ' + proom); await T.submit('export HP=10');
+      var pname = heal.path.slice(heal.path.lastIndexOf('/') + 1);
+      var tkp = T.submit('./' + pname); await delay(30); await T.submit('t'); await tkp.catch(function () {});
+      check('potion-pocketed', S.hasItem(pname) && !V.exists(heal.path, {}) && S.hp() === 10);
+      var sDrink = await seg('drink ' + pname);
+      check('potion-drink-later', S.hp() > 10 && !S.hasItem(pname));
+      // R41: gems and the like sell for DIFFERENT values (ruby 50, diamond 60)
+      await T.submit('export GOLD=0'); await T.submit('export I=ruby,diamond');
+      await T.submit('bq-sell ruby');
+      check('sell-gem-value', (parseInt(S.session.env.GOLD, 10) || 0) === 50 && !S.hasItem('ruby'));
+      await T.submit('bq-sell diamond');
+      check('sell-gem-varies', (parseInt(S.session.env.GOLD, 10) || 0) === 110 && !S.hasItem('diamond'));
     }
 
     // R36: generated monsters carry d20 stats (AC, HP pool, to-hit roll)
     var gmon = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries
       .filter(function (e) { return /MHP=\d/.test(e.content || '') && /RANDOM % 20/.test(e.content || ''); })[0];
     check('monster-d20-stats', !!gmon && /vs AC \d/.test(gmon.content));
+    // R33: a roster foe wears a bash-flavoured fun name (a hyphenated slug file)
+    // and announces the original Rogue creature as its (type).
+    var gfoe = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries
+      .filter(function (e) { return /MHP=\d/.test(e.content || '') && /\/[a-z]+-[a-z-]+$/.test(e.path); })[0];
+    check('monster-fun-name', !!gfoe && /\([a-z][a-z ]*\) bars your way/.test(gfoe.content || ''));
     // R34: generated gold drops increment the numeric $GOLD total
     var ggold = NS.generator.generate(7, { depth: 8, branch: 0.5 }).entries
       .filter(function (e) { return /let GOLD=GOLD\+\d/.test(e.content || ''); })[0];
@@ -540,6 +589,8 @@
     var histText = NS.menu.buildHistoryText();
     check('history-download', /# Bashquest command history/.test(histText) && /man ls/.test(histText) &&
       !!document.querySelector('#bq-menu [data-act="download-history"]'));
+    // R17: a Docs entry in the hamburger menu (opens docs/index.html)
+    check('docs-menu', !!document.querySelector('#bq-menu [data-act="docs"]'));
 
     // rest at the entrance: a blank Enter heals 1 HP, rate-limited to 1/sec
     NS.game.startStarter(); await delay(20);
@@ -550,6 +601,41 @@
     check('rest-rate-limit', S.hp() === 6);
     await T.submit('cd cellar'); await T.submit('');   // not the entrance -> no heal
     check('rest-only-entrance', S.hp() === 6);
+
+    // ── R41/R42/R43: Spell-Mastery shop + interactive gating ────────────
+    NS.game.newRandom({ seed: 2024, preset: 'normal', mastery: true });
+    await delay(20);
+    check('mastery-on', S.session.gated === true && V.exists('/entrance/shop', {}));
+    // R43: a typed pipe is refused until the feat is bought (script-side pipes
+    // are untouched -- proven by running the shop, which pipes internally)
+    var gPipe = await seg('echo hi | wc -l');
+    check('gate-pipe-blocked', /metamagic feat/.test(gPipe) && !/\b1\b/.test(gPipe.replace(/echo hi \| wc -l/, '')));
+    var gLsa = await seg('ls -a');
+    check('gate-flag-blocked', /heightening for/.test(gLsa) && !/scroll\.txt/.test(gLsa.replace(/ls -a/, '')));
+    var bShop = outText().length;
+    var shopP2 = T.submit('./shop'); await delay(20);
+    var bEnter = outText().length;
+    await T.submit(''); await delay(20);                  // Enter alone is a no-op: the shop stays open + redraws
+    var afterEnter = outText().slice(bEnter);
+    check('shop-enter-noop', /Non-rotating Stock/.test(afterEnter) && !/step away/.test(afterEnter));
+    await T.submit('q'); await shopP2.catch(function () {});
+    var shopOut = outText().slice(bShop);
+    check('script-not-gated', /Rotating Stock/.test(shopOut) && S.session.env.GOLD != null);
+    // R41: rotating stock (weapons/armor/shield/scroll) with a green countdown header,
+    // and a separate Non-rotating Stock section
+    check('shop-rotating-gear', /Rotating Stock: \d+:\d\d/.test(shopOut) && /Non-rotating Stock:/.test(shopOut) && /\+\d+ AC/.test(shopOut));
+    // buy the feat + heightening; now they weave for the player
+    await T.submit('bq-feat pipe'); await T.submit('bq-heighten ls a');
+    var gPipe2 = await seg('echo hi | wc -l');
+    check('gate-pipe-bought', /\b1\b/.test(gPipe2.replace(/echo hi \| wc -l/, '')));
+    var gLsa2 = await seg('ls -a');
+    check('gate-flag-bought', /\bshop\b/.test(gLsa2));
+    // R41: sudo is refused until purchased, then runs one command as root
+    var gSudo = await seg('sudo whoami');
+    check('sudo-refused', /not in the sudoers/.test(gSudo));
+    await T.submit('bq-sudoer');
+    var gSudo2 = await seg('sudo whoami');
+    check('sudo-granted', /\broot\b/.test(gSudo2.replace('sudo whoami', '')) && S.session.user === 'adventurer');
 
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();

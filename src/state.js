@@ -48,6 +48,13 @@
     userStack: [],       // R24: previous users, for returning
     users: {},           // R24: credential store user->password (seeded per dungeon)
     spells: null,        // R30: the set of known spell names (null until seeded)
+    groups: {},          // R31: the adventurer's group memberships (won by beating trials)
+    potions: {},         // R41: pocketed potions -> hidden effect {hp,harmful,msg}, until drunk
+    shopGear: null,      // R41: the shop's current rotating gear stock (recomputed on render)
+    gated: false,        // R42/R43: Spell-Mastery mode (opt-in; gates power flags + operators on INTERACTIVE input)
+    feats: {},           // R43: owned metamagic feats (pipe/chain/redirect/cmdsub/glob)
+    heightenings: {},    // R42: owned command power-flags, keyed "cmd:flag"
+    sudoer: false,       // R41: bought  sudo  at the shop (run one command as root)
     listeners: []
   };
 
@@ -60,6 +67,13 @@
     session.userStack = [];
     session.users = {};
     session.spells = null;
+    session.groups = {};            // R31: re-seeded per delve by game.afterLoad
+    session.potions = {};           // R41: pocketed-potion effects, fresh each delve
+    session.shopGear = null;
+    session.gated = false;          // R42/R43: re-applied per dungeon by game.afterLoad
+    session.feats = {};
+    session.heightenings = {};
+    session.sudoer = false;
     session.generation++;
     // history is deliberately preserved across a reset (it lives in the terminal too)
     emit();
@@ -86,6 +100,12 @@
     return isNaN(n) ? null : n;
   }
 
+  // R42/R43: when Spell-Mastery mode is OFF, everything is permitted. When ON,
+  // a metamagic feat / command heightening must be OWNED (bought at a shop or
+  // found). These short-circuit so non-mastery dungeons are wholly unaffected.
+  function hasFeat(key) { return !session.gated || !!(session.feats && session.feats[key]); }
+  function hasHeighten(cmd, flag) { return !session.gated || !!(session.heightenings && session.heightenings[cmd + ':' + flag]); }
+
   // change-notification (HUD subscribes)
   function emit() {
     for (var i = 0; i < session.listeners.length; i++) {
@@ -102,6 +122,8 @@
     inventory: inventory,
     hasItem: hasItem,
     hp: hp,
+    hasFeat: hasFeat,
+    hasHeighten: hasHeighten,
     emit: emit,
     onChange: onChange
   };

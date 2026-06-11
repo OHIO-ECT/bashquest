@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bashquest - Faculty Guide and Reference</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<header class="page-header">
+  <a class="back-link" href="index.html">&larr; Documentation home</a>
+  <h1>Faculty Guide and Reference</h1>
+  <p class="subtitle">Running Bashquest in a class, plus a full reference to every command and mechanic.</p>
+</header>
+
+<nav class="toc">
+  <details open>
+    <summary>On this page</summary>
+    <ul>
+      <li><a href="#teaches">What it teaches</a></li>
+      <li><a href="#deploy">Where it runs</a></li>
+      <li><a href="#newquest">New Quest and difficulty</a></li>
+      <li><a href="#mastery">Spell Mastery mode</a></li>
+      <li><a href="#codes">Adventure Codes</a></li>
+      <li><a href="#grading">Grading: command history</a></li>
+      <li><a href="#menu">The menu and settings</a></li>
+      <li><a href="#mechanics">Mechanics reference</a></li>
+      <li><a href="#commands">Command reference</a></li>
+      <li><a href="#notes">Notes and limits</a></li>
+    </ul>
+  </details>
+</nav>
+
+<main class="doc-body">
+
+<h2 id="teaches">What it teaches</h2>
+<p>Bashquest is a teaching tool disguised as a game. Progress <em>is</em> command-line fluency: a student cannot advance without using the shell correctly. By the end of a delve a player has practised, in context:</p>
+<ul>
+  <li><strong>Navigation and inspection</strong> - <code>ls</code> (with <code>-F</code>, <code>-a</code>, <code>-l</code>), <code>cd</code>, <code>pwd</code>, <code>cat</code>, <code>tree</code>, <code>find</code>.</li>
+  <li><strong>Files and pipes</strong> - <code>cp</code>, <code>mv</code>, <code>rm</code>, <code>touch</code>, <code>mkdir</code>, <code>grep</code>, <code>sed</code>, <code>cut</code>, <code>wc</code>, <code>sort</code>, redirection (<code>&gt;</code> <code>&gt;&gt;</code> <code>&lt;</code>), and the pipe (<code>|</code>).</li>
+  <li><strong>Permissions and identity</strong> - <code>chmod</code>, <code>chown</code>, <code>chgrp</code>, <code>whoami</code>, <code>groups</code>, <code>su</code>, and a teaching <code>sudo</code>.</li>
+  <li><strong>Links and encoding</strong> - <code>ln -s</code> symlinks, <code>base64</code>, <code>sha256sum</code>.</li>
+  <li><strong>Scripting ideas</strong> - variables (<code>$HP</code>, <code>$I</code>, <code>$GOLD</code>), <code>echo</code>, arithmetic, and the read-evaluate loop that every encounter is built from.</li>
+</ul>
+
+<h2 id="deploy">Where it runs</h2>
+<p>Bashquest is a single web app with no build step and no server-side state. It is deployed at <a href="https://www.its.ohio.edu/tools/bashquest" target="_blank" rel="noopener noreferrer">its.ohio.edu/tools/bashquest</a> and also runs from a local copy. A page reload always resets to a fresh dungeon (handy for a clean start each class). Only the colour theme and high-visibility setting persist between sessions.</p>
+
+<h2 id="newquest">New Quest and difficulty</h2>
+<p>The menu's <strong>New Quest</strong> opens a setup screen. Pick a difficulty, then <em>Begin the Delve</em>.</p>
+<table>
+  <tr><th>Difficulty</th><th>Floors</th><th>Character</th></tr>
+  <tr><td>Casual</td><td>5</td><td>Nearly a straight path, timid foes, plentiful loot. Best for a first session.</td></tr>
+  <tr><td>Normal</td><td>7</td><td>A few forks, a fair fight. The boot default.</td></tr>
+  <tr><td>Hard</td><td>9</td><td>A winding maze, fiercer foes, leaner loot.</td></tr>
+  <tr><td>Brutal</td><td>11</td><td>A thicket of dead ends, savage foes, scarce loot.</td></tr>
+  <tr><td>Extreme</td><td>13</td><td>A labyrinth. Death around every corner.</td></tr>
+  <tr><td>Custom</td><td>1-15</td><td>A sandbox: choose depth, foe damage, and starting HP yourself.</td></tr>
+</table>
+<p>Booting the game (or reloading) starts a fresh Normal dungeon immediately, with no modal - a frictionless start for students who just want to play.</p>
+
+<h2 id="mastery">Spell Mastery mode</h2>
+<p>The setup screen has a <strong>Spell Mastery</strong> checkbox (off by default). With it on, the adventurer starts limited and <em>earns</em> command power, which is excellent for a structured lesson where you want students to discover composition rather than be handed it.</p>
+<ul>
+  <li><strong>Free from the start</strong> - bare commands and the most forgiving forms: <code>ls</code>, <code>ls -F</code>, <code>grep &lt;pattern&gt; &lt;file&gt;</code>, <code>find -name</code>, <code>sed s///</code>, and sequencing with <code>;</code>.</li>
+  <li><strong>Metamagic feats, bought at a shop</strong> - the pipe <code>|</code>, conditional chaining <code>&amp;&amp;</code> / <code>||</code>, redirection <code>&gt;</code> <code>&gt;&gt;</code> <code>&lt;</code>, command substitution <code>$()</code>, and globbing <code>*</code> <code>?</code>.</li>
+  <li><strong>Command heightenings, bought at a shop</strong> - the power switches: <code>grep -i/-n/-v/-o/-c</code>, <code>ls -l/-a</code>, <code>find -type/-maxdepth</code>, <code>sed -i</code>, and more.</li>
+</ul>
+<p>Gating applies <strong>only to what a student types</strong>. The dungeon's own scripts run unrestricted, so nothing breaks. Off-mode (and the default boot) is wholly unrestricted, so existing labs are unaffected.</p>
+
+<h2 id="codes">Adventure Codes</h2>
+<p>Every random dungeon has a 12-character <strong>Adventure Code</strong> (shown at the entrance, in <code>status</code>, and in the header widget with a copy button). Because the generator is deterministic in its seed, entering a code rebuilds the <em>identical</em> dungeon. Hand the same code to a whole class and everyone races the same maze; collect codes back to see exactly what each student played. Decoding is forgiving of case and dashes.</p>
+<blockquote><p>An Adventure Code captures the maze and difficulty. Spell Mastery is a per-session choice that rides alongside the code, not inside it - tick the box yourself when you enter someone else's code if you want the limited mode.</p></blockquote>
+
+<h2 id="grading">Grading: command history</h2>
+<p>The menu's <strong>Download History</strong> saves the student's full, numbered command history as a <code>.txt</code> file, with a header carrying the date and the Adventure Code. Have students download and submit it, and you can read exactly which commands they used to solve each puzzle. The same list is available in-game with the <code>history</code> command, and <code>history &gt; log.txt</code> writes it to a file inside the dungeon.</p>
+
+<h2 id="menu">The menu and settings</h2>
+<ul>
+  <li><strong>New Quest</strong> - the difficulty and Adventure Code setup screen.</li>
+  <li><strong>Play Bashcrawl Quest</strong> - a hand-authored starter dungeon with a fixed, guided set of puzzles (a gentle, repeatable tour rather than a random delve).</li>
+  <li><strong>Show Quest / Show Status</strong> - print the current goal and character sheet.</li>
+  <li><strong>Download History</strong> - the grading artifact above.</li>
+  <li><strong>Settings</strong> - Dark Mode (Auto / Dark / Light), High Visibility (large, high-contrast type for projection or low vision), Status Panel on/off, and Clear All Local Data.</li>
+  <li><strong>Getting Started / About / Docs</strong> - the in-app primer, credits, and this documentation.</li>
+</ul>
+
+<h2 id="mechanics">Mechanics reference</h2>
+<h3>Floors, rooms, and the goal</h3>
+<p>A delve is a stack of <strong>floors</strong>; each floor is a set of sibling <strong>rooms</strong> off a landing, exactly one of which is the stairs down. The deepest floor holds the Amulet of Bash. Take it and climb back to <code>./stairs</code> at the entrance to win.</p>
+<h3>Combat</h3>
+<p>Every fight is dice-based (d20 to hit versus armour class, then weapon damage versus an HP pool). Weapons raise your attack and damage; armour and shields raise your armour class; experience raises your level, max HP, and to-hit. Type <code>auto</code> to auto-resolve a fight, or <code>run</code> to flee (a fled foe keeps its wounds for next time).</p>
+<h3>Monsters</h3>
+<p>Foes are the classic Rogue A-to-Z line-up wearing bash-flavoured names, with the original creature as the parenthetical <em>type</em> (for example <em>Grep Griffin (griffin)</em>, <em>Mutex Medusa (medusa)</em>). Deadlier foes lurk on deeper floors.</p>
+<h3>Locked content: owners, groups, and trials</h3>
+<p>The filesystem has a real owner / group / other permission model. A <em>warden gate</em> hands you credentials for <code>su</code>; a <em>Trial Hall</em> holds two sealed vaults opened by two guardians - one by transferring ownership to you, one by admitting you to a group (see <code>groups</code>). No treasure in a trial is reachable until its seal breaks, so all the loot requires all the trials.</p>
+<h3>The shop</h3>
+<p>A first-floor <code>shop</code> buys and sells against your gold total. It stocks gear, healing, and spell scrolls, the rare shop-only <code>find</code> and <code>sudo</code>, and (in Spell Mastery mode) the metamagic feats and command heightenings above.</p>
+
+<h2 id="commands">Command reference</h2>
+<p>Every command below is real and behaves like its Linux counterpart to the extent a student is likely to use it. Use <code>man &lt;command&gt;</code> in-game for a short page on any of them.</p>
+<table>
+  <tr><th>Group</th><th>Commands</th></tr>
+  <tr><td>Navigation</td><td><code>ls</code> <code>cd</code> <code>pwd</code> <code>cat</code> <code>tree</code> <code>find</code> <code>file</code></td></tr>
+  <tr><td>Files</td><td><code>cp</code> <code>mv</code> <code>rm</code> <code>touch</code> <code>mkdir</code> <code>ln</code> <code>unlink</code></td></tr>
+  <tr><td>Text</td><td><code>grep</code> <code>sed</code> <code>cut</code> <code>head</code> <code>tail</code> <code>wc</code> <code>sort</code> <code>basename</code> <code>dirname</code> <code>seq</code> <code>echo</code> <code>printf</code></td></tr>
+  <tr><td>Encoding</td><td><code>base64</code> <code>sha256sum</code></td></tr>
+  <tr><td>Permissions / identity</td><td><code>chmod</code> <code>chown</code> <code>chgrp</code> <code>whoami</code> <code>groups</code> <code>su</code> <code>sudo</code></td></tr>
+  <tr><td>Shell</td><td><code>export</code> <code>unset</code> <code>alias</code> <code>read</code> <code>let</code> <code>test</code> / <code>[</code> <code>source</code> <code>type</code> <code>history</code> <code>clear</code></td></tr>
+  <tr><td>Game</td><td><code>help</code> <code>status</code> <code>quest</code> <code>spells</code> <code>grimoire</code> <code>man</code></td></tr>
+  <tr><td>Control flow</td><td><code>if</code> / <code>while</code> / <code>for</code> / <code>case</code>, functions, <code>&amp;&amp;</code> <code>||</code> <code>|</code>, redirections, <code>$(...)</code>, <code>$((...))</code></td></tr>
+</table>
+
+<h2 id="notes">Notes and limits</h2>
+<ul>
+  <li>The shell is a faithful subset, not a full bash: flags are supported to the extent the dungeon and a curious student use them. Arrays and backgrounded jobs are intentionally out of scope.</li>
+  <li>All state is in memory. A reload starts fresh; there is no autosave of progress (share an Adventure Code to replay a maze).</li>
+  <li>The terminal keeps the Ubuntu GNOME-Terminal look regardless of the app's light or dark theme, so the shell always reads like a real one.</li>
+</ul>
+
+</main>
+
+<footer class="page-footer">
+  <p><a href="index.html">&larr; Documentation home</a> &nbsp;&middot;&nbsp; <a href="student.html">Student Guide</a> &nbsp;&middot;&nbsp; Authors: Dr. Douglas R. Bowie and Professor Bruce R. Tong. MIT licensed.</p>
+</footer>
+</body>
+</html>

@@ -82,11 +82,17 @@ menu main`.
   `history` (R23) reads the terminal's session history; `man` (R4) prints
   in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. `su` (R24) prompts
   for a password and switches `session.user`; `whoami` (R29) reports it;
-  `spells`/`grimoire` (R30) show the spellbook. Hidden `bq-*` builtins (excluded
-  from completion/help/grimoire): `bq-victory` (amulet-guarded win window),
-  `bq-reveal <user>` (a defeated guardian surrenders creds), `bq-learn <spell>`
-  (content teaches a spell), `bq-xp <n>` (R39 award XP + level up), `bq-equip
-  weapon|armor|shield ...` (R37/R38 set the equipped slot + recompute `$AC`).
+  `spells`/`grimoire` (R30) show the spellbook. `groups` (R31) lists the
+  player's guild memberships; `sudo` (R41) runs ONE command as root but only
+  after it is bought (`session.sudoer`), else the classic "not in the sudoers
+  file" refusal. Hidden `bq-*` builtins (excluded from completion/help/grimoire):
+  `bq-victory` (amulet-guarded win window), `bq-reveal <user>` (a defeated
+  guardian surrenders creds), `bq-learn <spell>` (content teaches a spell),
+  `bq-xp <n>` (R39 award XP + level up), `bq-equip weapon|armor|shield ...`
+  (R37/R38 set the equipped slot + recompute `$AC`), `bq-feat <key>` /
+  `bq-heighten <cmd> <flag>` (R42/R43 grant a metamagic feat / command power
+  flag), `bq-sudoer` (R41 grant the right to `sudo`), `bq-join <group>` /
+  `bq-unlock chown|join|grant ...` (R31 a beaten trial opens its sealed vault).
 - **Permissions / `su` (R24, R27, R28, R29):** the VFS has an owner+mode model
   (`vfs.canAccess`/`canReach`; owner-vs-other rwx, no groups). Nodes are
   WORLD-OPEN by default - only an explicit `owner`+`mode` locks one, so the
@@ -104,6 +110,102 @@ menu main`.
   re-seeded with `game.BASIC_SPELLS` each load. `bq-learn` adds one;
   `spellstone` pickups in random dungeons teach (and crumble once used). NOT a
   hard gate - unknown spells still run.
+- **Monster names (R33):** the `MONSTERS` roster row is now `[funName, ac, hp,
+  th, dmg, xp, type]` - a bash/Linux-flavoured display name plus the original
+  Rogue creature as the canonical `type` (what R32's Bestiary will group by).
+  `addMonster` files a foe by `slug(funName)` (lower-hyphen), `d20Body(name, st,
+  victory, gameoverMsg, typeLabel)` announces `<name> (<type>)` once at the top,
+  and the carcass text names the `(type)`. The hand-authored statue/warden/
+  archer/griffon got fun names too (Stone Sentinel/Chmod Warden/Socket Archer/
+  Daemon Griffon) - the warden + archer keep their FILE names (`warden`,
+  `archer`) so the gate/su flow and `.hp-*` persistence are unchanged.
+- **Spell-Mastery (R42/R43, opt-in):** a per-delve mode (`session.gated`,
+  default OFF) where the adventurer starts with the FREE tier (bare commands +
+  `;` + forgiving forms) and BUYS power. Toggled by the New Quest checkbox
+  (`opts.mastery` -> `current.mastery` -> `session.gated` + `$MASTERY` env, set
+  in `game.afterLoad`). **Gating is INTERACTIVE-ONLY** (typed input), never
+  scripts:
+  - **R43 operators** (pipe, `&&`/`||`, redirs, `$()`, glob) are gated by
+    `interpreter.gateInteractive(ast)` - an AST-walk run ONLY in `runLine`
+    (`ctx.interactive` true via `makeTopCtx`). `runScript` forces
+    `interactive:false`; `childCtx` propagates the flag. A missing feat prints a
+    teaching message and the line does NOT run (status 2). `scanSpecials`
+    detects `$()`/glob in raw words (single-quote-aware; `$(( ))` is arithmetic,
+    free).
+  - **R42 flags** (grep `-i/-n/-v/-o/-c/-r/-E`, ls `-l/-a/-A/-R/-h`, find
+    `-type/-maxdepth/-exec`, sed `-i`) are gated in coreutils `gateFlags(ctx,
+    cmd, args)` keyed on `ctx.interactive && session.gated && !state.hasHeighten`.
+  - Ownership lives in `session.feats` (R43 keys: pipe/chain/redirect/cmdsub/
+    glob) and `session.heightenings` (R42 keys `cmd:flag`), granted by `bq-feat`
+    / `bq-heighten` (the shop calls these). `state.hasFeat`/`hasHeighten`
+    short-circuit to true when `!gated`, so non-mastery dungeons are wholly
+    unaffected (and the whole 124-test baseline stays green untouched).
+- **Shop (R41):** the generator plants a guaranteed `/entrance/shop`
+  (`shopScript(rng, mastery)`), a `while`-loop buy/sell menu wired to `$GOLD`.
+  The shop runs AS a script (`interactive:false`) so it freely uses pipes/`$()`/
+  `sed` that interactive input would have to buy. `sudo` is a real (minimal)
+  builtin gated on `session.sudoer` (set by `bq-sudoer`).
+  - **Slots 1-6 are ROTATING stock** (2 weapons, 2 armor, 1 shield, 1 spell
+    scroll) rendered + sold by the hidden `bq-gear` builtin: `bq-gear time`
+    prints the green `Rotating Stock: M:SS` countdown header (TOP, under the
+    greeting); `bq-gear` renders the rows + stashes `session.shopGear`;
+    `bq-gear buy <slot>` buys (equip for gear, `bq-learn` for the scroll). Stock
+    is deterministic per `(NS.game.seed() ^ Math.floor(Date.now()/120000))` via
+    `NS.rng.create`, so re-opening shows the SAME stock for the 2-minute bucket,
+    then it rotates. Draws from the exported `generator.WEAPONS/ARMORS/SHIELDS`.
+  - **The countdown is LIVE.** `bg-gear time` registers `terminal.liveCountdown`
+    (a managed `<span>` whose text re-computes every 500ms) instead of a static
+    write WHEN `ctx.io === NS.terminal.io`. The interval ticks ONLY while a
+    script is blocked on read (`awaitingRead`), and `onSubmit` freezes it the
+    moment the player gives input; the next menu redraw registers a fresh one.
+    Note: because it mutates a span's text in place, a self-test that slices the
+    transcript by character offset can desync - assert on STATIC text
+    (`Non-rotating Stock`) not the timer line.
+  - **Empty Enter at the prompt is a no-op** (`"") ;;` in the shop `case`, with
+    `q|Q` the only leave key), so a stray Enter just redraws the menu.
+  - **NON-ROTATING wares number from 7** (healing, `find` 9999, `sudo` 99999,
+    plus feats + heightenings in mastery), under a green `Non-rotating Stock:`
+    header.
+  - **Table layout:** `builtins.shopRow(key, name, price)` (exported) formats an
+    aligned, coloured row (bright-yellow typeable slot key, bold Title-Cased
+    name, bright-green price, real ESC bytes). Both `bq-gear` (JS `io.write`) and
+    the baked fixed rows use it; the fixed rows are **single-quoted** bash echos
+    so a label's `$()` / `*` / `?` / `|` stay literal.
+  - **Selling** goes through `bq-sell <item>`: a `GEM_VALUE` table (gems vary -
+    ruby 50, diamond 60, agate 6...), gear at half its `gp`, potions 8, misc 5;
+    the `amulet` is unsellable.
+- **Potions to pack (R41):** the generated `potionScript` offers `(d)rink` /
+  `(t)ake` / `(l)eave`. Take calls `bq-take <item> <hp> <0|1 harmful> "<msg>"`
+  which stashes the (hidden) effect in `session.potions[item]` and adds the
+  potion to `$I`; `drink <item>` (a basic spell) reveals + applies it later
+  (poison can still `$SHELL`-kill via a thrown `{__ctl:'reset'}`), or sell it.
+  The hand-authored STARTER potion stays a simple y/n drink (the `hp-15` test).
+- **Typeable-command highlight (R48 first pass):** a recurring player confusion
+  is "what do I READ vs TYPE". Convention: typeable commands/options are
+  **bright yellow** (`\x1b[1;33m`). JS surfaces use `game.cmd()` (banners,
+  `help`, `quest`); scrolls embed the REAL ESC byte via `generator.hi()` (NOT
+  `\e` - `cat` does not interpret `\e`, unlike `echo -e` in combat scripts).
+  The combat attack prompt colours its keys distinctly (`[Enter]` green / `auto`
+  cyan / `run` red). Done so far: banners, help, quest, random entrance scroll,
+  attack prompt. The full content sweep is backlog R48.
+- **Groups + trials (R31):** the VFS gained a `group` layer - `canAccess` now
+  resolves owner -> group (if the player is a member) -> other rwx; nodes carry
+  an optional `group`, seeded like `owner`/`mode`. The player's memberships live
+  in `session.groups` (default `{adventurer:true}`, re-seeded each delve).
+  Commands: `groups` (builtin), `chgrp` (coreutil), and `chown user:group`.
+  Hidden hooks: `bq-join <group>` adds a membership; `bq-unlock chown|join|grant
+  <args>` is the privileged trial-unlock (chown a vault to adventurer / join its
+  guild / chgrp+group-rwx). The generator's `trialRoom` (guaranteed once on the
+  first floor-2+ dead end) plants TWO sealed sub-vaults (`cache` 0700 owner-
+  locked, `strongroom` 0070 group-locked) each holding a gem, opened by TWO
+  guardians (`trialFoeScript`) whose victory runs the matching unlock - so no
+  gem is reachable until its trial falls, and ALL the loot needs ALL the trials
+  (the perms ARE the per-room tracking). NOTE: trial sub-vaults are dirs named
+  `cache`/`strongroom`; the self-test's branch/fork structural counts exclude
+  them alongside `/vault$/`.
+- **User docs (R17):** `docs/` (index/student/faculty + docs.css mirroring
+  `w:\ene\docs` ECT-brand styling), opened by the `Docs` hamburger entry
+  (`window.open('docs/index.html')`). Plain HTML, not part of the app bundle.
 - **Gold currency (R34):** `$GOLD` is a running numeric total (env, default 0),
   NOT an inventory chip. Gold drops do `let GOLD=GOLD+n` (the generator's
   `goldScript`, monster spoils with a null gem reward, the statue purse). Shown

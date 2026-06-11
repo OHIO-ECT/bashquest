@@ -162,6 +162,43 @@
     return 0;
   }
   function whoami(ctx) { ctx.io.write((NS.state.session.user || 'adventurer') + '\n'); return 0; }   // R29: EFFECTIVE user
+  function groupsB(ctx) {                                  // R31: the player's group memberships
+    var g = Object.keys(NS.state.session.groups || {});
+    ctx.io.write((g.length ? g.join(' ') : 'adventurer') + '\n');
+    return 0;
+  }
+  // R31 hidden hook: admit the adventurer to a group (won by beating a trial),
+  // so a folder owned by that group with group-rwx becomes reachable.
+  function joinB(ctx, args) {
+    var g = args[0]; if (!g) return 1;
+    var gs = NS.state.session.groups || (NS.state.session.groups = {});
+    if (!gs[g]) { gs[g] = true; NS.state.emit(); }
+    ctx.io.write('You are admitted to the  ' + g + '  guild. Their wards now part for you.\n');
+    return 0;
+  }
+  // R31 hidden hook: a beaten trial unlocks ITS folder by one of several means.
+  // The mutation is privileged (the game's own VFS edit), so perms never block it.
+  function unlockB(ctx, args) {
+    var method = args[0];
+    if (method === 'chown') {
+      var p = args[1]; if (!p) return 1;
+      NS.vfs.chown(p, 'adventurer', copts()); NS.state.emit();
+      ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m  ' + p + '  passes into your hands ( cd ' + p + ' ).\n');
+      return 0;
+    }
+    if (method === 'join') return joinB(ctx, args.slice(1));
+    if (method === 'grant') {
+      var pp = args[1], g = args[2] || 'adventurer'; if (!pp) return 1;
+      NS.vfs.chgrp(pp, g, copts());
+      var gs = NS.state.session.groups || (NS.state.session.groups = {}); gs[g] = true;
+      var rr = NS.vfs.resolve(pp, copts());
+      if (rr.ok) NS.vfs.chmod(pp, NS.vfs.modeOf(rr.node) | 0x38, copts());   // | 0070: group rwx
+      NS.state.emit();
+      ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m the  ' + pp + '  opens to your guild ( cd ' + pp + ' ).\n');
+      return 0;
+    }
+    return 1;
+  }
   // R24/R46: become another user, OR run one command AS them then revert.
   //   su <user>                  -> persistently become <user> (a subshell)
   //   su <user> -c "<command>"   -> run <command> as <user>, then revert
@@ -225,11 +262,12 @@
   function clearB() { if (NS.terminal && NS.terminal.clear) NS.terminal.clear(); return 0; }
   function helpB(ctx) {
     var known = Object.keys(NS.state.session.spells || {}).sort();
-    ctx.io.write('Spells you know: ' + (known.length ? known.join('  ') : '(none yet)') + '\n' +
-                 'Your spellbook:     spells          every spell in the game:  grimoire\n' +
-                 'What a spell does:  man <command>   (e.g.  man ls )\n' +
-                 'Game lore:          status   quest   ./<item>\n' +
-                 'Tip: Tab completes names; Up/Down recall past commands.\n');
+    var c = function (s) { return '\x1b[1;33m' + s + '\x1b[0m'; };   // typeable = bright yellow
+    ctx.io.write('Spells you know: ' + (known.length ? known.map(c).join('  ') : '(none yet)') + '\n' +
+                 'Your spellbook:     ' + c('spells') + '          every spell in the game:  ' + c('grimoire') + '\n' +
+                 'What a spell does:  ' + c('man <command>') + '   (e.g.  ' + c('man ls') + ' )\n' +
+                 'Game lore:          ' + c('status') + '   ' + c('quest') + '   ' + c('./<item>') + '\n' +
+                 'Tip: ' + c('Tab') + ' completes names; ' + c('Up') + '/' + c('Down') + ' recall past commands.\n');
     return 0;
   }
   // R30: the spellbook. The full set of "spells" is every teachable command
@@ -267,6 +305,41 @@
     sp[name] = true; NS.state.emit();
     ctx.io.write('You commit the  ' + name + '  spell to memory. ( spells  to see your book.)\n');
     return 0;
+  }
+  // R43 hidden hook: grant a metamagic FEAT (a shell operator). Bought at a shop
+  // (or found). Only matters in Spell-Mastery dungeons, where the operators are
+  // gated on interactive input.
+  var FEAT_NAMES = { pipe: 'the Pipe ( | )', chain: 'Conditional Chaining ( && and || )', redirect: 'Redirection ( > >> < )', cmdsub: 'Command Substitution ( $() )', glob: 'Globbing ( * and ? )' };
+  function featB(ctx, args) {
+    var key = args[0]; if (!key) return 1;
+    var f = NS.state.session.feats || (NS.state.session.feats = {});
+    if (!f[key]) { f[key] = true; NS.state.emit(); }
+    ctx.io.write('You master the metamagic feat: \x1b[1m' + (FEAT_NAMES[key] || key) + '\x1b[0m.\n');
+    return 0;
+  }
+  // R42 hidden hook: grant a command HEIGHTENING (a power flag), keyed cmd:flag.
+  function heightenB(ctx, args) {
+    var cmd = args[0], flag = args[1]; if (!cmd || !flag) return 1;
+    var h = NS.state.session.heightenings || (NS.state.session.heightenings = {});
+    var k = cmd + ':' + flag;
+    if (!h[k]) { h[k] = true; NS.state.emit(); }
+    ctx.io.write('You heighten  ' + cmd + '  with the  -' + flag + '  switch.\n');
+    return 0;
+  }
+  // R41 hidden hook: the shop sells the power to  sudo  (run one command as root).
+  function sudoerB(ctx) { NS.state.session.sudoer = true; ctx.io.write('The shopkeeper adds your name to the sudoers file. Use it wisely.\n'); return 0; }
+  // R41 minimal  sudo : run ONE command as root, but only if you bought the
+  // right (or are already root). Otherwise the classic refusal.
+  async function sudoB(ctx, args) {
+    if (!args.length) { ctx.io.writeErr('usage: sudo <command>\n'); return 1; }
+    if (!NS.state.session.sudoer && NS.state.session.user !== 'root') {
+      ctx.io.writeErr(ctx.env.USER + ' is not in the sudoers file.  This incident will be reported.\n');
+      return 1;
+    }
+    var prev = NS.state.session.user;
+    setUser(ctx, 'root');
+    try { return await NS.interpreter.runScriptContent(args.join(' '), ctx, 'sudo', []); }
+    finally { setUser(ctx, prev); }
   }
   // R39 hidden hook: award XP and apply level-ups. Every 1000 XP = a level
   // (max 99); each level grants +10 max HP (and heals that much) and +1 to-hit
@@ -314,6 +387,133 @@
       env.SHIELD = name; env.ASHD = String(parseInt(args[2], 10) || 0); recomputeAC(env);
       ctx.io.write('You take up the ' + name + '.  AC is now ' + env.AC + '.\n');
     } else { return 1; }
+    NS.state.emit();
+    return 0;
+  }
+
+  // ── R41 shop economy: rotating gear, varied sell values, potions ───────
+  // Gem sell values vary by stone (clean-room thematic, not Rogue's table).
+  var GEM_VALUE = { agate: 6, amethyst: 18, carnelian: 10, diamond: 60, emerald: 45, garnet: 14, jade: 22, opal: 25, pearl: 30, peridot: 16, ruby: 50, sapphire: 48, topaz: 20, zircon: 12, gem: 15 };
+  function gearGp(name) {
+    var tabs = [NS.generator.WEAPONS, NS.generator.ARMORS, NS.generator.SHIELDS];
+    for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return a[i].gp; }
+    return null;
+  }
+  function sellValue(item) {
+    if (GEM_VALUE[item] != null) return GEM_VALUE[item];          // gems vary
+    if (/-potion$/.test(item)) return 8;                          // potions
+    var gp = gearGp(item); if (gp != null) return Math.max(1, Math.floor(gp / 2));   // gear: half retail
+    return 5;                                                     // misc trinket
+  }
+  // Shop table formatting (shared by the rotating gear AND the baked fixed
+  // wares so columns line up). Colours: the typeable slot key is bright yellow,
+  // the Title-Cased name is bold, the price bright green. Real ESC bytes are
+  // embedded (cat/echo emit them raw; the terminal renders them).
+  function rpad(s, n) { s = String(s); while (s.length < n) s += ' '; return s; }
+  function lpad(s, n) { s = String(s); while (s.length < n) s = ' ' + s; return s; }
+  function capW(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function titleCase(s) { return String(s).split(/[\s-]+/).filter(Boolean).map(capW).join(' '); }
+  function shopRow(key, name, price) {
+    var k = lpad(key, 2), nm = rpad(name, 34);
+    var pr = (price != null && price !== '') ? lpad(price + ' gp', 9) : '';
+    return '   \x1b[1;33m' + k + '\x1b[0m  \x1b[1m' + nm + '\x1b[0m\x1b[1;32m' + pr + '\x1b[0m';
+  }
+  // The 6 ROTATING slots (2 weapons, 2 armor, 1 shield, 1 spell scroll).
+  // Deterministic per (dungeon seed, 2-minute bucket), so re-opening the menu
+  // shows the SAME stock until it rotates. Recomputed live (honest countdown).
+  var ROT_MS = 120000;
+  var SHOP_SPELLS = ['grep', 'sed', 'cut', 'tree', 'sort', 'wc', 'ln', 'base64', 'head', 'tail'];
+  function currentGear() {
+    var W = (NS.generator && NS.generator.WEAPONS) || [], A = (NS.generator && NS.generator.ARMORS) || [], H = (NS.generator && NS.generator.SHIELDS) || [];
+    var seed = (NS.game && NS.game.seed) ? (NS.game.seed() >>> 0) : 0;
+    var bucket = Math.floor(Date.now() / ROT_MS);
+    var rng = NS.rng.create((seed ^ bucket) >>> 0);
+    var ws = rng.shuffle(W.slice()).slice(0, 2), as = rng.shuffle(A.slice()).slice(0, 2), sh = rng.pick(H);
+    var gear = [];
+    ws.forEach(function (w) { gear.push({ kind: 'gear', name: w.n, label: titleCase(w.n) + ' (' + w.d + 'd' + w.s + ')', gp: w.gp, equip: ['weapon', w.n, w.d, w.s, w.b, w.h] }); });
+    as.forEach(function (a) { gear.push({ kind: 'gear', name: a.n, label: titleCase(a.n) + ' (+' + a.ac + ' AC)', gp: a.gp, equip: ['armor', a.n, a.ac] }); });
+    if (sh) gear.push({ kind: 'gear', name: sh.n, label: titleCase(sh.n) + ' (+' + sh.ac + ' AC)', gp: sh.gp, equip: ['shield', sh.n, sh.ac] });
+    var sp = rng.pick(SHOP_SPELLS);                              // a learnable spell scroll, also rotating
+    gear.push({ kind: 'scroll', name: sp, label: 'Scroll of ' + capW(sp), gp: 40 + rng.range(0, 60), spell: sp });
+    return gear;
+  }
+  // hidden hook:  bq-gear time  prints the green "Rotating Stock: M:SS" header;
+  //  bq-gear  renders the rotating table;  bq-gear buy <slot>  purchases.
+  function gearB(ctx, args) {
+    if (args[0] === 'time') {
+      var timerText = function () {
+        var left = ROT_MS - (Date.now() % ROT_MS), sec = Math.ceil(left / 1000), mm = Math.floor(sec / 60), ss = sec % 60;
+        return 'Rotating Stock: ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
+      };
+      // a LIVE countdown when this is the real terminal (it ticks while the
+      // shop waits for input); plain green text otherwise (captured/scripts).
+      if (NS.terminal && NS.terminal.liveCountdown && ctx.io === NS.terminal.io) NS.terminal.liveCountdown(timerText);
+      else ctx.io.write('\x1b[1;32m' + timerText() + '\x1b[0m\n');
+      return 0;
+    }
+    var gear = currentGear();
+    NS.state.session.shopGear = gear;
+    if (args[0] === 'buy') {
+      var g = gear[(parseInt(args[1], 10) || 0) - 1];
+      if (!g) return 1;
+      var gold = parseInt(ctx.env.GOLD, 10) || 0;
+      if (gold < g.gp) { ctx.io.write('You cannot afford the ' + g.label + ' (' + g.gp + ' gp; you have ' + gold + ').\n'); return 0; }
+      ctx.env.GOLD = String(gold - g.gp);
+      if (g.kind === 'scroll') { learnB(ctx, [g.spell]); }
+      else { equipB(ctx, g.equip); if (!NS.state.hasItem(g.name)) ctx.env.I = g.name + ',' + (ctx.env.I || ''); }
+      ctx.io.write('Bought the ' + g.label + ' for ' + g.gp + ' gp.  (' + ctx.env.GOLD + ' gp left.)\n');
+      NS.state.emit();
+      return 0;
+    }
+    for (var i = 0; i < gear.length; i++) ctx.io.write(shopRow(String(i + 1), gear[i].label, gear[i].gp) + '\n');
+    return 0;
+  }
+  // hidden hook: sell a pack item for a value that varies by item (gems, gear, potions).
+  function sellB(ctx, args) {
+    var item = args[0];
+    if (!item) { ctx.io.write('Sell what? (type  s , then a name from your pack)\n'); return 0; }
+    if (!NS.state.hasItem(item)) { ctx.io.write('You have no ' + item + ' to sell.\n'); return 0; }
+    if (item === 'amulet') { ctx.io.write('The Amulet of Bash is beyond price. The shopkeeper will not touch it.\n'); return 0; }
+    var value = sellValue(item);
+    ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
+    ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + value);
+    if (NS.state.session.potions) delete NS.state.session.potions[item];
+    ctx.io.write('Sold ' + item + ' for ' + value + ' gp.  (' + ctx.env.GOLD + ' gp.)\n');
+    NS.state.emit();
+    return 0;
+  }
+  // R41 hidden hook: pocket a potion. Its effect is stashed (hidden) until drunk.
+  function takeB(ctx, args) {
+    var name = args[0]; if (!name) return 1;
+    var pots = NS.state.session.potions || (NS.state.session.potions = {});
+    pots[name] = { hp: parseInt(args[1], 10) || 0, harmful: (args[2] === '1'), msg: args.slice(3).join(' ') };
+    if (!NS.state.hasItem(name)) ctx.env.I = name + ',' + (ctx.env.I || '');
+    ctx.io.write('You stow the ' + name.replace(/-/g, ' ') + ' in your pack. ( drink ' + name + '  later, or sell it.)\n');
+    NS.state.emit();
+    return 0;
+  }
+  // drink a potion you are carrying (its effect is revealed now).
+  function drinkB(ctx, args) {
+    var item = args[0];
+    if (!item) { ctx.io.write('Drink what? (try  drink <colour>-potion )\n'); return 0; }
+    if (!NS.state.hasItem(item)) { ctx.io.write('You carry no ' + item + '.\n'); return 0; }
+    var fx = (NS.state.session.potions || {})[item];
+    if (!fx) { ctx.io.write('The ' + item.replace(/-/g, ' ') + ' is not something you can drink.\n'); return 0; }
+    ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
+    delete NS.state.session.potions[item];
+    if (fx.msg) ctx.io.write(fx.msg + '\n');
+    if (fx.hp) {
+      var nhp = (parseInt(ctx.env.HP, 10) || 0) + fx.hp;
+      ctx.env.HP = String(nhp);
+      ctx.io.write('HP is now ' + nhp + '.\n');
+      if (fx.harmful && nhp <= 0) {
+        ctx.io.write('The draught stops your heart. The dark claims you...\n');
+        delete ctx.env.I; delete ctx.env.HP;
+        if (NS.game) NS.game.reset();
+        NS.state.emit();
+        throw { __ctl: 'reset' };
+      }
+    }
     NS.state.emit();
     return 0;
   }
@@ -403,12 +603,13 @@
     echo: echo, printf: printf, read: readB,
     let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
-    pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, su: suB,
-    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB,
+    pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, groups: groupsB, su: suB, sudo: sudoB,
+    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB,
     status: statusB, quest: questB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
-    'bq-xp': xpB, 'bq-equip': equipB
+    'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-take': takeB
   };
 
-  NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes };
+  NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };
 })(window.bashquest = window.bashquest || {});

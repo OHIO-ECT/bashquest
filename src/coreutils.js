@@ -34,6 +34,58 @@
     return { flags: flags, rest: rest };
   }
 
+  // ── R42: command HEIGHTENINGS (Spell-Mastery mode) ───────────────────────
+  // The bare/forgiving command form is always free; precision/power SWITCHES
+  // are gated on INTERACTIVE input until bought at a shop (bq-heighten). Scripts
+  // (ctx.interactive false) and non-mastery dungeons are never restricted.
+  // Per command: short = gated single-letter flags; long = --form -> short key;
+  // token = standalone words (find). Keys are the canonical flag in cmd:flag.
+  var HEIGHTEN = {
+    grep: { short: { i: 1, n: 1, v: 1, o: 1, c: 1, r: 1, E: 1 },
+            long: { 'ignore-case': 'i', 'line-number': 'n', 'invert-match': 'v', 'only-matching': 'o', count: 'c', recursive: 'r', 'extended-regexp': 'E' } },
+    ls:   { short: { l: 1, a: 1, A: 1, R: 1, h: 1 },
+            long: { all: 'a', 'almost-all': 'A', 'human-readable': 'h', recursive: 'R' } },
+    find: { token: { '-type': 'type', '-maxdepth': 'maxdepth', '-mindepth': 'mindepth', '-exec': 'exec' } },
+    sed:  { short: { i: 1 }, long: { 'in-place': 'i' } }
+  };
+  var HEIGHTEN_DESC = {
+    'grep:i': 'ignore case', 'grep:n': 'number the lines', 'grep:v': 'invert the match', 'grep:o': 'print only the match',
+    'grep:c': 'count matches', 'grep:r': 'search recursively', 'grep:E': 'extended regexp',
+    'ls:l': 'the long listing', 'ls:a': 'show hidden things', 'ls:A': 'show hidden (no . / ..)', 'ls:R': 'recurse into rooms', 'ls:h': 'human-readable sizes',
+    'find:type': 'filter by type', 'find:maxdepth': 'limit depth', 'find:mindepth': 'skip shallow', 'find:exec': 'run a command on each hit',
+    'sed:i': 'edit the file in place'
+  };
+  function blockHeighten(ctx, cmd, flag) {
+    var key = cmd + ':' + flag, desc = HEIGHTEN_DESC[key] ? ' (' + HEIGHTEN_DESC[key] + ')' : '';
+    err(ctx, '\x1b[1;33mThe  -' + flag + '  heightening for  ' + cmd + '  is not in your spellbook' + desc + '.\x1b[0m\n' +
+      'The plain  ' + cmd + '  still works; buy this switch at the shop ( ./shop ) to wield it.\n');
+  }
+  // returns true (and reports) if an interactive, unbought gated flag is present
+  function gateFlags(ctx, cmd, args) {
+    if (!ctx.interactive || !NS.state.session.gated) return false;
+    var spec = HEIGHTEN[cmd]; if (!spec) return false;
+    for (var i = 0; i < args.length; i++) {
+      var a = args[i];
+      if (spec.token && spec.token[a] !== undefined) {
+        var tf = spec.token[a];
+        if (!NS.state.hasHeighten(cmd, tf)) { blockHeighten(ctx, cmd, tf); return true; }
+        continue;
+      }
+      if (a.length > 2 && a.slice(0, 2) === '--') {
+        var lf = spec.long && spec.long[a.slice(2)];
+        if (lf && !NS.state.hasHeighten(cmd, lf)) { blockHeighten(ctx, cmd, lf); return true; }
+        continue;
+      }
+      if (a.length > 1 && a.charAt(0) === '-' && a.charAt(1) !== '-' && spec.short) {
+        for (var k = 1; k < a.length; k++) {
+          var ch = a.charAt(k);
+          if (spec.short[ch] && !NS.state.hasHeighten(cmd, ch)) { blockHeighten(ctx, cmd, ch); return true; }
+        }
+      }
+    }
+    return false;
+  }
+
   function inputText(ctx, files) {
     if (files && files.length) {
       var txt = '', okAny = false;
@@ -78,6 +130,7 @@
   function lsKey(name) { return name.replace(/^\.+/, '').toLowerCase(); }
 
   function ls(ctx, args) {
+    if (gateFlags(ctx, 'ls', args)) return 2;                  // R42
     var pf = parseFlags(args, {}), f = pf.flags;
     var operands = pf.rest.length ? pf.rest : ['.'];
     var all = !!(f.a || f.all), almost = !!(f.A || f['almost-all']);
@@ -128,7 +181,7 @@
       var rows = entries.map(function (e) {
         var own = NS.vfs.ownerOf(e.node);           // R24: the node's real owner, not the viewer
         return {
-          mode: lsMode(e.node), nlink: String(lsNlink(e.node)), owner: own, group: own,
+          mode: lsMode(e.node), nlink: String(lsNlink(e.node)), owner: own, group: NS.vfs.groupOf(e.node) || own,   // R31
           size: human ? humanSize(lsSize(e.node)) : String(lsSize(e.node)), date: lsDate(LS_TIME),
           name: lsPaint(e.name, e.node, useColor) + lsClass(e.node, classifyOn) + (NS.vfs.isLink(e.node) ? ' -> ' + e.node.target : '')
         };
@@ -247,13 +300,25 @@
   function chownC(ctx, args) {                           // R24: chown OWNER file...
     var pf = parseFlags(args), r = pf.rest;
     if (r.length < 2) { return 0; }
-    var owner = r[0].split(':')[0], files = r.slice(1), status = 0;
-    files.forEach(function (p) { var res = NS.vfs.chown(p, owner, co()); if (!res.ok) { err(ctx, 'chown: cannot access \'' + p + '\'\n'); status = 1; } });
+    var owner = r[0].split(':')[0], grp = r[0].split(':')[1], files = r.slice(1), status = 0;
+    files.forEach(function (p) {
+      var res = NS.vfs.chown(p, owner, co());
+      if (grp) NS.vfs.chgrp(p, grp, co());              // R31: chown user:group form
+      if (!res.ok) { err(ctx, 'chown: cannot access \'' + p + '\'\n'); status = 1; }
+    });
+    return status;
+  }
+  function chgrpC(ctx, args) {                           // R31: chgrp GROUP file...
+    var pf = parseFlags(args), r = pf.rest;
+    if (r.length < 2) { return 0; }
+    var group = r[0], files = r.slice(1), status = 0;
+    files.forEach(function (p) { var res = NS.vfs.chgrp(p, group, co()); if (!res.ok) { err(ctx, 'chgrp: cannot access \'' + p + '\'\n'); status = 1; } });
     return status;
   }
 
   // ── text tools ──────────────────────────────────────────────────────────
   function grep(ctx, args) {
+    if (gateFlags(ctx, 'grep', args)) return 2;                // R42
     var pf = parseFlags(args, {}), f = pf.flags, r = pf.rest;
     var quiet = !!(f.q || f.quiet), only = !!(f.o || f['only-matching']), inv = !!(f.v || f['invert-match']);
     var ic = !!(f.i), nflag = !!(f.n), cflag = !!(f.c), fixed = !!(f.F || f['fixed-strings']);
@@ -326,6 +391,7 @@
     }).join('\n');
   }
   function sed(ctx, args) {
+    if (gateFlags(ctx, 'sed', args)) return 2;                 // R42
     var script = null, files = [], inplace = false, i = 0;
     for (; i < args.length; i++) {
       var a = args[i];
@@ -428,6 +494,7 @@
 
   // ── find ────────────────────────────────────────────────────────────────
   function find(ctx, args) {
+    if (gateFlags(ctx, 'find', args)) return 2;                // R42
     var roots = [], namePat = null, typeFilter = null, i = 0;
     for (; i < args.length; i++) {
       var a = args[i];
@@ -611,7 +678,13 @@
     su:       ['become another user',
                'su <user> takes on another identity, asking for that user password -- won from the guardian that holds it. As that user you gain their rights: to enter their locked rooms or read their treasures. su adventurer returns you to your own self.'],
     chown:    ['change a thing\'s owner',
-               'chown <user> <thing> hands ownership to another user. Mostly the dungeon does this to lock things away; you will more often use su to become the owner you need.'],
+               'chown <user> <thing> hands ownership to another user (chown user:group sets both). Mostly the dungeon does this to lock things away; you will more often use su to become the owner you need.'],
+    chgrp:    ['change a thing\'s group',
+               'chgrp <group> <thing> sets which guild a thing belongs to. A folder owned by a group you belong to ( groups ) grants you its group rwx. Beat a trial to be admitted to the guild that opens its hoard.'],
+    groups:   ['list the guilds you belong to',
+               'Prints the groups your adventurer is a member of. Some locked rooms open only to a guild; win a trial and you are admitted, and groups then shows your new membership.'],
+    drink:    ['drink a potion from your pack',
+               'drink <colour>-potion quaffs a potion you have pocketed (run a potion on the floor and choose Take to carry it). Its effect, hidden until now, is revealed as you drink. You can also sell a pocketed potion at the shop.'],
     history:  ['recall every command you have cast',
                'Prints the commands you have typed this session, numbered oldest-first. history > log.txt writes them to a file; the menu (Download History) saves the same list for an instructor to grade.'],
     man:      ['consult this very manual',
@@ -652,7 +725,7 @@
     grep: grep, sed: sed, cut: cut, basename: basenameC, dirname: dirnameC, seq: seqC,
     head: headTail(true), tail: headTail(false), wc: wc, sort: sortC,
     find: find, tree: tree, base64: base64C, sha256sum: sha256sum,
-    sleep: sleepC, man: man, file: fileC
+    sleep: sleepC, man: man, file: fileC, chgrp: chgrpC
   };
 
   NS.coreutils = { table: table, sha256hex: sha256hex };

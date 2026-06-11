@@ -41,6 +41,7 @@
         '</div>' +
       '</div>' +
       '<a href="#" data-act="getting-started">Getting Started</a>' +
+      '<a href="#" data-act="docs">Docs</a>' +
       '<a href="#" data-act="about">About</a>';
   }
 
@@ -261,6 +262,9 @@
         '<label>Foes <select id="bq-ng-dmg">', dmgOpts, '</select></label>',
         '<label>HP <select id="bq-ng-hp">', hpOpts, '</select></label>',
       '</div>',
+      '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery"> ',
+        '<b>Spell Mastery</b> - start limited and earn your power: pipes, ',
+        'redirection, and command switches must be bought from shops</label>',
       '<h3>Adventure Code</h3>',
       '<p>Have a code from another adventurer? Enter it to delve the very ',
       'same dungeon. (A code overrides the difficulty above; your current ',
@@ -276,16 +280,18 @@
 
   function beginNewGame() {
     var codeEl = $('bq-ng-code'), err = $('bq-ng-err');
+    var mastery = !!($('bq-ng-mastery') && $('bq-ng-mastery').checked);   // R42/R43
     var code = codeEl ? codeEl.value.trim() : '';
     if (code) {
       var dec = NS.share.decode(code);
       if (!dec) { if (err) err.hidden = false; if (codeEl) codeEl.focus(); return; }
+      dec.mastery = mastery;        // the code rebuilds the maze; mastery rides on the session
       closeModal();
       if (NS.game) NS.game.newRandom(dec);
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal' };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
@@ -345,6 +351,7 @@
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
       case 'hivis':           NS.theme.toggleHiVis(); break;
       case 'getting-started': menuOpen(false); showModal('Getting Started', gettingStartedHtml()); break;
+      case 'docs':            menuOpen(false); window.open('docs/index.html', '_blank', 'noopener'); break;   // R17
       case 'about':           menuOpen(false); showModal('About Bashquest', aboutHtml()); break;
       case 'modal-close':     closeModal(); if (NS.terminal) NS.terminal.focus(); break;
       case 'clear-local':

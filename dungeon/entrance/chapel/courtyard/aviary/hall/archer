@@ -5,7 +5,7 @@
 # foe has its own HP, so it is a war of attrition, not a single roll. Output is
 # colourised, with a HP summary line each round.
 if grep --quiet quiver <<< "$I"; then
-  echo "The hall is still -- the spectral archer is already scattered to smoke."
+  echo "The hall is still -- the Socket Archer is already scattered to smoke."
   exit 0
 fi
 HPF=".hp-$(basename $0)"                 # R45: per-creature wound file
@@ -13,7 +13,7 @@ FOE=6
 AUTO=0; LASTAIM=2                        # R47: auto-fire flag + last aim called
 if [ -f "$HPF" ]; then FOE=$(cat "$HPF"); fi   # R45: resume an archer you wounded then fled
 if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
-echo "A spectral archer nocks an arrow across the hall. Loose your own!"
+echo -e "\e[2mA Socket Archer (archer) nocks an arrow across the hall.\e[0m Loose your own!"
 
 gameover() {
   echo
@@ -24,13 +24,13 @@ gameover() {
 }
 
 duel() {
-  echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mArcher HP\e[0m \e[1;31m$FOE/6\e[0m"
+  echo -e "  \e[2mYour HP\e[0m \e[1;32m$HP/$MAXHP\e[0m     -     \e[2mSocket Archer HP\e[0m \e[1;31m$FOE/6\e[0m"
   if [ "$AUTO" = "1" ]; then
     echo -e "  \e[2m(auto-firing aim $LASTAIM...)\e[0m"
     sleep 0.4
     AIM="$LASTAIM"
   else
-    echo -n "Call your aim -- 1 high, 2 level, 3 low (type  auto  to auto-fire,  run  to flee):  "
+    echo -ne "Call your aim -- \e[1;32m1\e[0m high, \e[1;32m2\e[0m level, \e[1;32m3\e[0m low ( \e[1;36mauto\e[0m = autofire, \e[1;31mrun\e[0m = flee): "
     read AIM
   fi
   case "$AIM" in
@@ -40,8 +40,8 @@ duel() {
       export HP
       echo -e "\e[1;31mYou turn to run -- the archer looses a parting shot for $HURT!\e[0m  HP now $HP."
       if [ "$HP" -le 0 ]; then gameover; return; fi
-      echo -n "$FOE" > "$HPF"   # R45: the archer keeps its wounds
-      echo -e "\e[1;33mYou flee the high hall. The spectral archer still paces it.\e[0m"
+      echo -n "$FOE" > "$HPF"   # R45: the Socket Archer keeps its wounds
+      echo -e "\e[1;33mYou flee the high hall. The Socket Archer still paces it.\e[0m"
       return
     ;;
     auto|AUTO|Auto|a|A)
@@ -64,7 +64,7 @@ duel() {
   fi
   if [ "$FOE" -le 0 ]; then
     echo
-    echo -e "\e[1;33mThe spectral archer disperses like smoke. The high hall is yours!\e[0m"
+    echo -e "\e[1;33mThe Socket Archer disperses like smoke. The high hall is yours!\e[0m"
     echo "Among the drifting feathers lies an enchanted  quiver . You take it."
     export I="quiver,$I"
     rm -f "$HPF"   # R45: clear the wound memory once it is scattered

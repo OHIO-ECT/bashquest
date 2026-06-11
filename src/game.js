@@ -13,12 +13,17 @@
   'use strict';
 
   var discovered = {};
-  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null };
+  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
   var starterEntries = null;
+
+  // A typeable command/option in instructional prose is highlighted bright
+  // yellow, so a player can tell what to TYPE apart from what to READ. (First
+  // pass: banners + help + quest/status; a full content sweep is a TODO item.)
+  function cmd(s) { return '\x1b[1;33m' + s + '\x1b[0m'; }
 
   // R30: spells the adventurer starts every delve knowing; the rest are
   // learned along the way (a tome, a spellstone, a teacher).
-  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'spells', 'grimoire'];
+  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'spells', 'grimoire', 'drink'];
 
   function visit(path) { discovered[path] = true; }
   function discoveredList() {
@@ -53,7 +58,7 @@
     if (clearScreen && NS.terminal) NS.terminal.clear();
     NS.terminal.banner(ASCII_BANNER);
     NS.terminal.sys('You stand at the mouth of the catacombs. It is pitch black.');
-    NS.terminal.sys("Type  cat scroll.txt  and press Enter to begin. (Type  help  any time.)\n");
+    NS.terminal.sys('Type  ' + cmd('cat scroll.txt') + '  and press Enter to begin. (Type  ' + cmd('help') + '  any time.)\n');
   }
   function bannerRandom(meta, clearScreen) {
     if (clearScreen && NS.terminal) NS.terminal.clear();
@@ -62,7 +67,7 @@
     if (current.code) NS.terminal.sys('Adventure code:  ' + current.code + '   (share it to replay this exact dungeon)');
     NS.terminal.sys('');
     NS.terminal.sys('You stand at the entrance. It is pitch black.');
-    NS.terminal.sys('Read the entrance with  cat scroll.txt , then  ls  to look around. (Type  help  any time.)\n');
+    NS.terminal.sys('Read the entrance with  ' + cmd('cat scroll.txt') + ' , then  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
   function showBanner(clearScreen) {
     if (current.random && current.meta) bannerRandom(current.meta, clearScreen);
@@ -88,6 +93,17 @@
     NS.state.session.users = current.users ? cloneMap(current.users) : {};
     // R30: seed the starting spellbook fresh each delve.
     var sp = {}; BASIC_SPELLS.forEach(function (s) { sp[s] = true; }); NS.state.session.spells = sp;
+    // R31: the adventurer's primary group, fresh each delve (trials add more).
+    NS.state.session.groups = { adventurer: true };
+    // R42/R43: Spell-Mastery mode is a per-dungeon opt-in. When on, the
+    // adventurer starts knowing the FREE tier only (bare commands + `;`) and
+    // buys metamagic feats / command heightenings at shops. $MASTERY lets the
+    // shop script reveal that section.
+    NS.state.session.gated = !!current.mastery;
+    NS.state.session.feats = {};
+    NS.state.session.heightenings = {};
+    NS.state.session.sudoer = false;
+    NS.state.session.env.MASTERY = current.mastery ? '1' : '';
     updateCodeBox();
     if (message) NS.terminal.sys('\n' + message);
     showBanner(clearScreen);
@@ -111,7 +127,7 @@
         ' - try again in a moment.');
       return;
     }
-    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null };
+    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
     NS.vfs.seed(starterEntries);
     afterLoad(null, true);
   }
@@ -131,14 +147,16 @@
       hp: opts.hp || (lv ? lv.hp : 10),
       encScale: opts.encScale || (lv ? lv.encScale : 1),
       lootScale: opts.lootScale || (lv ? lv.lootScale : 1),
-      branch: (opts.branch != null) ? opts.branch : (lv ? lv.branch : 0.3)   // R25 maze complexity
+      branch: (opts.branch != null) ? opts.branch : (lv ? lv.branch : 0.3),   // R25 maze complexity
+      mastery: !!opts.mastery       // R42/R43: gate command power at shops this delve
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
     current = {
       random: true, seed: gen.meta.seed, meta: gen.meta,
       code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp,
-      users: gen.meta.users || null   // R24: credential store for this dungeon's gates
+      users: gen.meta.users || null,  // R24: credential store for this dungeon's gates
+      mastery: !!opts.mastery         // R42/R43: Spell-Mastery mode for this delve
     };
     afterLoad(null, true);
   }
@@ -166,13 +184,13 @@
     var line;
     if (current.random) {
       line = NS.state.hasItem('amulet')
-        ? 'You hold the Amulet of Bash! Climb back to the entrance and run  ./stairs  to escape.'
+        ? 'You hold the Amulet of Bash! Climb back to the entrance and run  ' + cmd('./stairs') + '  to escape.'
         : 'Descend through the dungeon, survive what guards it, and seize the Amulet of Bash far below.';
     } else {
       var has = NS.state.hasItem;
-      if (!has('amulet') && !has('coins') && !has('sword')) line = 'Light the dark with  ls , read the  scroll.txt  ( cat scroll.txt ), and find your way into the cellar.';
+      if (!has('amulet') && !has('coins') && !has('sword')) line = 'Light the dark with  ' + cmd('ls') + ' , read the  scroll.txt  ( ' + cmd('cat scroll.txt') + ' ), and find your way into the cellar.';
       else if (!has('sword')) line = 'You have begun to plunder. Seek the armoury and arm yourself before you go deeper.';
-      else if (!has('coins')) line = 'Armed at last. Mend yourself with the armoury  ./potion , then face the  statue  in the chamber.';
+      else if (!has('coins')) line = 'Armed at last. Mend yourself with the armoury  ' + cmd('./potion') + ' , then face the  statue  in the chamber.';
       else line = 'Descend through the catacombs, best the guardians, and uncover the way out.';
     }
     ctx.io.write('\x1b[1m-- Quest --\x1b[0m\n  ' + line + '\n');

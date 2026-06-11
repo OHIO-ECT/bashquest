@@ -131,6 +131,30 @@
   }
   function scrollToEnd() { outEl.scrollTop = outEl.scrollHeight; }
 
+  // ── live countdown (the shop's rotating-stock timer) ──────────────────
+  // A managed element whose text re-computes every tick WHILE a script is
+  // blocked on read (awaitingRead) - so the shop's "Rotating Stock: M:SS"
+  // counts down on its own. It freezes the moment the player gives input (the
+  // read resolves) and a fresh one is registered on the next menu redraw.
+  var liveTimer = null, liveInterval = null;
+  function stopLiveTimer() { liveTimer = null; if (liveInterval) { clearInterval(liveInterval); liveInterval = null; } }
+  function tickLiveTimer() {
+    if (!liveTimer) { stopLiveTimer(); return; }
+    if (!liveTimer.el.isConnected) { stopLiveTimer(); return; }
+    if (awaitingRead) liveTimer.el.textContent = liveTimer.fn();   // only ticks while the prompt waits
+  }
+  function liveCountdown(fn) {
+    var span = document.createElement('span');
+    span.className = 'bq-sys';
+    span.style.color = '#8AE234';                  // Tango bright green
+    span.textContent = fn();
+    outEl.insertBefore(span, cliEl);
+    outEl.insertBefore(document.createTextNode('\n'), cliEl);
+    liveTimer = { el: span, fn: fn };
+    if (!liveInterval) liveInterval = setInterval(tickLiveTimer, 500);
+    scrollToEnd();
+  }
+
   var io = {
     isTTY: true,                                      // ls --color=auto etc. colour only at the prompt
     write: function (s) { render(String(s), ''); },
@@ -205,6 +229,7 @@
     if (awaitingRead) {                               // feed a blocked `read`
       inputEl.value = ''; updateMirror();
       render(U.escapeHtml(val) + '\n', '');
+      stopLiveTimer();                                // freeze the shop countdown on input
       var r = awaitingRead; awaitingRead = null;
       r(val);
       return;
@@ -299,7 +324,7 @@
 
   // ── public ──────────────────────────────────────────────────────────
   // Clear the transcript but keep the live CLI line (the last child).
-  function clear() { var n; while ((n = outEl.firstChild) && n !== cliEl) outEl.removeChild(n); scrollToEnd(); }
+  function clear() { stopLiveTimer(); var n; while ((n = outEl.firstChild) && n !== cliEl) outEl.removeChild(n); scrollToEnd(); }
   function focus() { if (inputEl) inputEl.focus(); }
 
   function init() {
@@ -329,7 +354,7 @@
   NS.terminal = {
     init: init, io: io, clear: clear, focus: focus, submit: submit,
     write: function (s) { io.write(s); }, writeErr: function (s) { io.writeErr(s); },
-    sys: sys, banner: banner, refreshPrompt: refreshPrompt,
+    sys: sys, banner: banner, refreshPrompt: refreshPrompt, liveCountdown: liveCountdown,
     getHistory: function () { return history.slice(); }   // R23: for `history` + download
   };
 })(window.bashquest = window.bashquest || {});

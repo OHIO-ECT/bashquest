@@ -3,15 +3,15 @@
 # conjures an empty "meal" file and offers it. The griffon eats it (rm) and
 # drops a feather that marks the way to the hall as open.
 if grep --quiet feather <<< "$I"; then
-  echo "The griffon dozes, well-fed. The way to the  hall  stands open."
+  echo "The Daemon Griffon dozes, well-fed. The way to the  hall  stands open."
   exit 0
 fi
 if [ -e meal ]; then
-  echo "The griffon snaps up the meal and gentles, then drops a golden feather."
+  echo "The Daemon Griffon (griffin) snaps up the meal and gentles, then drops a golden feather."
   rm meal
   export I="feather,$I"
   echo "You take the  feather . The high  hall  beyond is open to you ( cd hall )."
 else
-  echo "The starving griffon blocks the way, eyeing you for meat you do not have."
+  echo "The starving Daemon Griffon blocks the way, eyeing you for meat you do not have."
   echo "Conjure a meal and offer it:  touch meal , then  ./griffon ."
 fi

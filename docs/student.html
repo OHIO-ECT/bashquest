@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bashquest - Student Guide</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<header class="page-header">
+  <a class="back-link" href="index.html">&larr; Documentation home</a>
+  <h1>Student Guide - How to Play</h1>
+  <p class="subtitle">Everything you need for your first delve. Every spell here is a real Linux command.</p>
+</header>
+
+<nav class="toc">
+  <details open>
+    <summary>On this page</summary>
+    <ul>
+      <li><a href="#idea">The big idea</a></li>
+      <li><a href="#first">Your first spells</a></li>
+      <li><a href="#look">Look, read, walk</a></li>
+      <li><a href="#items">Items and your backpack</a></li>
+      <li><a href="#fight">Fighting</a></li>
+      <li><a href="#gold">Gold and the shop</a></li>
+      <li><a href="#locks">Locked doors: su and groups</a></li>
+      <li><a href="#win">Winning</a></li>
+      <li><a href="#hud">The panels on the right</a></li>
+      <li><a href="#tips">Tips and tricks</a></li>
+    </ul>
+  </details>
+</nav>
+
+<main class="doc-body">
+
+<h2 id="idea">The big idea</h2>
+<p>Bashquest is a dungeon you explore with a <strong>real command line</strong>. The terminal in the middle of the screen is a small but genuine Linux shell.</p>
+<ul>
+  <li><strong>Rooms are directories</strong> (folders). Walking into a room is changing directory.</li>
+  <li><strong>Scrolls are text files</strong> named <code>scroll.txt</code>. Reading one prints its contents.</li>
+  <li><strong>Items and monsters are little programs</strong>. You "use" a thing by running it.</li>
+</ul>
+<p>Learn to move around the dungeon and you have learned to move around a Linux filesystem. That is the whole trick.</p>
+
+<h2 id="first">Your first spells</h2>
+<p>Type a command and press Enter. Type <code>help</code> at any time to see what you know, and <code>man &lt;command&gt;</code> for a one-paragraph page on any spell (for example <code>man ls</code>).</p>
+<table>
+  <tr><th>Spell</th><th>What it does</th></tr>
+  <tr><td><code>ls</code></td><td>Light a torch: list what is in this room. <code>ls -F</code> marks each thing (a <code>/</code> is a doorway, a <code>*</code> is something you can run).</td></tr>
+  <tr><td><code>cd &lt;room&gt;</code></td><td>Walk into a room. <code>cd ..</code> goes back the way you came. <code>cd</code> alone returns to the entrance.</td></tr>
+  <tr><td><code>cat scroll.txt</code></td><td>Read the scroll on the floor.</td></tr>
+  <tr><td><code>./&lt;thing&gt;</code></td><td>Use a thing: <code>./sword</code>, <code>./potion</code>, <code>./shop</code>. The <code>./</code> means "run the thing right here".</td></tr>
+  <tr><td><code>pwd</code></td><td>Ask the walls where you stand (your full path from the dungeon root).</td></tr>
+</table>
+
+<h2 id="look">Look, read, walk</h2>
+<p>A delve usually starts like this:</p>
+<pre><code>cat scroll.txt     # read where you are
+ls -F              # see the room (doorways end in /, programs in *)
+cd crypt           # walk into a room
+ls                 # look again
+cat hint           # if a hint is on the floor, read it</code></pre>
+<p>The dungeon is a maze of <strong>floors</strong>. Each floor is a set of rooms hanging off a landing; exactly one room holds the <strong>stairs down</strong> to the next floor, the rest are dead ends. Some rooms hold a <code>hint</code> file that names the way down. Get lost? <code>cd ..</code> climbs back toward the landing, and <code>cd</code> with no room returns you to the safe entrance.</p>
+
+<h2 id="items">Items and your backpack</h2>
+<p>Run an item to pick it up or use it. Weapons and armor equip themselves; a potion lets you <code>(d)rink</code> it now, <code>(t)ake</code> it for your pack, or <code>(l)eave</code> it. A pocketed potion can be drunk later with <code>drink &lt;colour&gt;-potion</code> or sold at the shop. A collected item leaves the room (no more clutter in <code>ls</code>), and what you carry shows in the <strong>Backpack</strong> panel and in <code>echo $I</code>.</p>
+<blockquote><p>Wounded at the entrance? Press <strong>Enter</strong> on an empty line to rest and recover 1 HP a second, up to your maximum. The entrance is the only safe room.</p></blockquote>
+
+<h2 id="fight">Fighting</h2>
+<p>Run a monster to fight it. Combat is turn-by-turn dice (a d20 to hit, then weapon damage). Each round you can:</p>
+<ul>
+  <li>press <strong>Enter</strong> to swing,</li>
+  <li>type <code>auto</code> to keep swinging on your own until the fight ends,</li>
+  <li>type <code>run</code> to flee (the foe gets one free parting shot, and it remembers its wounds if you come back).</li>
+</ul>
+<p>Every foe wears a fun name with its classic creature in parentheses, like <em>Fork-bomb Bat (bat)</em> or <em>Sudo Dragon (dragon)</em>. Lose all your HP and you wake back at the entrance with empty hands - so arm yourself and watch your HP.</p>
+
+<h2 id="gold">Gold and the shop</h2>
+<p>Slain foes and treasure drop <strong>gold</strong> (your running <code>$GOLD</code> total). Spend it at the <code>shop</code> on the first floor:</p>
+<pre><code>./shop             # open the stall
+# then type a number to buy, "s" to sell, or "q" to leave</code></pre>
+<p>The shop opens with a <strong>Rotating Stock</strong> (two weapons, two armor, a shield, and a spell scroll) that refreshes every couple of minutes, with a countdown at the top. Below it the <strong>Non-rotating Stock</strong> holds healing and two rare wares found nowhere else: a tome of <code>find</code> and a crown of <code>sudo</code>. Sell from your pack with <code>s</code> when you need coin; gems and gear fetch different prices.</p>
+
+<h2 id="locks">Locked doors: su and groups</h2>
+<p>Some rooms are locked. <code>cd</code> into one and the shell says <strong>Permission denied</strong>. There are two honest ways in, and the dungeon teaches both:</p>
+<ul>
+  <li><strong>Become the owner.</strong> Beat the guardian (a <em>warden</em>) and it surrenders a username and password. Open its strongbox by running it <em>as</em> that user: <code>su warden42 ./strongbox</code> (then type the password). You run the one command as them; you do not stay them.</li>
+  <li><strong>Join the guild.</strong> A <strong>Trial Hall</strong> holds two sealed vaults and two guardians. Beat a guardian and one seal breaks: one vault becomes <em>yours</em>, the other admits you to a <em>group</em>. Check your memberships with <code>groups</code>. A folder open to a group you belong to lets you in. Beat both trials to claim both gems.</li>
+</ul>
+
+<h2 id="win">Winning</h2>
+<p>Far below waits the <strong>Amulet of Bash</strong>. Run <code>./amulet</code> to take it, then retrace your steps (<code>cd ..</code>, again and again) back to the entrance and run <code>./stairs</code> to climb out. Escape with the Amulet and you win - fireworks and all.</p>
+
+<h2 id="hud">The panels on the right</h2>
+<ul>
+  <li><strong>HP</strong> - your health and combat stats (level, attack, armor class).</li>
+  <li><strong>Backpack</strong> - your gold and everything you carry.</li>
+  <li><strong>Map</strong> - the rooms you have visited, drawn as a tree. It only shows where you have been, so it never spoils the way down.</li>
+</ul>
+<p>Hide the panels from the menu (Settings &rarr; Status Panel) if you want more room for the terminal.</p>
+
+<h2 id="tips">Tips and tricks</h2>
+<ul>
+  <li>Press <strong>Tab</strong> to autocomplete a command or a filename. Press the <strong>Up</strong> and <strong>Down</strong> arrows to recall earlier commands.</li>
+  <li><code>status</code> and <code>quest</code> remind you who you are and what to do next.</li>
+  <li><code>ls -a</code> reveals hidden things (names that start with a dot). Secrets hide there.</li>
+  <li><code>spells</code> lists what you know; <code>grimoire</code> lists every spell in the game and marks the ones you have learned.</li>
+</ul>
+
+</main>
+
+<footer class="page-footer">
+  <p><a href="index.html">&larr; Documentation home</a> &nbsp;&middot;&nbsp; <a href="faculty.html">Faculty Guide and Reference</a></p>
+</footer>
+</body>
+</html>

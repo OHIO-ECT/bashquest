@@ -98,6 +98,7 @@
   // (cd/cat/ls/find/tree/exec), not deep in resolve(), so the game's own
   // privileged mutations (a script's mv/cp/rm) are never blocked.
   function ownerOf(n) { return (n && n.owner) || 'adventurer'; }
+  function groupOf(n) { return (n && n.group) || null; }          // R31: optional group label
   function modeOf(n) {
     if (n && n.mode != null) return n.mode;
     if (isDir(n)) return 0x1ED;        // 0755
@@ -105,12 +106,17 @@
     return 0x1A4;                      // 0644
   }
   function curUser() { return (NS.state && NS.state.session && NS.state.session.user) || 'adventurer'; }
+  // R31: is the PLAYER a member of <group>? Group memberships are tracked on the
+  // session (won by beating a trial); they grant the GROUP rwx bits on a node.
+  function inGroup(g) { return !!(g && NS.state && NS.state.session && NS.state.session.groups && NS.state.session.groups[g]); }
   function canAccess(node, need, user) {
     if (!node) return false;
     user = user || curUser();
     if (user === 'root') return true;
-    var mode = modeOf(node);
-    var bits = (user === ownerOf(node)) ? ((mode >> 6) & 7) : (mode & 7);
+    var mode = modeOf(node), bits;
+    if (user === ownerOf(node)) bits = (mode >> 6) & 7;          // owner
+    else if (inGroup(groupOf(node))) bits = (mode >> 3) & 7;     // R31: group member
+    else bits = mode & 7;                                        // other
     var want = need === 'r' ? 4 : need === 'w' ? 2 : 1;   // default: x
     return (bits & want) === want;
   }
@@ -126,6 +132,13 @@
     var r = resolve(path, opts);
     if (!r.ok) return { ok: false, error: 'ENOENT' };
     r.node.owner = String(owner);
+    notify();
+    return { ok: true };
+  }
+  function chgrp(path, group, opts) {                       // R31: set a node's group
+    var r = resolve(path, opts);
+    if (!r.ok) return { ok: false, error: 'ENOENT' };
+    r.node.group = String(group);
     notify();
     return { ok: true };
   }
@@ -267,9 +280,9 @@
     entries.forEach(function (e) {
       if (e.type === 'dir') {
         mkdirpSilent(e.path);
-        if (e.owner != null || e.mode != null) {            // R24: a locked room
+        if (e.owner != null || e.mode != null || e.group != null) {   // R24/R31: a locked room
           var dn = nodeAt(U.splitPath(e.path));
-          if (dn) { if (e.owner != null) dn.owner = e.owner; if (e.mode != null) dn.mode = e.mode; }
+          if (dn) { if (e.owner != null) dn.owner = e.owner; if (e.mode != null) dn.mode = e.mode; if (e.group != null) dn.group = e.group; }
         }
         return;
       }
@@ -284,6 +297,7 @@
       else node = { type: 'file', name: name, exec: !!e.exec, content: e.content || '' };
       if (e.owner != null) node.owner = e.owner;        // R24: locked content
       if (e.mode != null) node.mode = e.mode;
+      if (e.group != null) node.group = e.group;        // R31: group label
       dir.children[name] = node;
     });
     pristine = clone(root);
@@ -304,7 +318,7 @@
     resolve: resolve,
     resolveParent: resolveParent,
     isDir: isDir, isFile: isFile, isLink: isLink, isExec: isExec, isHidden: isHidden,
-    canAccess: canAccess, canReach: canReach, ownerOf: ownerOf, modeOf: modeOf, chmod: chmod, chown: chown,
+    canAccess: canAccess, canReach: canReach, ownerOf: ownerOf, groupOf: groupOf, modeOf: modeOf, chmod: chmod, chown: chown, chgrp: chgrp,
     pathOf: pathOf,
     exists: exists, lexists: lexists,
     isDirPath: isDirPath, isFilePath: isFilePath, isLinkPath: isLinkPath,

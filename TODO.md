@@ -7,15 +7,10 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R33 | Rename every monster with a fun bash/Linux-style name that mixes a creature with a Linux concept (e.g. "Fork-bomb Bat", "Segfault Serpent", "Zombie Process", "Sudo Dragon", "Null-pointer Wraith"), keeping the OLD Rogue name at the end in parens, which becomes the monster's `(type)` from now on. Covers the generator's roster (`MONSTERS` in generator.js) AND the hand-authored encounters (statue, warden, griffon, archer); the `(type)` is the canonical category the Bestiary (R32) groups by | S | - |
-| R17 | User docs in `docs/`, modelled on `w:\ene\docs` (index.html, student.html, faculty.html + docs.css): a landing page, a student "how to play" guide, and a faculty guide; link them from a `Docs` entry in the hamburger menu | M | - |
+| R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). The R33 name/`(type)` split is shipped, so this can read `(type)` directly | M | - |
 | R14 | Win/end screen + "you escaped" state, with a final `status` summary and New Game prompt | M | R12 |
-| R32 | Bestiary: a hamburger-menu entry opening a window that catalogs the monsters the player has encountered (this run) - fun name, `(type)`, and what they have learned (damage, times fought). Encounters are recorded via a hidden `bq-seen <type>` hook the monster scripts call, tracked in session state (like the spellbook). Pairs with R33's name/`(type)` split | M | - |
-| R42 | Spell "heightening" - a command's advanced SWITCHES are gated: the basic form is free/known, power flags are bought at the shop and added to the spell. PROPOSED split (refine when building): DEFAULT = bare command + most forgiving form (`grep <pat> <file>`, `ls`, `ls -F`, `find -name`, `sed s///`); HEIGHTEN (purchase) = precision/power flags - grep `-i`/`-n`/`-v`/`-o`/`-c`/`-r`/`-E`, ls `-l`/`-a`/`-R`/`-h`, find `-type`/`-maxdepth`/`-exec`, sed `-i`. Principle: bare/forgiving = free; precision, inversion, recursion, in-place = heighten. Needs per-flag gating in the arg parsers | M | R41 |
-| R43 | Shell operators as purchasable "metamagic feats". PROPOSED split (refine when building): DEFAULT = single commands + `;` sequencing; METAMAGIC (buy at shop) = the pipe (\|, the marquee feat), conditional chaining (`&&`, \|\|), redirections (`>`, `>>`, `<`), command substitution (`$()`/backticks), globbing (`*`, `?`), here-docs (`<<`). Principle: one command at a time is free; composing/redirecting/substituting is a bought feat. CAVEAT: gating is lexer/parser-level and must apply ONLY to interactive player input (`runLine`), NOT to authored/generated scripts (`runScript`) - those rely on pipes/redirects heavily | M | R41 |
-| R41 | Shop(s) on the early floors of a dungeon: SELL backpack items for gold and BUY items + spells/commands. Items/spells are ALSO findable as treasure, EXCEPT two that are shop-only at fixed prices: `find` 9999 gp, `sudo` 99999 gp. Everything else gets a price + drop-rate scaled to power (more powerful = rarer AND pricier). Needs a shop UI (room script or modal), a price/scarcity table, and buy/sell wired to `$GOLD` (R34, shipped), the spellbook (R30), and weapons/armor (R37/R38, shipped - tables carry `gp` prices already) | L | - |
-| R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
-| R31 | Richer encounter unlocks + multi-challenge rooms (extends the shipped R24). Add a GROUP layer to the VFS perms (owner/group/other rwx + the adventurer's group memberships), then on victory a challenge unlocks its folder by ONE randomly-chosen method: (a) `chown` the folder to adventurer, (b) `chgrp` it to a group adventurer is already in, (c) add adventurer to a group that the folder allows, (d) hand over a username/pw for `su` (today's method), or (e) grant the adventurer's group rwx on the folder. A room may hold MULTIPLE challenges, each unlocking ONE folder, and the player does NOT know which folder a challenge opens until it is beaten. No treasure in the room can be collected until ALL its challenges are complete. Needs `chgrp`/`groups` (and a `newgrp`/usermod-style add), group bits in `canAccess`, and per-room challenge tracking | L | - |
+| R48 | Colorize EVERY typeable command/option in game output so a player can tell what to TYPE from what to READ (a recurring confusion). A FIRST PASS shipped (bright-yellow `cmd()`/`hi()` highlight on the banners, `help`, `quest`, and the random entrance scroll; combat attack prompt keys coloured `[Enter]`/`auto`/`run`). This is the COMPREHENSIVE sweep of the rest: floor + dead-end + amulet + trial scrolls, `hint` files, `status`, the shop menu wares/labels, victory/loot/combat messages, the starter dungeon's authored scrolls + encounter prose, and the Getting Started modal. Establish the convention (typeable = bright yellow; scrolls embed real ESC since `cat` does not interpret `\e`, JS surfaces use `\x1b`) and apply it everywhere | M | - |
+| R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the shipped `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
 | R12 | Rift -> arena -> pit boss: a multi-hit boss (`let`, escalating damage), buffed/weakened by items collected; victory writes an `exit`/`end` and wins the game | L | - |
 | R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
 | R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
@@ -72,6 +67,72 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R33 monster renames: every foe wears a bash/Linux-flavoured name with the
+  original Rogue creature as its `(type)` (`Fork-bomb Bat (bat)` ... `Sudo Dragon
+  (dragon)`). The `MONSTERS` roster is now `[fun, ac, hp, th, dmg, xp, type]`;
+  `addMonster` files foes by a lower-cased slug, `d20Body` announces the
+  `(type)` once, and the carcass/corpse names it. Covers the hand-authored
+  statue ("Stone Sentinel (golem)"), warden ("Chmod Warden (warden)"), archer
+  ("Socket Archer (archer)") and griffon ("Daemon Griffon (griffin)"). Sets up
+  R32's Bestiary. (`monster-fun-name` test.) (S)
+- R41 shop: a guaranteed first-floor `shop` (generator `shopScript`),
+  a numbered buy/sell menu wired to `$GOLD` (R34). Stocks armor/weapon/healing
+  (from the `WEAPONS`/`ARMORS` gp tables), a spell scroll (`bq-learn`), and the
+  two shop-only wares `find` 9999 gp + `sudo` 99999 gp; sell any pack item for
+  10 gp. New Quest gained a Spell-Mastery checkbox. A minimal `sudo` builtin
+  (run one command as root) is gated on buying it (`bq-sudoer`), else the
+  classic "not in the sudoers file" refusal. (`mastery-on`, `script-not-gated`,
+  `sudo-refused`/`sudo-granted` tests.) (L)
+- Shop economy + combat-prompt + colorize polish (follow-up to R41):
+  - **Rotating stock + table UI:** the shop's top section is 6 rotating slots
+    (2 weapons, 2 armor, 1 shield, 1 spell scroll) rolled by the hidden `bq-gear`
+    builtin from the exported `WEAPONS`/`ARMORS`/`SHIELDS` tables, deterministic
+    per (dungeon seed, 2-minute bucket) so re-opening shows the same stock until
+    it rotates. A green `Rotating Stock: M:SS` countdown heads it (top, under the
+    greeting) and TICKS LIVE via `terminal.liveCountdown` (a managed span updated
+    every 500ms while the prompt waits, frozen on input); a green `Non-rotating
+    Stock:` header separates the fixed wares (healing/`find`/`sudo` + mastery,
+    from slot 7). Rows use a shared `builtins.shopRow` formatter - aligned
+    columns, Title-Cased names, coloured (yellow slot key / bold name / green
+    price). Empty Enter at the prompt is a no-op (redraws, does not leave).
+  - **Varied sell values:** selling goes through `bq-sell` (a `GEM_VALUE` table
+    so gems differ - ruby 50, diamond 60, agate 6...; gear sells at half its gp;
+    potions 8; the Amulet is unsellable).
+  - **Pocketable potions:** a floor potion now offers `(d)rink` / `(t)ake` /
+    `(l)eave`. Take stashes the (hidden) effect via `bq-take` and adds the
+    potion to `$I`; `drink <colour>-potion` quaffs it later (effect revealed,
+    poison can still kill), or sell it at the shop. `drink` is a new basic spell.
+  - **Combat prompt:** `Attack <Foe>  [Enter] = <weapon>, auto = autoattack,
+    run = flee:` with the typeable keys coloured - `[Enter]` green, `auto`
+    cyan, `run` red (d20Body + statue + archer).
+  - **Colorize first pass (R48 down-payment):** typeable commands are now
+    bright-yellow in the banners, `help`, `quest`, and the random entrance
+    scroll (JS `game.cmd()` / generator `hi()` - scrolls embed real ESC since
+    `cat` does not interpret `\e`). The full content sweep is backlog R48.
+  (`shop-rotating-gear`, `potion-pocketed`/`potion-drink-later`, `sell-gem-value`/
+  `sell-gem-varies` tests; 145/145.) (M)
+- R42/R43 Spell-Mastery gating: an opt-in per-delve mode (`session.gated`,
+  default OFF so the booted dungeon and all prior content are unaffected). R43
+  gates shell OPERATORS (pipe, `&&`/`||`, redirs, `$()`, globbing) via an
+  AST-walk in `interpreter.gateInteractive`, run ONLY from `runLine` (typed
+  input) - scripts (`runScript`, `interactive:false`) are never touched. R42
+  gates command power-FLAGS (grep `-i/-n/-v/-o/-c/-r/-E`, ls `-l/-a/-A/-R/-h`,
+  find `-type/-maxdepth/-exec`, sed `-i`) in coreutils via `ctx.interactive` +
+  `state.hasHeighten`. Feats/heightenings are bought at the shop (`bq-feat`,
+  `bq-heighten`). The free tier (bare commands, `;`, forgiving forms) always
+  works. (`gate-pipe-blocked/bought`, `gate-flag-blocked/bought` tests.) (M each)
+- R31 group perms + multi-challenge trials: the VFS gained a `group` layer
+  (`canAccess` now does owner/group/other rwx; `groupOf`, `chgrp`,
+  `session.groups`). New commands `groups` + `chgrp` (and `chown user:group`).
+  The generator plants a guaranteed Trial Hall: two sealed sub-vaults (one
+  `chown`-locked 0700, one group-locked 0070) each holding a gem, opened by two
+  guardians whose victory runs a hidden `bq-unlock chown` / `bq-join` - so no
+  gem is reachable until its trial falls, and all the loot needs all the trials.
+  (`seal-chown-*`, `seal-guild-*`, `groups-cmd`, `trial-generated` tests.) (L)
+- R17 user docs: `docs/` (index.html landing tiles, student.html "how to play",
+  faculty.html guide + command reference, docs.css mirroring `w:\ene\docs`
+  ECT-brand styling), linked from a `Docs` hamburger entry (opens in a new
+  tab). (`docs-menu` test.) (M)
 - Chrome: ECT header (ducky + "ECT Bashquest" / "Plundering the CLI"),
   Dark/Light/Auto cycle + High-Visibility, hamburger menu (New Game, Show
   Quest/Status, Getting Started, About, red Clear All Local Data), modal,
@@ -314,7 +375,14 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   256-colour (`38;5;N`), truecolour (`38;2;r;g;b`), backgrounds, and
   attributes (bold/dim/italic/underline/strike/inverse); non-SGR escape
   sequences are swallowed cleanly. (S)
-- Verification: headless-browser `--dump-dom` self-test, 124/124 assertions
+- Verification: headless-Edge self-test, 145/145 assertions. Edge 149 dropped
+  `--dump-dom`/`--screenshot`, so the runner is now CDP-based
+  ([test/run-cdp.ps1](test/run-cdp.ps1): launches headless Edge with
+  `--remote-debugging-port`, reads `window.__selftest` over a WebSocket). New
+  coverage this batch: R33 monster-fun-name, R41/R42/R43 mastery-on +
+  gate-pipe/flag blocked-then-bought + script-not-gated + sudo refused/granted,
+  R31 seal-chown/guild lock-then-open + groups-cmd + trial-generated, R17
+  docs-menu. Earlier coverage continues below:
   (boot, random-by-default boot, starter swap, start-HP, scroll, ls long/pipe,
   SGR attrs/256-colour, Ubuntu prompt, cd, inventory, read, combat, reveal,
   find/cp/grep puzzle, base64/sed/sha256, `$SHELL` reset, ll, random dungeon

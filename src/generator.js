@@ -16,21 +16,24 @@
 
   // R40: the full A-Z Rogue line-up (all 26 letters), tuned for our d20 model
   // and ordered easy -> deadly (tier 0 = weakest). Each row is
-  // [name, AC, HP, to-hit, dmg-die-sides, XP]. HIGHER AC = harder to hit
-  // (meet-or-beat). XP is the award on defeat (R39: 1000 XP = a level).
-  // Stats are clean-room tuned (inspired by Rogue's relative difficulty, not
-  // copied). addMonster picks a depth-weighted tier so deadlier foes lurk
-  // deeper, once the player has had a chance to gear up.
+  // [funName, AC, HP, to-hit, dmg-die-sides, XP, type]. HIGHER AC = harder to
+  // hit (meet-or-beat). XP is the award on defeat (R39: 1000 XP = a level).
+  // R33: every foe wears a bash/Linux-flavoured name (a creature crossed with a
+  // command-line concept), and the original Rogue creature rides along as its
+  // `type` (the canonical category the Bestiary, R32, will group by). Stats are
+  // clean-room tuned (inspired by Rogue's relative difficulty, not copied).
+  // addMonster picks a depth-weighted tier so deadlier foes lurk deeper, once
+  // the player has had a chance to gear up.
   var MONSTERS = [
-    ['kestrel', 11, 3, 0, 2, 1],        ['bat', 11, 3, 0, 2, 2],          ['emu', 11, 4, 0, 3, 2],
-    ['snake', 12, 5, 0, 3, 3],          ['hobgoblin', 12, 6, 1, 4, 4],    ['ice monster', 13, 6, 1, 3, 6],
-    ['orc', 13, 7, 1, 4, 6],            ['zombie', 12, 9, 1, 4, 8],       ['rattlesnake', 13, 7, 2, 4, 10],
-    ['leprechaun', 14, 6, 2, 3, 12],    ['centaur', 14, 9, 2, 5, 17],     ['quagga', 14, 10, 2, 5, 20],
-    ['aquator', 15, 10, 2, 4, 24],      ['nymph', 15, 8, 3, 4, 37],       ['yeti', 15, 11, 3, 6, 50],
-    ['wraith', 16, 11, 3, 5, 55],       ['venus flytrap', 16, 12, 3, 5, 80], ['xeroc', 16, 12, 4, 6, 100],
-    ['phantom', 17, 13, 4, 6, 120],     ['troll', 17, 15, 4, 7, 120],     ['black unicorn', 18, 14, 5, 7, 190],
-    ['medusa', 18, 14, 5, 7, 200],      ['vampire', 18, 16, 5, 8, 350],   ['griffin', 19, 18, 6, 9, 2000],
-    ['jabberwock', 19, 20, 6, 10, 3000],['dragon', 20, 24, 7, 12, 5000]
+    ['Kernel Kestrel', 11, 3, 0, 2, 1, 'kestrel'],        ['Fork-bomb Bat', 11, 3, 0, 2, 2, 'bat'],          ['Echo Emu', 11, 4, 0, 3, 2, 'emu'],
+    ['Segfault Snake', 12, 5, 0, 3, 3, 'snake'],          ['Hashbang Hobgoblin', 12, 6, 1, 4, 4, 'hobgoblin'],    ['Init Ice-Monster', 13, 6, 1, 3, 6, 'ice monster'],
+    ['Octal Orc', 13, 7, 1, 4, 6, 'orc'],                 ['Zombie Process', 12, 9, 1, 4, 8, 'zombie'],       ['Regex Rattlesnake', 13, 7, 2, 4, 10, 'rattlesnake'],
+    ['Loopback Leprechaun', 14, 6, 2, 3, 12, 'leprechaun'],    ['Cronjob Centaur', 14, 9, 2, 5, 17, 'centaur'],     ['Quota Quagga', 14, 10, 2, 5, 20, 'quagga'],
+    ['Awk Aquator', 15, 10, 2, 4, 24, 'aquator'],         ['Null-pointer Nymph', 15, 8, 3, 4, 37, 'nymph'],       ['Yaml Yeti', 15, 11, 3, 6, 50, 'yeti'],
+    ['Wildcard Wraith', 16, 11, 3, 5, 55, 'wraith'],      ['Daemon Flytrap', 16, 12, 3, 5, 80, 'venus flytrap'], ['Xargs Xeroc', 16, 12, 4, 6, 100, 'xeroc'],
+    ['Permission Phantom', 17, 13, 4, 6, 120, 'phantom'], ['Tarball Troll', 17, 15, 4, 7, 120, 'troll'],     ['Unicode Unicorn', 18, 14, 5, 7, 190, 'black unicorn'],
+    ['Mutex Medusa', 18, 14, 5, 7, 200, 'medusa'],        ['Vim Vampire', 18, 16, 5, 8, 350, 'vampire'],   ['Grep Griffin', 19, 18, 6, 9, 2000, 'griffin'],
+    ['Journald Jabberwock', 19, 20, 6, 10, 3000, 'jabberwock'],['Sudo Dragon', 20, 24, 7, 12, 5000, 'dragon']
   ];
   // NOTE: 'vault' is reserved for side-branch rooms, so it must NOT appear here.
   var ROOM_NAMES = ['crypt', 'cavern', 'gallery', 'ossuary', 'hollow', 'warren', 'catacomb', 'grotto', 'reliquary',
@@ -87,7 +90,14 @@
     'Cold and still, with no draft at all. The way down is not here.'];
 
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  // Highlight a TYPEABLE command in scroll prose (bright yellow). Scrolls are
+  // printed by  cat , which does NOT interpret \e, so we embed the real ESC
+  // byte here (unlike combat scripts, which echo -e a "\e..." literal).
+  function hi(s) { return '\x1b[1;33m' + s + '\x1b[0m'; }
   function fileize(s) { return s.replace(/ /g, '-'); }
+  // R33: a foe's file name is its fun name lower-cased and hyphenated
+  // (e.g. "Fork-bomb Bat" -> "fork-bomb-bat"), so  ./fork-bomb-bat  reads right.
+  function slug(s) { return String(s).toLowerCase().replace(/\s+/g, '-'); }
   function trueHintText(next, rng) { return rng.pick(TRUE_HINTS).replace('%', next) + '\n'; }
   function deadHintText(rng) { return rng.pick(DEAD_HINTS) + '\n'; }
 
@@ -99,15 +109,16 @@
     var encScale = opts.encScale || 1;            //   monster-encounter odds
     var lootScale = opts.lootScale || 1;          //   item abundance (scarcity)
     var entries = [];
-    function add(path, type, content, exec, target, owner, mode) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode }); }
+    function add(path, type, content, exec, target, owner, mode, group) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode, group: group }); }
     function dir(p) { add(p, 'dir'); }
+    function dirLocked(p, owner, mode, group) { add(p, 'dir', null, false, null, owner, mode, group); }   // R24/R31: a locked room
     function file(p, c) { add(p, 'file', c, false); }
     function exe(p, c) { add(p, 'file', c, true); }
     function exeOwned(p, c, owner, mode) { add(p, 'file', c, true, null, owner, mode); }   // R24: locked script
 
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
-    var usersMap = {}, gateInfo = null, gatePlaced = false;
+    var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false;
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
     var WORDS = ['ironhasp', 'blackgate', 'dustkey', 'grimlock', 'coldvault', 'runeward', 'ashbolt', 'nightlatch'];
     function makeUser() {
@@ -155,6 +166,7 @@
     dir('/entrance');
     file('/entrance/scroll.txt', entranceScroll(rng));
     exe('/entrance/stairs', stairsScript());
+    exe('/entrance/shop', shopScript(rng, !!opts.mastery));   // R41: a shop on the first floor
 
     var landing = '/entrance', amuletPath = '/entrance', trueRooms = [];
     for (var f = 1; f <= floors; f++) {
@@ -180,6 +192,8 @@
           // R24/R27: a warden gate (guaranteed once on floor 1, then occasional)
           if ((!gatePlaced && f === 1) || (f > 1 && rng.chance(0.12))) {
             lockGate(rp, f, floors);
+          } else if ((!trialPlaced && f >= 2) || (f >= 2 && rng.chance(0.10))) {
+            trialRoom(rp, f, floors); trialPlaced = true;       // R31: a multi-challenge trial
           } else {
             populate(rp, f, floors);
             if (rng.chance(0.18)) vault(rp, f, floors);
@@ -236,6 +250,33 @@
       exe(v + '/hoard', treasureScript('a heap of ' + g1 + 's and ' + g2 + 's', g1));
     }
 
+    // ── R31: a multi-challenge TRIAL room ───────────────────────────────────
+    // The room holds TWO sealed sub-vaults, each with a gem, and TWO guardians.
+    // Each guardian, when beaten, unlocks ONE vault by a DIFFERENT means -- one
+    // by handing you ownership ( chown ), one by admitting you to its guild
+    // ( bq-join + group rwx ). You do not know which guardian opens which vault
+    // until it falls, and no gem is reachable until its vault is unsealed, so
+    // ALL the treasure needs ALL the trials. (Group bits in vfs.canAccess.)
+    function trialRoom(roomPath, floor, total) {
+      file(roomPath + '/scroll.txt', trialScroll(floor, total, roomNames_(roomPath), rng));
+      var owner = 'sealwarden' + rng.range(10, 99), guild = 'sealguild' + rng.range(10, 99);
+      var seals = [
+        { folder: 'cache', dirLock: [owner, 0x1C0, null], unlock: 'bq-unlock chown cache' },         // 0700 -> chown opens it
+        { folder: 'strongroom', dirLock: [owner, 0x038, guild], unlock: 'bq-join ' + guild }          // 0070 group rwx -> join opens it
+      ];
+      var t1 = pickTier(floor, total), t2 = Math.min(MONSTERS.length - 1, t1 + 1);   // two distinct foes
+      [t1, t2].forEach(function (tier, k) {
+        var sl = seals[k];
+        dirLocked(roomPath + '/' + sl.folder, sl.dirLock[0], sl.dirLock[1], sl.dirLock[2]);
+        var gem = rng.pick(GEMS);
+        exe(roomPath + '/' + sl.folder + '/' + gem, treasureScript('a ' + gem + ' sealed in the ' + sl.folder, gem));
+        var m = MONSTERS[tier], fn = slug(m[0]);
+        var st = { ac: m[1], hp: m[2], th: m[3], dmg: Math.max(1, Math.round(m[4] * dmgScale)), xp: m[5] };
+        exe(roomPath + '/' + fn, trialFoeScript(m[0], fn, st, sl.unlock, m[6]));
+      });
+    }
+    function roomNames_(p) { return p.slice(p.lastIndexOf('/') + 1); }
+
     // R40: a depth-weighted spawn band (like Rogue's lvl_mons + lev_add). The
     // band centres on the floor's difficulty, usually picks on-tier, sometimes
     // easier, rarely a notch harder - and a hard cap keeps end-game horrors off
@@ -252,7 +293,7 @@
     function addMonster(roomPath, i, total, mult) {
       var tier = pickTier(i, total);
       if ((mult || 1) > 1) tier = Math.min(MONSTERS.length - 1, tier + 2);   // R40: vault foes are a notch deadlier
-      var m = MONSTERS[tier], name = m[0];
+      var m = MONSTERS[tier], name = m[0], type = m[6];                      // R33: fun name + Rogue (type)
       var st = {                                                            // R40 d20 stats straight from the tuned roster
         ac: m[1],
         hp: Math.max(2, Math.round(m[2] * (mult || 1))),
@@ -262,7 +303,8 @@
       };
       var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;       // null reward => a gold drop (R34)
       var goldAmt = 3 + rng.range(0, 6 + tier);
-      exe(roomPath + '/' + fileize(name), monsterScript(name, fileize(name), st, reward, goldAmt));
+      var fname = slug(name);
+      exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type));
     }
     function addPotion(roomPath) {
       var color = rng.pick(potionColors);
@@ -283,19 +325,20 @@
   // R22: a dungeon is FLOORS of rooms. The entrance is Floor 1's landing.
   function entranceScroll(rng) {
     return 'You stand at the mouth of an unfamiliar dungeon. No two delvings are alike.\n\n' +
-      'Your spells:\n' +
-      '    ls              look around the room\n' +
-      '    cd <room>       enter a room   ( cd ..  goes back )\n' +
-      '    cat scroll.txt  read the scroll here\n' +
-      '    ./<thing>       use a thing    ( with  ls -F , things end in * )\n\n' +
+      'Your spells (type the ' + hi('highlighted') + ' part):\n' +
+      '    ' + hi('ls') + '              look around the room\n' +
+      '    ' + hi('cd <room>') + '       enter a room   ( ' + hi('cd ..') + '  goes back )\n' +
+      '    ' + hi('cat scroll.txt') + '  read the scroll here\n' +
+      '    ' + hi('./<thing>') + '       use a thing    ( with  ' + hi('ls -F') + ' , things end in * )\n\n' +
       'This is FLOOR 1. Several rooms open from this landing; ONE holds the\n' +
       'stairs down to the next floor, the rest are dead ends. Search them --\n' +
-      ' cd  into a room,  cd ..  to return -- and descend, floor by floor.\n\n' +
+      ' ' + hi('cd') + '  into a room,  ' + hi('cd ..') + '  to return -- and descend, floor by floor.\n\n' +
       'Far below waits the Amulet of Bash. Take it, then carry it back to these\n' +
-      ' stairs*  and climb out to win. Some rooms hold a  hint  -- read it with\n' +
-      ' cat hint . Beware: the deeper you go, the deadlier the dark.\n\n' +
-      'This entrance is safe. Wounded? Rest here -- press Enter on an empty line\n' +
-      'to recover 1 HP a second, until you are whole again.\n';
+      ' stairs*  and climb out to win ( ' + hi('./stairs') + ' ). Some rooms hold a  hint  --\n' +
+      'read it with  ' + hi('cat hint') + ' . Beware: the deeper you go, the deadlier the dark.\n\n' +
+      'A  shop*  stands here. Run  ' + hi('./shop') + '  to buy and sell\n' +
+      '(gold you loot is spent here). This entrance is safe. Wounded? Rest here\n' +
+      '-- press Enter on an empty line to recover 1 HP a second, until whole.\n';
   }
   // A floor landing (Floor 2+). Identical in tone whether it is the true
   // descent or not, so the maze stays real (R25); it just frames the floor.
@@ -346,10 +389,12 @@
   // the foe's AC; on a hit, roll weapon damage off its HP pool. Then the foe
   // rolls d20 + its to-hit vs the PC's $AC. Attrition until one HP <= 0.
   // `victory` is the bash that runs the instant the foe drops (before return).
-  function d20Body(name, st, victory, gameoverMsg) {
+  function d20Body(name, st, victory, gameoverMsg, typeLabel) {
     // ANSI colours (rendered by terminal.js SGR): green = your hits, red = the
     // foe's, cyan = the die, dim = misses, bold = the HP summary line.
     var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
+    // R33: announce the foe's fun name with its (type) once, when the fight opens.
+    var intro = typeLabel ? 'echo -e "' + DIM + 'A ' + name + ' (' + typeLabel + ') bars your way.' + RST + '"\n' : '';
     return '#!/bin/bash\n' +
       '# d20 combat (R36): you and the ' + name + ' trade attack rolls vs AC.\n' +
       'HPF=".hp-$(basename $0)"\n' +                         // R45: per-creature wound file, unique even if a room holds several foes
@@ -359,6 +404,7 @@
       'BON=$(( ATK + WHIT ))\n' +
       'AUTO=0\n' +                                           // R47: auto-attack flag
       'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      intro +
       'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
       '  echo -e "  ' + DIM + 'Your HP' + RST + ' ' + GRN + '$HP/$MAXHP' + RST + '     -     ' + DIM + cap(name) + ' HP' + RST + ' ' + RED + '$MHP/' + st.hp + RST + '"\n' +
@@ -368,7 +414,8 @@
       '    sleep 0.4\n' +
       '    SWING=""\n' +
       '  else\n' +
-      '    echo -n "Strike the ' + name + '   (Enter to swing, type  auto  to auto-attack,  run  to flee):  "\n' +
+      // R: typeable choices are coloured - [Enter] green, auto cyan, run red.
+      '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, \\e[1;36mauto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n' +
       '    read SWING\n' +
       '  fi\n' +
       // R45: RUN AWAY! -- fleeing provokes one free Attack of Opportunity
@@ -434,7 +481,7 @@
       desc + '\n' +
       'CARC\n';
   }
-  function monsterScript(name, fname, st, reward, goldAmt) {
+  function monsterScript(name, fname, st, reward, goldAmt, type) {
     var spoils = reward
       ? 'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
         '  echo "You have already taken the ' + reward + '."\n' +
@@ -453,34 +500,41 @@
       'rm -f "$0"\n' +                          // R35: the spoils vanish once collected
       'EOF\n' +
       '    chmod +x spoils\n' +
-      corpse('carcass', 'Here lies the ' + name + ', slain by your hand.\nNothing of the fight remains but cooling meat and the smell of iron.') +
+      corpse('carcass', 'Here lies the ' + name + ' (' + type + '), slain by your hand.\nNothing of the fight remains but cooling meat and the smell of iron.') +
       '    rm -f ' + fname + '\n' +              // R35: the live foe is gone; a carcass you can  cat  is left
       '    echo "It dropped something ( ./spoils ); the carcass remains ( cat carcass )."\n';
-    return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...');
+    return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...', type);
   }
   function potionScript(color, fx) {
     var name = fx[0], hp = fx[1], msg = fx[2], harm = fx[3];
-    var body = '#!/bin/bash\n' +
-      'echo "A ' + color + ' potion rests here. Its draught is a mystery until tasted."\n' +
-      'echo -n "Drink it? (y/n) "\n' +
-      'read A\n' +
-      'if [ "$A" = "y" ] || [ "$A" = "yes" ]; then\n' +
-      '  echo "' + msg + '"\n';
+    var item = color + '-potion';
+    // drink-now branch (effect applied inline, then the flask is consumed)
+    var drink = '    echo "' + msg + '"\n';
     if (hp !== 0) {
       // sign-based, NO parens: unquoted "(-5)" lexes as a subshell and breaks
-      body += '  let HP=HP' + (hp < 0 ? '-' + Math.abs(hp) : '+' + hp) + '\n' +
-        '  export HP\n' +
-        '  echo "HP is now $HP."\n';
+      drink += '    let HP=HP' + (hp < 0 ? '-' + Math.abs(hp) : '+' + hp) + '\n    export HP\n    echo "HP is now $HP."\n';
       if (harm) {
-        body += '  if [ "$HP" -le 0 ]; then\n' +
-          '    echo "The poison stops your heart. The dark claims you..."\n' +
-          '    unset I\n    unset HP\n    $SHELL\n' +
-          '  fi\n';
+        drink += '    if [ "$HP" -le 0 ]; then\n' +
+          '      echo "The poison stops your heart. The dark claims you..."\n' +
+          '      unset I\n      unset HP\n      $SHELL\n    fi\n';
       }
     }
-    body += '  rm -f "$0"\n' +                  // R35: a drunk potion is consumed
-      'else\n  echo "You leave the ' + color + ' potion untouched."\nfi\n';
-    return body;
+    drink += '    rm -f "$0"\n';                 // R35: a drunk potion is consumed
+    // R41: take it INTO the pack (effect hidden until drunk) via bq-take, or drink now, or leave.
+    return '#!/bin/bash\n' +
+      'echo "A ' + color + ' potion rests here. Its draught is a mystery until tasted."\n' +
+      'echo -ne "\\e[1;32m(d)rink\\e[0m it, \\e[1;36m(t)ake\\e[0m it for your pack, or \\e[1;31m(l)eave\\e[0m it? "\n' +
+      'read A\n' +
+      'case "$A" in\n' +
+      '  d|D|drink|y|Y|yes)\n' +
+      drink +
+      '  ;;\n' +
+      '  t|T|take)\n' +
+      '    bq-take ' + item + ' ' + hp + ' ' + (harm ? 1 : 0) + ' "' + msg + '"\n' +
+      '    rm -f "$0"\n' +                       // R35: it leaves the floor, now in your pack
+      '  ;;\n' +
+      '  *)\n    echo "You leave the ' + color + ' potion untouched."\n  ;;\n' +
+      'esac\n';
   }
   function treasureScript(flavor, item) {
     return '#!/bin/bash\n' +
@@ -574,12 +628,98 @@
   // user with mode 0700, so only after  su <user>  can you  ./strongbox .
   function wardenScript(guard, floor, total, dmgScale) {
     var st = { ac: 12, hp: 10, th: 2, dmg: Math.max(2, Math.round(3 * dmgScale)) };
-    var victory = '    echo "The warden falls, and with its last breath surrenders its secret."\n' +
+    // R33: the gate-keeper is the "Chmod Warden"; its type stays `warden` (the
+    // file, the su flow and the corpse text are unchanged).
+    var victory = '    echo "The Chmod Warden falls, and with its last breath surrenders its secret."\n' +
       '    bq-xp 60\n' +                         // R39: a mini-boss is worth a good chunk of XP
       '    bq-reveal ' + guard + '\n' +
       corpse('carcass', 'Here lies the warden, slain at its post.\nIts ring of keys is spent and its long watch is ended.') +
       '    rm -f warden\n';
-    return d20Body('warden', st, victory, 'The warden cuts you down. The dark claims you...');
+    return d20Body('Chmod Warden', st, victory, 'The Chmod Warden cuts you down. The dark claims you...', 'warden');
+  }
+  // ── R41: the shopkeeper ─────────────────────────────────────────────────
+  // A first-floor merchant. BUY items / spells (and the shop-only  find  and
+  // sudo ), SELL backpack items for gold, all wired to the running $GOLD total
+  // (R34). In Spell-Mastery dungeons it also sells the metamagic FEATS (R43)
+  // and command HEIGHTENINGS (R42) the adventurer needs to compose commands.
+  // The whole thing is plain bash run as a script, so it may freely use pipes /
+  // command substitution that interactive input would have to buy first.
+  function shopScript(rng, mastery) {
+    // Slots 1-6 are the ROTATING stock (2 weapons, 2 armor, 1 shield, 1 spell
+    // scroll), rendered + sold by the bq-gear builtin (re-rolled every 2 minutes
+    // with a live countdown). These NON-ROTATING wares number from 7.
+    var wares = [];
+    wares.push({ label: 'Healing Flask (+8 HP)', price: 12,
+      action: ['let HP=HP+8', 'if [ "$HP" -gt "$MAXHP" ]; then HP=$MAXHP; fi', 'export HP', 'echo "You quaff it. HP now $HP."'] });
+    wares.push({ label: 'Tome of Find', price: 9999, action: ['bq-learn find'] });
+    wares.push({ label: 'Crown of Sudo', price: 99999, action: ['bq-sudoer', 'bq-learn sudo'] });
+    if (mastery) {
+      [['The Pipe |', 50, 'pipe'], ['Chaining && ||', 40, 'chain'], ['Redirection > >> <', 60, 'redirect'],
+       ['Command Substitution $()', 80, 'cmdsub'], ['Globbing * ?', 30, 'glob']].forEach(function (f) {
+        wares.push({ label: 'Feat: ' + f[0], price: f[1], action: ['bq-feat ' + f[2]] });
+      });
+      [['ls', 'l', 25], ['ls', 'a', 25], ['grep', 'i', 20], ['grep', 'n', 20], ['find', 'type', 30], ['sed', 'i', 35]].forEach(function (h) {
+        wares.push({ label: 'Heighten ' + h[0] + ' -' + h[1], price: h[2], action: ['bq-heighten ' + h[0] + ' ' + h[1]] });
+      });
+    }
+    return buildShopBash(wares);
+  }
+  function buildShopBash(wares) {
+    var SR = NS.builtins.shopRow;       // shared row formatter (aligned + coloured)
+    var menu = '', cases = '';
+    wares.forEach(function (wr, idx) {
+      var n = idx + 7;                  // slots 1-6 are the rotating stock (bq-gear)
+      // single-quote the baked row so $() / * / ? / | in a label stay literal;
+      // shopRow embeds real ESC bytes, which echo emits raw for the terminal.
+      menu += "  echo '" + SR(String(n), wr.label, wr.price).replace(/'/g, '') + "'\n";
+      cases += '    ' + n + ')\n' +
+        '      if [ "$GOLD" -lt ' + wr.price + ' ]; then echo "You cannot afford that (' + wr.price + ' gp; you have $GOLD)."; else\n' +
+        '        let GOLD=GOLD-' + wr.price + '; export GOLD\n' +
+        wr.action.map(function (l) { return '        ' + l + '\n'; }).join('') +
+        '        echo "Bought for ' + wr.price + ' gp.  ($GOLD gp left.)"\n' +
+        '      fi\n' +
+        '    ;;\n';
+    });
+    return '#!/bin/bash\n' +
+      'echo -e "\\e[1;33mThe shopkeeper, a hooded figure behind a plank counter, looks you over.\\e[0m"\n' +
+      'while true; do\n' +
+      '  echo\n' +
+      '  bq-gear time\n' +                             // green "Rotating Stock: M:SS" header
+      '  bq-gear\n' +                                  // rotating rows 1-6
+      '  echo\n' +
+      '  echo -e "\\e[1;32mNon-rotating Stock:\\e[0m"\n' +
+      menu +
+      "  echo '" + SR('S', 'Sell An Item From Your Pack', '').replace(/'/g, '') + "'\n" +
+      "  echo '" + SR('Q', 'Leave', '').replace(/'/g, '') + "'\n" +
+      '  echo -ne "  \\e[2mGold: $GOLD gp\\e[0m     \\e[1;33mYour choice\\e[0m: "\n' +
+      '  read CH\n' +
+      '  case "$CH" in\n' +
+      '    1|2|3|4|5|6) bq-gear buy "$CH" ;;\n' +       // buy a rotating-stock item
+      cases +
+      '    s|S) echo -n "Sell which item? "; read ITEM; bq-sell "$ITEM" ;;\n' +
+      '    q|Q) echo "You step away from the counter."; break ;;\n' +
+      '    "") ;;\n' +                                 // Enter on its own does nothing (just redraws)
+      '    *) echo "The shopkeeper shrugs." ;;\n' +
+      '  esac\n' +
+      'done\n';
+  }
+  // R31: the trial room's scroll, and a guardian whose victory unlocks a vault.
+  function trialScroll(floor, total, name, rng) {
+    return cap(name) + ' -- a Trial Hall, ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+      'Floor ' + floor + ' of ' + total + '. Two sealed vaults ( ls ) guard a gem\n' +
+      'apiece, and two guardians keep them. Each guardian you best breaks ONE\n' +
+      'seal -- by a different art: one yields ownership ( the vault becomes\n' +
+      'yours), one admits you to its guild ( see  groups ). Until a seal breaks,\n' +
+      ' cd  into its vault is "Permission denied". Best BOTH to claim BOTH gems.\n';
+  }
+  function trialFoeScript(name, fname, st, unlockCmd, type) {
+    var victory = '    echo "The ' + name + ' falls, and a seal it kept gives way!"\n' +
+      '    bq-xp ' + (st.xp || 20) + '\n' +
+      '    ' + unlockCmd + '\n' +
+      corpse('remains-' + fname, 'Here lies the ' + name + ' (' + type + '), a trial-keeper undone.') +
+      '    rm -f ' + fname + '\n' +
+      '    echo "( cat remains-' + fname + ' )"\n';
+    return d20Body(name, st, victory, 'The ' + name + ' overcomes you. The dark claims you...', type);
   }
   function strongboxScript(reward, guard) {
     return '#!/bin/bash\n' +
@@ -592,5 +732,7 @@
       'rm -f "$0"\n';                            // R35: the emptied strongbox is gone
   }
 
-  NS.generator = { generate: generate };
+  // WEAPONS/ARMORS/SHIELDS are exported so the shop's rotating-stock builtin
+  // (R41, bq-gear) can draw from the same tables.
+  NS.generator = { generate: generate, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS };
 })(window.bashquest = window.bashquest || {});

@@ -22,7 +22,7 @@
   var U = NS.util;
 
   function childCtx(ctx, over) {
-    var c = { env: ctx.env, funcs: ctx.funcs, argv: ctx.argv, status: ctx.status, io: ctx.io, stdin: ctx.stdin };
+    var c = { env: ctx.env, funcs: ctx.funcs, argv: ctx.argv, status: ctx.status, io: ctx.io, stdin: ctx.stdin, interactive: ctx.interactive };
     if (over) for (var k in over) c[k] = over[k];
     return c;
   }
@@ -223,7 +223,9 @@
   }
 
   async function runScript(content, ctx, invocation, args) {
-    var child = childCtx(ctx, { argv: [invocation].concat(args), funcs: Object.assign({}, ctx.funcs) });
+    // R42/R43: a script is authored/generated content -> never gated, even when
+    // launched from an interactive line. Only typed input is gated.
+    var child = childCtx(ctx, { argv: [invocation].concat(args), funcs: Object.assign({}, ctx.funcs), interactive: false });
     try {
       var ast = NS.parser.parse(NS.lexer.tokenize(content));
       await exec(ast, child);
@@ -294,13 +296,87 @@
   // ── public entry points ───────────────────────────────────────────────
   function makeTopCtx(io) {
     return { env: NS.state.session.env, funcs: NS.state.session.funcs || (NS.state.session.funcs = {}),
-             argv: ['bashquest'], status: 0, io: io, stdin: '' };
+             argv: ['bashquest'], status: 0, io: io, stdin: '', interactive: true };
+  }
+
+  // ── R43: metamagic gate (Spell-Mastery mode) ──────────────────────────
+  // Only INTERACTIVE input (a typed line, via runLine) is gated; authored and
+  // generated scripts (runScript) and the booted non-mastery dungeon are never
+  // touched. Walks the parsed AST for shell OPERATORS (pipe, &&/||, redirs,
+  // command substitution, globbing) and refuses the whole line if the matching
+  // FEAT is unowned. Feats are bought at shops (bq-feat).
+  var FEAT_HELP = {
+    pipe:     ['the Pipe  |', 'It chains one command into the next:  ls | wc -l .'],
+    chain:    ['Conditional Chaining  && / ||', 'It runs the next command only on success ( && ) or failure ( || ).'],
+    redirect: ['Redirection  > >> <', 'It steers output into a file ( echo hi > f ) or reads input from one.'],
+    cmdsub:   ['Command Substitution  $( )', 'It feeds one command\'s output into another:  echo $(pwd) .'],
+    glob:     ['Globbing  * ?', 'It matches many names at once:  ls *.txt .']
+  };
+  // Scan a raw WORD (quotes intact) for command-substitution / glob, respecting
+  // quoting. A conservative heuristic: single quotes are literal; $(( )) is
+  // arithmetic (free), not command substitution.
+  function scanSpecials(raw) {
+    var sq = false, dq = false, cmdsub = false, glob = false;
+    for (var i = 0; i < raw.length; i++) {
+      var c = raw[i];
+      if (c === '\\') { i++; continue; }
+      if (sq) { if (c === "'") sq = false; continue; }
+      if (c === "'") { if (!dq) sq = true; continue; }
+      if (c === '"') { dq = !dq; continue; }
+      if (c === '`') { cmdsub = true; continue; }
+      if (c === '$' && raw[i + 1] === '(') { if (raw[i + 2] !== '(') cmdsub = true; i++; continue; }
+      if (!dq && (c === '*' || c === '?') && raw[i - 1] !== '$') glob = true;
+    }
+    return { cmdsub: cmdsub, glob: glob };
+  }
+  function gateInteractive(ast, ctx) {
+    if (!NS.state.session.gated) return null;     // Spell-Mastery off -> nothing gated
+    var need = {};
+    function scanWord(raw) { var s = scanSpecials(String(raw)); if (s.cmdsub) need.cmdsub = 1; if (s.glob) need.glob = 1; }
+    function walk(n) {
+      if (!n) return;
+      switch (n.type) {
+        case 'list': n.items.forEach(function (it) { walk(it.node); }); break;
+        case 'andor':
+          if (n.parts.some(function (p) { return p.op === '&&' || p.op === '||'; })) need.chain = 1;
+          n.parts.forEach(function (p) { walk(p.pipeline); }); break;
+        case 'pipeline':
+          if (n.cmds.length > 1) need.pipe = 1;
+          n.cmds.forEach(walk); break;
+        case 'simple':
+          if (n.redirs && n.redirs.length) need.redirect = 1;
+          (n.words || []).forEach(scanWord); (n.assigns || []).forEach(scanWord);
+          (n.redirs || []).forEach(function (r) { if (r.target) scanWord(r.target); if (r.body) scanWord(r.body); });
+          break;
+        case 'if': walk(n.cond); walk(n.then); (n.elifs || []).forEach(function (e) { walk(e.cond); walk(e.body); }); walk(n.else); break;
+        case 'while': walk(n.cond); walk(n.body); break;
+        case 'for': (n.words || []).forEach(scanWord); walk(n.body); break;
+        case 'case': scanWord(n.word); (n.clauses || []).forEach(function (c) { walk(c.body); }); break;
+        case 'group': case 'subshell': walk(n.body); break;
+        case 'cond': (n.words || []).forEach(scanWord); break;
+        case 'func': walk(n.body); break;
+      }
+    }
+    walk(ast);
+    var feats = NS.state.session.feats || {};
+    var order = ['pipe', 'chain', 'redirect', 'cmdsub', 'glob'];
+    for (var i = 0; i < order.length; i++) {
+      var k = order[i];
+      if (need[k] && !feats[k]) {
+        var h = FEAT_HELP[k];
+        ctx.io.writeErr('\x1b[1;33mYou have not learned the metamagic feat ' + h[0] + '.\x1b[0m\n' +
+          h[1] + '\nBuy it at the shop ( ./shop ) before you can weave it.\n');
+        return k;
+      }
+    }
+    return null;
   }
 
   async function runLine(src, io) {
     var ctx = makeTopCtx(io);
     try {
       var ast = NS.parser.parse(NS.lexer.tokenize(src));
+      if (gateInteractive(ast, ctx)) { ctx.status = 2; return 2; }   // R43: blocked, do not run
       await exec(ast, ctx);
     } catch (e) {
       if (e && (e.__ctl === 'exit' || e.__ctl === 'reset' || e.__ctl === 'return')) { /* handled */ }
