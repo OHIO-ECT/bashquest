@@ -215,13 +215,32 @@
     return 0;
   }
 
+  // R14: the end-screen stat summary (read by the win window).
+  function winSummary() {
+    var e = NS.state.session.env;
+    var foes = bestiaryList();
+    return {
+      level: parseInt(e.LVL, 10) || 1,
+      xp: parseInt(e.XP, 10) || 0,
+      gold: parseInt(e.GOLD, 10) || 0,
+      ac: parseInt(e.AC, 10) || 10,
+      items: NS.state.inventory().length,
+      foes: foes.length,                                         // distinct creatures met
+      fights: foes.reduce(function (a, f) { return a + (f.count || 0); }, 0),
+      floors: (current.meta && current.meta.floors) || current.depth || 0,
+      diff: current.diffName || 'Normal',
+      code: current.code || ''
+    };
+  }
+
   function runCommand(line) { if (NS.terminal && NS.terminal.submit) NS.terminal.submit(line); }
 
   NS.game = {
     visit: visit, discoveredList: discoveredList,
     setStarter: setStarter, startStarter: startStarter, newRandom: newRandom,
     reset: reset, banner: bannerStarter,
-    printStatus: printStatus, printQuest: printQuest, printBestiary: printBestiary, bestiaryList: bestiaryList, runCommand: runCommand,
+    printStatus: printStatus, printQuest: printQuest, printBestiary: printBestiary, bestiaryList: bestiaryList,
+    winSummary: winSummary, runCommand: runCommand,
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
     code: function () { return current.code; },
     gate: function () { return current.meta && current.meta.gate; }   // R24/R27: a warden gate, for tests/UX

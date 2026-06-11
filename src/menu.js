@@ -126,7 +126,30 @@
   // ── victory popup: fireworks + congratulations + code + ducky ─────────
   var COPY_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5"/><path d="M10.5 5.5v-2A1.5 1.5 0 0 0 9 2H4a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
 
-  function winHtml(code) {
+  // R14/R21: the three victory endings - each gets its own window title, banner,
+  // and flavour. The body adds a final status summary + a New Quest button.
+  var ENDINGS = {
+    amulet: { title: 'You Escaped!', grats: 'CONGRATULATIONS!',
+      text: 'You carried the Amulet of Bash out of the depths and lived to tell the tale.' },
+    boss: { title: 'The Pit Boss Falls!', grats: 'VICTORY!',
+      text: 'You braved the rift, faced the Pit Boss in its own arena, and brought the brute down. The catacombs answer to no master now but you.' },
+    secret: { title: 'The Hidden Path', grats: 'ENLIGHTENMENT.',
+      text: 'You found the forgotten shrine and laid down your arms. Some win by escaping, some by slaying - you, by understanding. A rare ending few will ever see.' }
+  };
+  function winSummaryHtml() {
+    var s = (NS.game && NS.game.winSummary) ? NS.game.winSummary() : null;
+    if (!s) return '';
+    function row(k, v) { return '<div class="bq-stat"><span class="bq-stat-k">' + k + '</span><span class="bq-stat-v">' + v + '</span></div>'; }
+    return '<div class="bq-win-summary">' +
+      row('Level', s.level + '  (' + s.xp + ' XP)') +
+      row('Gold', s.gold + ' gp') +
+      row('Foes', s.foes + ' kinds, ' + s.fights + ' fought') +
+      row('Pack', s.items + ' item' + (s.items === 1 ? '' : 's')) +
+      row('Delve', s.floors + ' floors, ' + s.diff) +
+      '</div>';
+  }
+  function winHtml(ending, code) {
+    var info = ENDINGS[ending] || ENDINGS.amulet;
     var codeRow = code ? [
       '<div class="bq-winpop-code">',
         '<span class="bq-code-label">Adventure Code</span>',
@@ -139,13 +162,15 @@
     return [
       '<div class="bq-winpop">',
       '<canvas id="bq-fireworks" class="bq-fireworks" width="560" height="200"></canvas>',
-      '<h3 class="bq-winpop-grats">CONGRATULATIONS!</h3>',
-      '<p>You carried the Amulet of Bash out of the depths and lived to tell the tale.</p>',
+      '<h3 class="bq-winpop-grats">' + info.grats + '</h3>',
+      '<p>' + info.text + '</p>',
+      winSummaryHtml(),
       codeRow,
       '<div class="bq-winpop-ducky">',
         '<img src="images/ducky-small-canvas-clear-bashquest.png" alt="Ducky">',
         '<div class="bq-winpop-phrase">Ducky for the win!</div>',
       '</div>',
+      '<div class="bq-modal-actions"><button data-act="new-game">New Quest</button> <button data-act="modal-close">Close</button></div>',
       '</div>'
     ].join('');
   }
@@ -186,9 +211,10 @@
     tick();
   }
 
-  function showWin() {
+  function showWin(ending) {
+    ending = ENDINGS[ending] ? ending : 'amulet';
     var code = (NS.game && NS.game.code) ? NS.game.code() : '';
-    showModal('You Escaped!', winHtml(code));
+    showModal(ENDINGS[ending].title, winHtml(ending, code));
     var canvas = $('bq-fireworks');
     if (canvas && canvas.getContext) startFireworks(canvas);
     wireCopy($('bq-win-code-copy'), $('bq-win-code-field'));

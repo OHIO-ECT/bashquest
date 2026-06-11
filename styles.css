@@ -457,6 +457,10 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-winpop .bq-winpop-grats { font-size: 1.5rem; color: var(--bq-accent); letter-spacing: 0.08em; margin: 12px 0 4px; }
 .bq-winpop p { color: var(--bq-ink-muted); margin: 4px 0 0; }
 .bq-winpop-code { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 4px; }
+/* R14: the end-screen stat summary inside the win window */
+.bq-win-summary { display: inline-flex; flex-direction: column; gap: 3px; text-align: left; margin: 14px auto 4px; padding: 10px 16px; background: var(--bq-line-soft); border: 1px solid var(--bq-line); border-radius: 8px; min-width: 230px; }
+.bq-win-summary .bq-stat { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.bq-win-summary .bq-stat-k { flex: 0 0 auto; }
 .bq-winpop-ducky { margin-top: 16px; }
 .bq-winpop-ducky img { height: 64px; display: block; margin: 0 auto 4px; }
 .bq-winpop-phrase { font-weight: 700; font-size: 1.05rem; color: var(--bq-accent); }

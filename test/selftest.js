@@ -223,7 +223,7 @@
     function maxFanout(entries) {
       var kids = {};
       entries.forEach(function (e) {
-        if (e.type === 'dir' && !/\/(vault|cache|strongroom)$/.test(e.path)) {   // R31 trial sub-vaults excluded
+        if (e.type === 'dir' && !/\/(vault|cache|strongroom|rift|arena|\.shrine)$/.test(e.path)) {   // R31 trial + R12/R21 endgame sub-rooms excluded
           var parent = e.path.slice(0, e.path.lastIndexOf('/')) || '/';
           kids[parent] = (kids[parent] || 0) + 1;
         }
@@ -238,10 +238,11 @@
     // accumulates more (non-vault) branch rooms than the shallow half.
     function halfCounts(seed) {
       var g = NS.generator.generate(seed, { depth: 12, branch: 0.8 }), maxD = 0;
-      g.entries.forEach(function (e) { if (e.type === 'dir') { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
+      var endgame = /\/(vault|cache|strongroom|rift|arena|\.shrine)$/;   // sub-rooms, not maze rooms
+      g.entries.forEach(function (e) { if (e.type === 'dir' && !endgame.test(e.path)) { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
       var shallow = 0, deep = 0, mid = maxD / 2;
       g.entries.forEach(function (e) {
-        if (e.type !== 'dir' || /\/(vault|cache|strongroom)$/.test(e.path)) return;   // R31 trial sub-vaults excluded
+        if (e.type !== 'dir' || /\/(vault|cache|strongroom|rift|arena|\.shrine)$/.test(e.path)) return;   // R31 trial + R12/R21 endgame excluded
         var d = e.path.split('/').length - 2;
         if (d <= 0) return;
         if (d <= mid) shallow++; else deep++;
@@ -302,7 +303,8 @@
     await T.submit('cd /entrance');
     var sWin = await seg('./stairs');
     check('rand-win', /ESCAPED THE DUNGEON|YOU WIN/.test(sWin));
-    // winning pops the fireworks window: title, code + copy, ducky phrase
+    // winning pops the fireworks window: title, code + copy, ducky phrase, and
+    // (R14) a final status summary + a New Quest button
     check('win-popup', !document.getElementById('bq-modal').hidden &&
       document.getElementById('bq-modal-title-text').textContent === 'You Escaped!' &&
       !!document.getElementById('bq-fireworks') &&
@@ -310,6 +312,36 @@
       !!document.getElementById('bq-win-code-copy') &&
       /Ducky for the win!/.test(document.getElementById('bq-modal-body').innerHTML) &&
       !!document.querySelector('#bq-modal-body .bq-winpop-ducky img[src*="ducky"]'));
+    check('win-summary', !!document.querySelector('#bq-modal-body .bq-win-summary') &&
+      /Level/.test(document.getElementById('bq-modal-body').innerHTML) &&
+      !!document.querySelector('#bq-modal-body [data-act="new-game"]'));
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+
+    // ── R12/R21: alternate endings - slay the pit boss, or the secret shrine ─
+    NS.game.newRandom({ seed: 2025, preset: 'casual' });   // casual = shallow, quick
+    await delay(20);
+    var ap = findAmulet('/entrance');
+    check('boss-generated', !!ap && V.exists(ap + '/rift/arena/pitboss', {}) && V.exists(ap + '/.shrine/commune', {}));
+    // R12: descend the rift, gear up, and auto-attack the boss to a 'boss' win
+    await T.submit('cd ' + ap + '/rift/arena');
+    await T.submit('export HP=999'); await T.submit('export ATK=12');
+    await T.submit('bq-equip weapon two-handed-sword 4 4 0 5');
+    var bossP = T.submit('./pitboss'); await delay(40); await T.submit('auto');
+    for (var bk = 0; bk < 400; bk++) {
+      if (!V.exists(ap + '/rift/arena/pitboss', {})) break;
+      if (S.hp() != null && S.hp() <= 0) break;
+      await delay(25);
+    }
+    await bossP.catch(function () {});
+    check('boss-win', V.exists(ap + '/rift/arena/carcass', {}) && !V.exists(ap + '/rift/arena/pitboss', {}) &&
+      !document.getElementById('bq-modal').hidden && document.getElementById('bq-modal-title-text').textContent === 'The Pit Boss Falls!');
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+    // R21: the hidden shrine -> a third, secret ending
+    await T.submit('cd ' + ap + '/.shrine');
+    await T.submit('./commune'); await delay(20);
+    check('secret-win', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'The Hidden Path' &&
+      /Hidden Path|understanding/.test(document.getElementById('bq-modal-body').innerHTML));
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
 
     // ── R24/R27/R29: warden gate -> creds -> su -> locked treasure ──────

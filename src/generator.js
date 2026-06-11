@@ -184,6 +184,8 @@
         if (r === special && lastFloor) {
           file(rp + '/scroll.txt', amuletRoomScroll(f, floors, roomNames[r], rng));
           exe(rp + '/amulet', amuletScript());
+          addPitBoss(rp, floors);        // R12: the rift -> arena -> pit boss (a 2nd win)
+          addSecretShrine(rp, rng);      // R21: a hidden shrine (a 3rd, secret win)
           amuletPath = rp;
         } else if (r === special) {
           populate(rp, f, floors);                  // the stairwell; its scroll is the NEXT floor's landing scroll
@@ -277,6 +279,24 @@
     }
     function roomNames_(p) { return p.slice(p.lastIndexOf('/') + 1); }
 
+    // ── R12: rift -> arena -> pit boss (an alternate victory) ───────────────
+    function addPitBoss(roomPath, floors) {
+      var rift = roomPath + '/rift';
+      dir(rift);
+      file(rift + '/scroll.txt', riftScroll());
+      var arena = rift + '/arena';
+      dir(arena);
+      file(arena + '/scroll.txt', arenaScroll());
+      exe(arena + '/pitboss', bossScript(floors, dmgScale));
+    }
+    // ── R21: a hidden shrine (found via ls -a) -> a secret/pacifist victory ──
+    function addSecretShrine(roomPath, rng) {
+      var shrine = roomPath + '/.shrine';
+      dir(shrine);
+      file(shrine + '/scroll.txt', shrineScroll());
+      exe(shrine + '/commune', communeScript());
+    }
+
     // R40: a depth-weighted spawn band (like Rogue's lvl_mons + lev_add). The
     // band centres on the floor's difficulty, usually picks on-tier, sometimes
     // easier, rarely a notch harder - and a hard cap keeps end-game horrors off
@@ -351,7 +371,11 @@
   function amuletRoomScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
       'Floor ' + floor + ' of ' + total + ', the deepest dark. Your descent ends\n' +
-      'here. Something powerful rests in the black -- take it.\n';
+      'here. The Amulet of Bash rests in the black: ' + hi('./amulet') + '  to take it,\n' +
+      'then climb back to the entrance and  ' + hi('./stairs') + '  to escape.\n\n' +
+      'But escape is not the only way out. A  rift  splits this floor\n' +
+      '( ' + hi('cd rift') + ' ), and not every door here answers to a plain torch\n' +
+      '( ' + hi('ls -a') + ' )...\n';
   }
   function deadEndScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
@@ -723,6 +747,82 @@
       '    rm -f ' + fname + '\n' +
       '    echo "( ' + hi('cat remains-' + fname) + ' )"\n';
     return d20Body(name, st, victory, 'The ' + name + ' overcomes you. The dark claims you...', type);
+  }
+  // ── R12 pit boss + R21 secret shrine (alternate / secret victories) ──────
+  function riftScroll() {
+    return 'A RIFT splits the floor here, breathing heat from somewhere far below.\n\n' +
+      'You came for the Amulet, and it is yours for the taking. But there is\n' +
+      'another way to end this delve: descend into the rift, into the arena of\n' +
+      'the PIT BOSS, and put the brute down. Win by escape, or win by slaughter.\n\n' +
+      'Down you go:  ' + hi('cd arena') + '\n';
+  }
+  function arenaScroll() {
+    return 'THE ARENA. A pit of cracked stone under a sky of rock. Something vast\n' +
+      'shifts in the dark across from you -- the  pitboss* .\n\n' +
+      'This is the hardest fight in the dungeon. Its fury GROWS every round, so\n' +
+      'end it fast -- but every relic you carry saps its strength, so come laden.\n\n' +
+      'Challenge it:  ' + hi('./pitboss') + '   (slay it to win, no Amulet needed.)\n';
+  }
+  function shrineScroll() {
+    return 'A FORGOTTEN SHRINE, hidden from any plain torch. You found it only by\n' +
+      'looking into the dark ( ' + hi('ls -a') + ' ).\n\n' +
+      'No treasure rests here, no foe guards it -- only a worn stone and a deep\n' +
+      'quiet. Some delvers escape with the Amulet; some slay the Pit Boss. A\n' +
+      'rare few kneel here instead, and find a different kind of victory.\n\n' +
+      'Kneel:  ' + hi('./commune') + '\n';
+  }
+  function communeScript() {
+    return '#!/bin/bash\n' +
+      'echo -e "\\e[1;33mYou kneel at the forgotten shrine and let the dungeon\'s weight fall away.\\e[0m"\n' +
+      'echo "Neither escape nor slaughter -- only understanding. The catacombs release you."\n' +
+      'bq-victory secret\n';
+  }
+  // R12: a multi-hit pit boss. Its RAGE (bonus damage) climbs each round (a real
+  // `let` escalation), but its HP pool is sapped by every relic you carry
+  // (bq-bossprep). Slaying it runs  bq-victory boss  - a second way to win, no
+  // amulet needed. Modelled on d20Body, with the rage twist + the win trigger.
+  function bossScript(floors, dmgScale) {
+    var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', BCY = '\\e[1;36m', BMA = '\\e[1;35m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
+    var base = 28 + floors * 4;
+    var ac = 17, th = Math.min(8, 3 + Math.floor(floors / 3));
+    var dmg = Math.max(3, Math.round(3 * dmgScale));
+    var name = 'Kernel Panic';
+    return '#!/bin/bash\n' +
+      '# R12 pit boss: rage (damage) climbs each round; the relics you carry sap it.\n' +
+      'bq-bossprep\n' +
+      'HPF=".hp-$(basename $0)"\n' +
+      'MHP=$(( ' + base + ' - BOSS_DEBUFF ))\n' +
+      'if [ "$MHP" -lt 15 ]; then MHP=15; fi\n' +
+      'BMAX=$MHP\n' +
+      'if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi\n' +
+      'WDICE=${WDICE:-1}; WSIDES=${WSIDES:-3}; WBONUS=${WBONUS:-0}; WHIT=${WHIT:-0}\n' +
+      'BON=$(( ATK + WHIT ))\n' +
+      'RAGE=0\n' +
+      'AUTO=0\n' +
+      'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'bq-seen "pit boss" "' + name + '" ' + (dmg + 6) + '\n' +
+      'echo -e "' + DIM + 'The ' + name + ' (pit boss) heaves up from the rift. Its fury will only grow.' + RST + '"\n' +
+      'gameover() {\n  echo\n  echo -e "' + RED + 'The ' + name + ' overwhelms you in the arena. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
+      'fight() {\n' +
+      '  echo -e "' + DIM + 'AC ' + RST + BCY + '$AC' + RST + DIM + ', HP ' + RST + GRN + '$HP/$MAXHP' + RST + DIM + '     -     ' + name + ' HP ' + RST + RED + '$MHP/$BMAX' + RST + DIM + ', Rage ' + RST + BMA + '+$RAGE' + RST + '"\n' +
+      '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
+      '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
+      '  case "$SWING" in\n' +
+      '    run|RUN|Run|r|R|flee|Flee)\n' +
+      '      AOO=$(( RANDOM % 20 + 1 ))\n' +
+      '      if [ "$(( AOO + ' + th + ' ))" -ge AC ]; then\n        WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n        let HP=HP-WOUND\n        export HP\n        echo -e "' + RED + 'You flee -- the ' + name + ' rakes you for $WOUND!' + RST + '  HP now $HP."\n        if [ "$HP" -le 0 ]; then gameover; return; fi\n      else\n        echo -e "' + DIM + 'You break from the arena; its claw just misses.' + RST + '"\n      fi\n' +
+      '      echo -n "$MHP" > "$HPF"\n      echo -e "' + YEL + 'You retreat up the rift. The ' + name + ' still rages below.' + RST + '"\n      return\n    ;;\n' +
+      '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
+      '  esac\n' +
+      '  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
+      '  if [ "$TOTAL" -ge ' + ac + ' ]; then\n    HIT=0; RN=0\n    while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n    HIT=$(( HIT + WBONUS ))\n    MHP=$(( MHP - HIT ))\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n  else\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + 'The ' + name + ' shatters into static and is gone. The arena falls silent.' + RST + '"\n    bq-xp ' + (1500 + floors * 200) + '\n    rm -f "$HPF"\n' +
+      corpse('carcass', 'Here lies the ' + name + ' (pit boss), undone in its own arena.\nThe rift it crawled from has sealed for good.') +
+      '    rm -f pitboss\n    bq-victory boss\n    return\n  fi\n' +
+      '  RAGE=$(( RAGE + 1 ))\n' +
+      '  MROLL=$(( RANDOM % 20 + 1 ))\n  MTOTAL=$(( MROLL + ' + th + ' ))\n' +
+      '  if [ "$MTOTAL" -ge AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '  ' + DIM + '(rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  fight\n}\nfight\n';
   }
   function strongboxScript(reward, guard) {
     return '#!/bin/bash\n' +

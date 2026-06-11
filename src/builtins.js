@@ -525,6 +525,15 @@
     doSell(ctx, item, price);
     return 0;
   }
+  // R12 hidden hook: the relics you carry sap the pit boss. Sets $BOSS_DEBUFF
+  // (3 HP per item in $I) for the boss script to subtract from its HP pool.
+  function bossprepB(ctx) {
+    var n = NS.state.inventory().length, debuff = n * 3;
+    ctx.env.BOSS_DEBUFF = String(debuff);
+    if (n > 0) ctx.io.write('\x1b[2mThe ' + n + ' relic' + (n === 1 ? '' : 's') + ' you bear flare and sap the beast (-' + debuff + ' HP).\x1b[0m\n');
+    NS.state.emit();
+    return 0;
+  }
   // R32 hidden hook: a foe records itself in the Bestiary when a fight opens.
   //   bq-seen "<type>" "<funName>" <maxDmg>
   // Keyed by (type) so the A-Z roster groups cleanly; tracks the worst damage
@@ -650,9 +659,13 @@
   function bestiaryB(ctx) { return NS.game ? NS.game.printBestiary(ctx) : 0; }   // R32
   // hidden hook the generated stairs script runs on escape: fireworks popup.
   // Guarded on actually carrying the amulet so typing it bare does nothing.
-  function victoryB(ctx) {
-    if (!/amulet/.test(ctx.env.I || '')) return 1;
-    if (NS.menu && NS.menu.showWin) NS.menu.showWin();
+  // R14/R21: bq-victory <ending> opens the win window. amulet ending requires
+  // the amulet (so typing it bare does nothing); boss/secret are invoked only by
+  // their own scripts on real completion.
+  function victoryB(ctx, args) {
+    var ending = args[0] || 'amulet';
+    if (ending === 'amulet' && !/amulet/.test(ctx.env.I || '')) return 1;
+    if (NS.menu && NS.menu.showWin) NS.menu.showWin(ending);
     return 0;
   }
 
@@ -667,7 +680,7 @@
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

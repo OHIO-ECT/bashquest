@@ -225,6 +225,17 @@ menu main`.
   (the perms ARE the per-room tracking). NOTE: trial sub-vaults are dirs named
   `cache`/`strongroom`; the self-test's branch/fork structural counts exclude
   them alongside `/vault$/`.
+- **Three ways to win (R12/R14/R21):** the deepest floor's amulet room is the
+  endgame hub. (1) **Amulet escape** - `./amulet` then climb to `./stairs`
+  (`bq-victory amulet`, guarded on `$I`). (2) **Pit boss** - a `rift/arena/
+  pitboss` planted in the amulet room (`generator.addPitBoss`); `bossScript` is
+  a d20 fight whose RAGE bonus-damage climbs each round (`let`), HP pool sapped
+  3/relic by `bq-bossprep`; victory -> `bq-victory boss`. (3) **Secret** - a
+  hidden `.shrine/commune` (`ls -a` to find it) -> `bq-victory secret`. Each
+  calls `menu.showWin(ending)`, which picks title/flavour from the `ENDINGS` map
+  and appends a status summary (`game.winSummary`, `.bq-win-summary`) + a
+  `New Quest` button. NOTE: the new sub-rooms (`rift`/`arena`/`.shrine`) are
+  excluded from the self-test's branch/fork structural counts (like vaults).
 - **User docs (R17):** `docs/` (index/student/faculty + docs.css mirroring
   `w:\ene\docs` ECT-brand styling), opened by the `Docs` hamburger entry
   (`window.open('docs/index.html')`). Plain HTML, not part of the app bundle.
