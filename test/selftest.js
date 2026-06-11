@@ -246,7 +246,7 @@
     function maxFanout(entries) {
       var kids = {};
       entries.forEach(function (e) {
-        if (e.type === 'dir' && !/\/(vault|cache|strongroom|rift|arena|\.shrine)$/.test(e.path)) {   // R31 trial + R12/R21 endgame sub-rooms excluded
+        if (e.type === 'dir' && !/\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck)$/.test(e.path)) {   // R31 trial + R12/R21 endgame sub-rooms excluded
           var parent = e.path.slice(0, e.path.lastIndexOf('/')) || '/';
           kids[parent] = (kids[parent] || 0) + 1;
         }
@@ -261,11 +261,11 @@
     // accumulates more (non-vault) branch rooms than the shallow half.
     function halfCounts(seed) {
       var g = NS.generator.generate(seed, { depth: 12, branch: 0.8 }), maxD = 0;
-      var endgame = /\/(vault|cache|strongroom|rift|arena|\.shrine)$/;   // sub-rooms, not maze rooms
+      var endgame = /\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck)$/;   // sub-rooms, not maze rooms
       g.entries.forEach(function (e) { if (e.type === 'dir' && !endgame.test(e.path)) { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
       var shallow = 0, deep = 0, mid = maxD / 2;
       g.entries.forEach(function (e) {
-        if (e.type !== 'dir' || /\/(vault|cache|strongroom|rift|arena|\.shrine)$/.test(e.path)) return;   // R31 trial + R12/R21 endgame excluded
+        if (e.type !== 'dir' || /\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck)$/.test(e.path)) return;   // R31 trial + R12/R21 endgame excluded
         var d = e.path.split('/').length - 2;
         if (d <= 0) return;
         if (d <= mid) shallow++; else deep++;
@@ -489,6 +489,32 @@
     var unlockFoe = trial.entries.filter(function (e) { return /bq-unlock chown|bq-join /.test(e.content || ''); });
     var sealedDir = trial.entries.filter(function (e) { return e.type === 'dir' && /\/(cache|strongroom)$/.test(e.path) && (e.owner || e.group); });
     check('trial-generated', unlockFoe.length >= 1 && sealedDir.length >= 1);
+
+    // ── R13-style procedural relay/spire (button + elevator symlink + base64/sha256) ─
+    var grelay = NS.generator.generate(55, { depth: 8, branch: 0.6 });
+    var rbtn = grelay.entries.filter(function (e) { return /\/button$/.test(e.path) && /ln -s \.deck/.test(e.content || ''); })[0];
+    var rasm = grelay.entries.filter(function (e) { return /\/\.deck\/assemble$/.test(e.path) && /sha256sum payload/.test(e.content || ''); })[0];
+    check('relay-generated', !!rbtn && !!rasm);
+    if (rbtn) {
+      var spire = rbtn.path.slice(0, rbtn.path.lastIndexOf('/'));
+      NS.game.newRandom({ seed: 55, depth: 8, branch: 0.6 });   // same seed+opts -> same dungeon as the structural gen
+      await delay(20);
+      await T.submit('cd ' + spire);
+      await T.submit('cd elevator');                            // the lift starts pointing DOWN at the foyer
+      check('relay-elevator-down', /\/foyer$/.test(S.session.cwd));
+      await T.submit('cd ..');
+      await T.submit('./button');                               // flip UP: rewrites .direction, re-points at .deck
+      check('relay-button-flips', V.readFile(spire + '/.direction', {}).content.indexOf('up') === 0 &&
+        V.resolve(spire + '/elevator', { followFinal: false }).node.target === '.deck');
+      await T.submit('cd elevator');
+      check('relay-deck-reached', /\/\.deck$/.test(S.session.cwd));
+      await T.submit('base64 -d fragment-1 > payload');
+      await T.submit('base64 -d fragment-2 >> payload');
+      await T.submit('base64 -d fragment-3 >> payload');
+      var rInvBefore = (S.session.env.I || '');
+      var sRasm = await seg('./assemble');                      // sha256 fingerprint matches -> a gem drops
+      check('relay-assembled', /relay blazes|drops/.test(sRasm) && (S.session.env.I || '') !== rInvBefore);
+    } else { check('relay-elevator-down', false); check('relay-button-flips', false); check('relay-deck-reached', false); check('relay-assembled', false); }
 
     // ── R30: spellbook (basics known, grimoire lists all, learning adds) ─
     NS.game.newRandom({ seed: 9, preset: 'casual' });

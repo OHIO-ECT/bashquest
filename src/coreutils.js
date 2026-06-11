@@ -730,7 +730,7 @@
     sleep: sleepC, man: man, file: fileC, chgrp: chgrpC
   };
 
-  NS.coreutils = { table: table, sha256hex: sha256hex };
+  NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };
 
   // ── SHA-256: SubtleCrypto with a compact pure-JS fallback (plain HTTP) ──
   async function sha256hex(str) {

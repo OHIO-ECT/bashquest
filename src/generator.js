@@ -118,7 +118,7 @@
 
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
-    var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false;
+    var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false;
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
     var WORDS = ['ironhasp', 'blackgate', 'dustkey', 'grimlock', 'coldvault', 'runeward', 'ashbolt', 'nightlatch'];
     function makeUser() {
@@ -196,6 +196,8 @@
             lockGate(rp, f, floors);
           } else if ((!trialPlaced && f >= 2) || (f >= 2 && rng.chance(0.10))) {
             trialRoom(rp, f, floors); trialPlaced = true;       // R31: a multi-challenge trial
+          } else if ((!relayPlaced && f >= 2) || (f >= 2 && rng.chance(0.07))) {
+            addRelay(rp, f, floors); relayPlaced = true;        // R13-style spire/relay puzzle
           } else {
             populate(rp, f, floors);
             if (rng.chance(0.18)) vault(rp, f, floors);
@@ -295,6 +297,29 @@
       dir(shrine);
       file(shrine + '/scroll.txt', shrineScroll());
       exe(shrine + '/commune', communeScript());
+    }
+    // ── R13-style RELAY/SPIRE puzzle (procedural) ───────────────────────────
+    // A dead-end room becomes a spire: a `button` flips a hidden `.direction`
+    // and RE-POINTS the `elevator` symlink between the ground `foyer` (down) and
+    // the hidden `.deck` observation deck (up). The deck holds three base64
+    // `fragment-*` files; decoded and concatenated IN ORDER they form a payload
+    // whose sha256 the `assemble` script checks (the target hash is baked at
+    // generation time via the sync `coreutils.sha256js`). Solving it grants a
+    // gem. NOTE: the `foyer`/`.deck` sub-rooms are excluded from the self-test's
+    // structural branch/fork counts (like vault/rift/.shrine).
+    function addRelay(roomPath, floor, total) {
+      file(roomPath + '/scroll.txt', relayScroll());                 // overwrite the generic dead-end scroll
+      exe(roomPath + '/button', relayButtonScript());
+      add(roomPath + '/elevator', 'link', null, false, 'foyer');     // points DOWN at the foyer to start
+      dir(roomPath + '/foyer');
+      file(roomPath + '/foyer/scroll.txt', relayFoyerScroll());
+      var deck = roomPath + '/.deck';
+      dir(deck);
+      var phrase = relayPhrase(rng);                                 // 3 deterministic ASCII lines
+      var target = NS.coreutils.sha256js(phrase.join(''));           // sha256 of the assembled payload
+      for (var i = 0; i < phrase.length; i++) file(deck + '/fragment-' + (i + 1), btoa(phrase[i]) + '\n');
+      file(deck + '/scroll.txt', relayDeckScroll());
+      exe(deck + '/assemble', relayAssembleScript(target, rng.pick(GEMS)));
     }
 
     // R40: a depth-weighted spawn band (like Rogue's lvl_mons + lev_add). The
@@ -776,6 +801,89 @@
       'echo -e "\\e[1;33mYou kneel at the forgotten shrine and let the dungeon\'s weight fall away.\\e[0m"\n' +
       'echo "Neither escape nor slaughter -- only understanding. The catacombs release you."\n' +
       'bq-victory secret\n';
+  }
+  // ── R13-style relay/spire puzzle scrolls + scripts (procedural) ─────────
+  function relayPhrase(rng) {                       // 3 deterministic ASCII lines -> the payload
+    var a = ['ORBIT', 'AZIMUTH', 'VECTOR', 'APOGEE', 'PARALLAX', 'ZENITH', 'DECLINATION'];
+    var b = ['relay', 'beacon', 'signal', 'uplink', 'lattice', 'transit'];
+    return [
+      rng.pick(a) + ' KEY ' + rng.range(10, 99) + '\n',
+      rng.pick(b) + ' lock ' + rng.range(100, 999) + '\n',
+      'seal catacombs ' + rng.range(1000, 9999) + '\n'
+    ];
+  }
+  function relayScroll() {
+    return 'A slender SPIRE punches up through the rock here, crowned by a dead relay\n' +
+      'dish. At its foot waits an  elevator  -- but it only goes where it is pointed.\n\n' +
+      'A  button  works the lift, flipping it between the ground  foyer  and the\n' +
+      'observation deck far above:\n\n' +
+      '    ' + hi('./button') + '       flip the lift (it rewrites a hidden  .direction )\n' +
+      '    ' + hi('cd elevator') + '    ride it once it points UP\n\n' +
+      'Peek at the wiring if you like:  ' + hi('ls -a') + '  shows the  .direction  marker,\n' +
+      'and  ' + hi('ls -l') + '  shows where the elevator currently points.\n';
+  }
+  function relayFoyerScroll() {
+    return 'The elevator FOYER. Bare rock at the bottom of the shaft -- nothing here\n' +
+      'to plunder. Ride back up: leave ( ' + hi('cd ..') + ' ), flip the lift\n' +
+      '( ' + hi('./button') + ' ), then  ' + hi('cd elevator') + ' .\n';
+  }
+  function relayDeckScroll() {
+    return 'THE OBSERVATION DECK crowns the spire. The relay dish points at the dark\n' +
+      'sky, its key shattered into three coded  fragments .\n\n' +
+      'Decode each (they are scrambled in base64) and pour them IN ORDER into one\n' +
+      ' payload . Use  >  to start the file, then  >>  to add to it:\n\n' +
+      '    ' + hi('base64 -d fragment-1 > payload') + '\n' +
+      '    ' + hi('base64 -d fragment-2 >> payload') + '\n' +
+      '    ' + hi('base64 -d fragment-3 >> payload') + '\n\n' +
+      'Then key the relay; it checks the payload fingerprint with sha256sum:\n\n' +
+      '    ' + hi('./assemble') + '\n';
+  }
+  function relayButtonScript() {
+    return '#!/bin/bash\n' +
+      '# R13-style relay lift: flips a hidden .direction and RE-POINTS the elevator\n' +
+      '# symlink (rm + ln -s) between the ground foyer (down) and the deck (up).\n' +
+      'DIR=down\n' +
+      '[ -f .direction ] && DIR=$(cat .direction)\n' +
+      'if [ "$DIR" = "down" ]; then\n' +
+      '  echo up > .direction\n' +
+      '  rm -f elevator\n' +
+      '  ln -s .deck elevator\n' +
+      '  echo "The lift shudders and climbs. The elevator now opens on the OBSERVATION DECK."\n' +
+      '  echo -e "Step in:  \\e[1;33mcd elevator\\e[0m"\n' +
+      'else\n' +
+      '  echo down > .direction\n' +
+      '  rm -f elevator\n' +
+      '  ln -s foyer elevator\n' +
+      '  echo "The lift settles back to the ground foyer."\n' +
+      'fi\n';
+  }
+  function relayAssembleScript(target, reward) {
+    return '#!/bin/bash\n' +
+      'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
+      '  echo "The relay is already keyed; the ' + reward + ' it paid you is in your pack."\n' +
+      '  exit 0\n' +
+      'fi\n' +
+      'if [ ! -e payload ]; then\n' +
+      '  echo "The relay socket is empty. Assemble the three fragments first:"\n' +
+      '  echo -e "    \\e[1;33mbase64 -d fragment-1 > payload\\e[0m"\n' +
+      '  echo -e "    \\e[1;33mbase64 -d fragment-2 >> payload\\e[0m"\n' +
+      '  echo -e "    \\e[1;33mbase64 -d fragment-3 >> payload\\e[0m"\n' +
+      '  echo -e "Then key the relay:  \\e[1;33m./assemble\\e[0m"\n' +
+      '  exit 1\n' +
+      'fi\n' +
+      'SUM=$(sha256sum payload)\n' +
+      'case "$SUM" in\n' +
+      '  ' + target + '*)\n' +
+      '    echo "The fragments lock together and the relay blazes white."\n' +
+      '    echo "A ' + reward + ' drops from the dish into your hand."\n' +
+      '    export I="' + reward + ',$I"\n' +
+      '    ;;\n' +
+      '  *)\n' +
+      '    echo "The relay rejects the payload -- the fingerprint is wrong."\n' +
+      '    echo "Check the ORDER (1, then 2, then 3), and that you used  >  then  >> ."\n' +
+      '    echo -e "Verify yourself:  \\e[1;33msha256sum payload\\e[0m"\n' +
+      '    ;;\n' +
+      'esac\n';
   }
   // R12: a multi-hit pit boss. Its RAGE (bonus damage) climbs each round (a real
   // `let` escalation), but its HP pool is sapped by every relic you carry

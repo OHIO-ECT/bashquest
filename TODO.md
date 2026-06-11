@@ -62,6 +62,16 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R13-style relay puzzle in the PROCEDURAL dungeon (`generator.addRelay`,
+  guaranteed once on a floor-2+ dead end like the R31 trial). The room becomes a
+  spire: a `button` flips a `.direction` dotfile and re-points the `elevator`
+  symlink between the ground `foyer` (down) and the hidden `.deck` (up); the deck
+  has three base64 `fragment-*` files that decode+concat into a payload whose
+  sha256 `./assemble` verifies, granting a gem. The target hash is baked at
+  generation time with the now-exported sync `coreutils.sha256js` over a
+  deterministic `relayPhrase(rng)` (fragments via `btoa`), so it stays
+  deterministic per seed. `foyer`/`.deck` are excluded from the self-test's
+  structural counts. (`relay-*` tests.)
 - R44 Totality Mode (new-game-plus): every win window now offers an **Enter
   Totality Mode** button (`.bq-tm-btn`, hidden once already in TM). It bursts the
   dungeon open into a small Ubuntu 24.04 filesystem that still CONTAINS the delve

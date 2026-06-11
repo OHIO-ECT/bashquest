@@ -414,7 +414,17 @@ menu main`.
   get a "wrong way" hint. `hintChance` rises with floor depth (~0.12 -> ~0.72),
   never every room. Names come from one shuffled pool via `nextName()`
   (suffixes on exhaustion). NOTE: `vault` is reserved for treasure side-rooms -
-  never a room name.
+  never a room name. **R13-style relay puzzle (procedural):** `addRelay`
+  (guaranteed once on a floor-2+ dead end, like the trial) turns that room into
+  a spire: a `button` flips a `.direction` dotfile and re-points the `elevator`
+  symlink between the ground `foyer` (down) and the hidden `.deck` (up); the
+  deck holds three base64 `fragment-*` files that decode+concat into a payload
+  whose sha256 `assemble` checks. The target hash is baked at GENERATION time
+  via the sync `coreutils.sha256js` (exported for this) over a deterministic
+  ASCII `relayPhrase(rng)`, and the fragments are `btoa(line)` - so the whole
+  thing stays deterministic per seed. Solving it grants a gem. The `foyer` and
+  `.deck` sub-rooms are excluded from the self-test's branch/fork structural
+  counts (alongside `vault|cache|strongroom|rift|arena|.shrine`).
 - [src/share.js](src/share.js) - R19/R20: the difficulty ladder
   (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
   the adventure-code codec. Each preset also carries `encScale`/`lootScale`/
