@@ -964,6 +964,45 @@
       /Sudozar|Sword of Root/.test(document.getElementById('bq-modal-body').innerHTML));
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
 
+    // ── R54: dev / cheat console (bq-cheat) ─────────────────────────────
+    NS.game.newRandom({ seed: 4242, preset: 'casual' });
+    await delay(20);
+    NS.state.session.dev = false; NS.state.session.god = false; NS.state.session.noclip = false;
+    var cOff = await seg('bq-cheat god');                  // gated until enabled
+    check('cheat-gated', /dev mode is off/.test(cOff) && !S.session.god);
+    var mOff = await seg('man bq-cheat');                   // the man page does not exist yet
+    check('cheat-man-hidden', /No manual entry for bq-cheat/.test(mOff));
+    await T.submit('bq-cheat on');
+    check('cheat-enable', S.session.dev === true);
+    var mDev = await seg('man bq-cheat');                   // now in dev mode, the page exists
+    check('cheat-man-dev', /BQ-CHEAT/.test(mDev) && /noclip/.test(mDev) && !/No manual entry/.test(mDev));
+    await T.submit('bq-cheat give ruby'); await T.submit('bq-cheat gold 777');
+    check('cheat-give-gold', S.hasItem('ruby') && S.session.env.GOLD === '777');
+    await T.submit('bq-cheat lvl 9');
+    check('cheat-lvl', S.session.env.LVL === '9' && parseInt(S.session.env.ATK, 10) === 8 && parseInt(S.session.env.MAXHP, 10) === 90);
+    await T.submit('bq-cheat learnall');
+    check('cheat-learnall', !!(S.session.spells || {}).sed && !!(S.session.spells || {}).find);
+    // god mode: damage cannot drop HP (emit clamps it back up to MAXHP)
+    await T.submit('bq-cheat god');
+    await T.submit('export HP=1'); await T.submit('export HP=$((HP-50))');
+    check('cheat-god', S.session.god === true && (parseInt(S.session.env.HP, 10) || 0) >= parseInt(S.session.env.MAXHP, 10));
+    // noclip: a permission-locked dir becomes reachable
+    NS.vfs.mkdirp('/entrance/devlock', {}); NS.vfs.chown('/entrance/devlock', 'ghost', {}); NS.vfs.chmod('/entrance/devlock', 448, {});
+    await T.submit('bq-cheat noclip');
+    var cClip = await seg('cd /entrance/devlock');
+    check('cheat-noclip', S.session.cwd === '/entrance/devlock' && !/Permission denied/.test(cClip));
+    // tp anywhere
+    await T.submit('bq-cheat tp /entrance');
+    check('cheat-tp', S.session.cwd === '/entrance');
+    // fullmap: the GUI map charts the WHOLE folder tree; unvisited rooms render gray
+    await T.submit('bq-cheat fullmap');
+    check('cheat-fullmap', S.session.fullmap === true && /bq-map-unseen/.test(document.getElementById('bq-map').innerHTML));
+    // reveal: chart every room (now all "seen")
+    var revBefore = NS.game.discoveredList().length;
+    await T.submit('bq-cheat reveal');
+    check('cheat-reveal', NS.game.discoveredList().length > revBefore);
+    NS.state.session.god = false; NS.state.session.noclip = false; NS.state.session.dev = false; NS.state.session.fullmap = false;   // clear sticky cheats
+
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();
     await delay(10);

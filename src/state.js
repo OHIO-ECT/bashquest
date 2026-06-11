@@ -63,10 +63,15 @@
     sudoer: false,       // R41: bought  sudo  at the shop (run one command as root)
     totality: false,     // R44: Totality Mode is active (unseals `cd /` + the wider Ubuntu world)
     stalker: null,       // R52: the awoken chasing hunter ({active,name,ac,max,cur,th,dmg,xp,room,fighting,script})
+    dev: false,          // R54: dev/cheat console enabled (bq-cheat; via ?dev=1 or `bq-cheat on`)
+    god: false,          // R54: invulnerable - emit() clamps HP up to MAXHP
+    noclip: false,       // R54: ignore the permission model (vfs.canAccess returns true)
+    fullmap: false,      // R54: the GUI minimap renders the WHOLE folder tree, not just visited rooms
     listeners: []
   };
 
   function reset() {
+    var dev = session.dev, god = session.god, noclip = session.noclip, fullmap = session.fullmap;   // R54: cheat flags are sticky across a reset/new quest
     session.env = freshEnv();
     session.cwd = ENTRANCE;
     session.aliases = defaultAliases();
@@ -85,6 +90,7 @@
     session.sudoer = false;
     session.totality = false;       // R44: re-applied per dungeon by game.afterLoad
     session.stalker = null;         // R52: the hunt does not survive a death/reset
+    session.dev = dev; session.god = god; session.noclip = noclip; session.fullmap = fullmap;   // R54: keep cheats on
     session.generation++;
     // history is deliberately preserved across a reset (it lives in the terminal too)
     emit();
@@ -119,6 +125,13 @@
 
   // change-notification (HUD subscribes)
   function emit() {
+    // R54 god mode: clamp HP up to MAXHP BEFORE listeners run, so a combat
+    // script's death check (which reads $HP right after its damage export) never
+    // sees <= 0. Effectively invulnerable.
+    if (session.god) {
+      var mh = parseInt(session.env.MAXHP, 10) || 0, h = parseInt(session.env.HP, 10);
+      if (mh > 0 && (isNaN(h) || h < mh)) session.env.HP = String(mh);
+    }
     for (var i = 0; i < session.listeners.length; i++) {
       try { session.listeners[i](); } catch (e) {}
     }

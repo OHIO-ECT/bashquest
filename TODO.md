@@ -7,8 +7,22 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R54 | A DEV / cheat mode for the author to test the system. A hidden console (a `bq-cheat`/`iddqd`-style builtin, kept out of completion/help/grimoire like the other `bq-*` hooks) with subcommands: `god` (invuln / clamp HP each tick), `heal`, `hp/maxhp/atk/ac/gold/xp/lvl <n>`, `give <item>` (drop into `$I`), `equip <slot> ...`, `learn <spell>` / `learnall`, `tp <path>` (jump to any room, bypassing the cd-seal), `reveal` (mark every room discovered for the minimap), `win <ending>`, `spawn <monster>`, `noclip` (ignore perms), `sudoer`, `mastery on/off`. Gated behind an explicit enable (a key combo, a URL param like `?dev=1`, or a typed unlock) so players do not stumble into it. Touches `state.session`/`vfs` directly. | M | - |
+| R65 | COMMAND-COVERAGE report: which commands / concepts a student actually used this run (parse the session history), shown in `status` and folded into the Download History artifact - for grading + self-check. Cheap, builds straight on R23. | S | - |
+| R69 | MULTIPLE SAVE SLOTS for Save/Load Quest: named slots (localStorage), not just the single paste/CSV. A small "Manage Saves" panel. | S | - |
+| R61 | DAILY-CHALLENGE seed: a fixed seed-of-the-day everyone plays (deterministic gen + adventure codes already support it; mostly a menu entry + date->seed). Good for a class "everyone race the same dungeon". | S | - |
+| R66 | HINT BUDGET: limited, tracked hints (the `cat hint` breadcrumbs + a new `hint` command); the count used shows in `status` and the grading report. | S | - |
+| R68 | "DID YOU MEAN..." on a typo: suggest the nearest command (small Levenshtein over the builtin/coreutil table, `bq-*` excluded) instead of bare "command not found". | S | - |
 | R55 | UNDER-PREPARED warning: when the player `cd`s into a room/area too dangerous for their current stats, print a (NON-blocking) caution. The generator already difficulty-bands rooms by floor depth + monster tier (`pickTier`); derive a per-room (or per-floor-landing) "recommended" Lvl / AC / Atk / HP from that band, stash it on the room (meta or a hidden marker), and on entry (hook `builtins.cd` -> `game.visit`) compare it to the player's `$LVL`/`$AC`/`$ATK`/`$MAXHP`. If they fall short by enough, warn in yellow->red ("This deep the dark bites hard - suggested Lvl X / AC Y / Atk +Z; you are Lvl A / AC B / Atk +C. Press on, or fall back to rest and gear up."). Always a warning, never a block; show it once per room (or once when a danger BAND increases). | M | - |
+| R57 | CLASSES / archetypes (Warrior / Rogue / Scribe): a New Quest pick that changes starting spells, stats, and a signature command/perk. Big replayability for one config screen. | M | - |
+| R56 | MORE coreutils to teach: `awk`, `cut`, `tr`, `rev`, `paste`, `comm`, `tar`, `gzip` (decompress puzzles), `xargs`, `diff`/`patch`, `nl`/`tac`/`fold`. Each can anchor an R53 puzzle, so this is partly a prereq for richer command-puzzles. | M | R53 |
+| R62 | SCORE / run summary + ACHIEVEMENTS: time, floors, foes, deaths on the win/death screen; badges ("First Blood", "Pacifist = secret ending", "No-hit boss", "Save-scummer"). | M | - |
+| R67 | TUTORIAL / guided first run: a short scripted intro room that teaches `ls` / `cd` / `cat` with checks, skippable, shown once (or via a menu entry). | M | - |
+| R58 | STATUS EFFECTS + SCROLLS: generalise bless/curse/potions into scrolls (teleport, mapping, identify) and TIMED effects (poison/burn ticking via D1 background jobs). | M | D1 |
+| R59 | TRAPS: a room that wounds you each turn until you disarm it with the right command (`chmod -x tripwire`, `rm tripwire`, `mv rune ...`). Pairs with R55 (under-prepared warning). | M | - |
+| R60 | CRAFTING station: generalise the hand-authored forge (`mv blade anvil`) into a reusable "combine items" mechanic the generator can place. | M | - |
+| R63 | UNLOCKABLES: earn a starting class / gear / cosmetic by winning an ending (persisted in localStorage), giving wins lasting weight. | M | R57 |
+| R70 | ACCESSIBILITY: a colorblind-friendly palette toggle (the terminal SGR map + HUD), and optional sound effects (combat/loot/level-up), both off by default. | M | - |
+| R64 | FACULTY ASSIGNMENT mode: a fixed seed + a CHECKLIST of commands/concepts the student must demonstrate, producing a graded report (pass/fail per item + the coverage list). The flagship classroom feature; extends Download History (R23) + R65. | L | R65 |
 | R53 | COMMAND-PUZZLE encounters: monsters/challenges defeated by USING the right command(s), not (only) by combat. Generalise the hand-authored one-offs (vault cp/rm/mv, forge mv, gate `ln -s`, relay base64/sha256, tome grep/find/tree) into a reusable, procedurally-placeable family that each teach a tool: e.g. a foe whose weakness you must `grep` from a scroll then name; a sealed horror you `chmod`/`chown` into harmlessness; a hydra you must `sort`/`uniq`/`wc` to count its heads; a corrupted guardian you `sed`-rewrite; a lock you `cut`/`tr`/`rev` a key out of; a beast you `kill <pid>` from a `ps`-style list. Each: a scroll teaching the command, a `bq-*` check that verifies the player did it, a reward. Wire a few into the generator (like the trial/relay) so they recur. | L | - |
 
 ## Deferred (intentionally not now)
@@ -64,6 +78,15 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R54 dev / cheat console: a hidden `bq-cheat` builtin (enabled by `?dev=1` in the
+  URL or `bq-cheat on`; `state.session.dev`). Subcommands: `god` (invuln -
+  `state.emit` clamps HP up to MAXHP each tick), `heal`, `noclip` (vfs.canAccess
+  returns true), `sudoer`, `mastery on|off`; set `hp/maxhp/atk/ac/gold/xp/lvl`;
+  `give <item>`, `equip ...`, `learn`/`learnall`; `tp <path>` (warp past the
+  cd-seal), `reveal` (chart all rooms), `fullmap` (the GUI map renders the WHOLE
+  folder tree live, unvisited rooms GRAY via `.bq-map-unseen` - `hud.renderMap`),
+  `win <ending>`. Cheat flags are STICKY across reset. A dev-only `man bq-cheat`
+  page (organized sections; only resolves while `session.dev`). (`cheat-*` tests.)
 - R52 chasing "stalker" - an OPT-IN relentless hunter. A generated `den` (dead
   end, floor 2+) holds a sleeping `prowler`; running it WARNS + confirms (y/N),
   then wakes it (`session.stalker`) and launches a background `&` pursuit loop

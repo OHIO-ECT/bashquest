@@ -378,6 +378,18 @@ menu main`.
   subshell whose env is an isolated copy (the D1 caveat). `st.fighting` pauses the
   hunt tick during a face-to-face fight so the single input channel never double-
   reads.
+- **Dev / cheat console (R54):** a hidden `bq-cheat` builtin for the author,
+  enabled by `?dev=1` (`main.js`) or `bq-cheat on` (`session.dev`; STICKY across
+  reset, preserved in `state.reset`). Subcommands touch `session`/`vfs` directly:
+  `god` (invuln - `state.emit` CLAMPS `HP` up to `MAXHP` before listeners run, so
+  a combat script's death check never sees <=0), `heal`, `noclip` (`vfs.canAccess`
+  returns true), `sudoer`, `mastery on|off`, stat setters, `give`/`equip`/`learn`/
+  `learnall`, `tp <path>` (warp past the cd-seal), `reveal`, `fullmap` (toggle
+  `session.fullmap`: `hud.renderMap` then charts the WHOLE vfs tree live, marking
+  rooms NOT in `discoveredList` gray via `.bq-map-unseen`), `win <ending>`. A
+  dev-only `man bq-cheat` page (`coreutils.cheatManPage`, organized sections) only
+  resolves while `session.dev`. Hidden from players (bq-* excluded from
+  completion/help/grimoire).
 - **`su` run-as (R46):** `su <user> <executable>` / `su <user> -c "<cmd>"`
   authenticates, runs that ONE command as the user via
   `interpreter.runScriptContent` (shared env, so its `export` persists), then

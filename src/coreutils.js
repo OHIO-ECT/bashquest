@@ -725,10 +725,48 @@
     if (cur) lines.push(cur);
     return lines.map(function (l) { return '    ' + l; }).join('\n');
   }
+  // R54: a dev-only man page for the cheat console. It "exists" ONLY while dev
+  // mode is on - to a normal player,  man bq-cheat  reads "No manual entry". It
+  // is rendered as ORGANIZED SECTIONS (not the generic word-wrapped DESCRIPTION).
+  function cheatManPage() {
+    var title = 'BQ-CHEAT(1)', right = 'Developer Manual';
+    var gap = Math.max(2, 72 - title.length - right.length);
+    var H = function (s) { return '\x1b[1m' + s + '\x1b[0m\n'; };
+    return '\x1b[1m' + title + '\x1b[0m' + new Array(gap + 1).join(' ') + right + '\n\n' +
+      H('NAME') + '    bq-cheat - the author\'s cheat / testing console (dev mode only)\n\n' +
+      H('SYNOPSIS') + '    bq-cheat <subcommand> [args]\n' +
+      '    Enable with  ?dev=1  in the URL, or  bq-cheat on .\n\n' +
+      H('GOD / SURVIVAL') +
+      '    god             toggle invulnerability (HP clamped up to MAXHP each tick)\n' +
+      '    heal            restore HP to MAXHP\n' +
+      '    noclip          toggle ignoring the permission model\n\n' +
+      H('STATS') +
+      '    hp <n>          set current HP         atk <n>    set the attack bonus\n' +
+      '    maxhp <n>       set max HP             ac <n>     set armor class\n' +
+      '    gold <n>        set gold               xp <n>     award XP (levels up)\n' +
+      '    lvl <n>         set level (recomputes ATK + MAXHP + HP)\n\n' +
+      H('GEAR & SPELLS') +
+      '    give <item>     drop an item into your pack ($I)\n' +
+      '    equip weapon|armor|shield <name> <args...>    wear a piece of gear\n' +
+      '    learn <spell>   learn one spell       learnall   learn every spell\n\n' +
+      H('WORLD & MAP') +
+      '    tp <path>       warp to any room (past the cd-seal)\n' +
+      '    reveal          chart every room on the GUI map (one-time)\n' +
+      '    fullmap         toggle the WHOLE folder tree on the map (unvisited rooms gray)\n' +
+      '    win amulet|boss|secret|totality               trigger an ending\n\n' +
+      H('MODES') +
+      '    mastery on|off  toggle Spell Mastery   sudoer     grant the right to  sudo\n' +
+      '    on | off        enable / disable this console\n';
+  }
   function man(ctx, args) {
     var names = (args || []).filter(function (a) { return a.charAt(0) !== '-'; });
     if (!names.length) { out(ctx, 'What manual page do you want?\nFor example, try:  man ls\n'); return 1; }
     var name = names[names.length - 1];
+    if (name === 'bq-cheat') {                      // R54: dev-only, custom organized page
+      if (!NS.state.session.dev) { out(ctx, 'No manual entry for ' + name + '\n(Try  help  for the full spell list.)\n'); return 16; }
+      out(ctx, cheatManPage());
+      return 0;
+    }
     var pg = MAN_PAGES[name];
     if (!pg) { out(ctx, 'No manual entry for ' + name + '\n(Try  help  for the full spell list.)\n'); return 16; }
     var title = name.toUpperCase() + '(1)', right = "Adventurer's Manual";

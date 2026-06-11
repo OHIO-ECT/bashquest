@@ -111,6 +111,7 @@
   function inGroup(g) { return !!(g && NS.state && NS.state.session && NS.state.session.groups && NS.state.session.groups[g]); }
   function canAccess(node, need, user) {
     if (!node) return false;
+    if (NS.state && NS.state.session && NS.state.session.noclip) return true;   // R54: dev noclip ignores perms
     user = user || curUser();
     if (user === 'root') return true;
     var mode = modeOf(node), bits;

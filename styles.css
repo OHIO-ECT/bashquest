@@ -388,6 +388,7 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-map-tree { font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre; }
 .bq-map-row { color: var(--bq-ink-muted); }
 .bq-map-row.cur { color: var(--bq-accent); font-weight: 700; }
+.bq-map-row.bq-map-unseen { color: var(--bq-line); opacity: 0.6; }   /* R54 fullmap: unvisited rooms */
 
 /* ── modal (Getting Started, etc.) ─────────────────────────── */
 .bq-modal {

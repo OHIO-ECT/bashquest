@@ -839,6 +839,49 @@
     return 1;
   }
 
+  // ── R54: dev / cheat console (hidden bq-* hook, for testing the system) ──
+  // Enabled by  ?dev=1  (main.js) or  bq-cheat on . Touches session/vfs directly.
+  function cheatB(ctx, args) {
+    var S = NS.state.session, E = S.env, sub = (args[0] || 'help').toLowerCase(), n = args[1];
+    function ok(m) { ctx.io.write('\x1b[1;35m[cheat]\x1b[0m ' + m + '\n'); }
+    if (sub === 'on') { S.dev = true; ok('dev mode ON.  bq-cheat help  lists the console.'); return 0; }
+    if (sub === 'off') { S.dev = false; ok('dev mode OFF.'); return 0; }
+    if (sub === 'help') {
+      if (!S.dev) ok('dev mode is OFF - enable with  bq-cheat on  (or load the page with  ?dev=1 ).');
+      ctx.io.write('\x1b[1;35m-- bq-cheat console --\x1b[0m  (full page:  man bq-cheat )\n' +
+        '  god | heal | noclip | sudoer | mastery on|off\n' +
+        '  hp <n> | maxhp <n> | atk <n> | ac <n> | gold <n> | xp <n> | lvl <n>\n' +
+        '  give <item> | equip weapon|armor|shield <name> <args...> | learn <spell> | learnall\n' +
+        '  tp <path> | reveal | fullmap | win amulet|boss|secret|totality\n');
+      return 0;
+    }
+    if (!S.dev) { ctx.io.writeErr('bq-cheat: dev mode is off (bq-cheat on, or ?dev=1).\n'); return 1; }
+    switch (sub) {
+      case 'god': S.god = !S.god; if (S.god) E.HP = E.MAXHP; NS.state.emit(); ok('god mode ' + (S.god ? 'ON (invulnerable)' : 'OFF') + '.'); break;
+      case 'heal': E.HP = E.MAXHP; NS.state.emit(); ok('healed to ' + E.MAXHP + '.'); break;
+      case 'hp': E.HP = String(n); NS.state.emit(); ok('HP = ' + n); break;
+      case 'maxhp': E.MAXHP = String(n); NS.state.emit(); ok('MAXHP = ' + n); break;
+      case 'atk': E.ATK = String(n); NS.state.emit(); ok('ATK = ' + n); break;
+      case 'ac': E.AC = String(n); NS.state.emit(); ok('AC = ' + n); break;
+      case 'gold': E.GOLD = String(n); NS.state.emit(); ok('GOLD = ' + n); break;
+      case 'xp': xpB(ctx, [String(n || 0)]); break;     // adds XP + levels up
+      case 'lvl': { var l = parseInt(n, 10) || 1; E.LVL = String(l); E.ATK = String(l - 1); E.MAXHP = String(10 + (l - 1) * 10); E.HP = E.MAXHP; NS.state.emit(); ok('Level = ' + l + ' (ATK +' + (l - 1) + ', MAXHP ' + E.MAXHP + ')'); break; }
+      case 'give': if (!n) { ctx.io.writeErr('usage: bq-cheat give <item>\n'); return 1; } if (!NS.state.hasItem(n)) E.I = n + ',' + (E.I || ''); NS.state.emit(); ok('gave  ' + n); break;
+      case 'equip': equipB(ctx, args.slice(1)); break;
+      case 'learn': if (n) { learnB(ctx, [n]); ok('learned  ' + n); } break;
+      case 'learnall': { var all = allSpells(), sp = S.spells || (S.spells = {}); all.forEach(function (s) { sp[s] = true; }); NS.state.emit(); ok('learned ALL ' + all.length + ' spells.'); break; }
+      case 'tp': { if (!n) { ctx.io.writeErr('usage: bq-cheat tp <path>\n'); return 1; } var r = NS.vfs.resolve(n, { cwd: S.cwd }); if (!r.ok || !NS.vfs.isDir(r.node)) { ctx.io.writeErr('bq-cheat: no such room: ' + n + '\n'); return 1; } NS.state.setCwd(NS.vfs.pathOf(r.parts)); if (NS.game && NS.game.visit) NS.game.visit(S.cwd); ok('warped to  ' + S.cwd); break; }
+      case 'reveal': { var c = 0; (function walk(node, path) { if (!node || node.type !== 'dir') return; if (NS.game && NS.game.visit) { NS.game.visit(path || '/'); c++; } for (var k in node.children) walk(node.children[k], (path === '/' ? '' : path) + '/' + k); })(NS.vfs.getRoot(), '/'); NS.state.emit(); ok('revealed ' + c + ' rooms on the map.'); break; }
+      case 'fullmap': S.fullmap = !S.fullmap; NS.state.emit(); ok('full-map view ' + (S.fullmap ? 'ON (whole tree; unvisited rooms gray)' : 'OFF') + '.'); break;
+      case 'win': if (NS.menu && NS.menu.showWin) NS.menu.showWin(n || 'amulet'); break;
+      case 'noclip': S.noclip = !S.noclip; ok('noclip (ignore permissions) ' + (S.noclip ? 'ON' : 'OFF') + '.'); break;
+      case 'sudoer': S.sudoer = true; ok('granted sudoer (you may  sudo ).'); break;
+      case 'mastery': { var want = String(n || '').toLowerCase() === 'on' || n === '1'; if (NS.game && NS.game.isMastery && NS.game.toggleMastery && NS.game.isMastery() !== want) NS.game.toggleMastery(); ok('Spell Mastery ' + (want ? 'ON' : 'OFF') + '.'); break; }
+      default: ctx.io.writeErr('bq-cheat: unknown subcommand "' + sub + '" (try  bq-cheat help ).\n'); return 1;
+    }
+    return 0;
+  }
+
   // D1: background-job builtins. `jobs` lists running `&` jobs; `wait` blocks
   // until they all finish.
   function jobsB(ctx) {
@@ -863,7 +906,7 @@
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

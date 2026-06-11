@@ -113,7 +113,20 @@
   // because the dungeon IS a directory tree. Undiscovered ancestors of a
   // discovered room are synthesized (you passed through them to get there).
   function renderMap() {
-    var disc = (NS.game && NS.game.discoveredList) ? NS.game.discoveredList() : [NS.state.session.cwd];
+    var disc, full = !!NS.state.session.fullmap, seen = null;
+    if (full) {                                     // R54 cheat: chart the WHOLE folder tree, live
+      disc = [];
+      (function walk(node, path) {
+        if (!node || node.type !== 'dir') return;
+        disc.push(path || '/');
+        Object.keys(node.children).sort().forEach(function (k) { walk(node.children[k], (path === '/' ? '' : path) + '/' + k); });
+      })(NS.vfs.getRoot(), '/');
+      // mark rooms the player has actually visited; the rest render gray
+      seen = {};
+      (NS.game && NS.game.discoveredList ? NS.game.discoveredList() : []).forEach(function (p) { seen[p] = true; });
+    } else {
+      disc = (NS.game && NS.game.discoveredList) ? NS.game.discoveredList() : [NS.state.session.cwd];
+    }
     if (!disc.length) { mapEl.innerHTML = '<div class="bq-map-empty">uncharted</div>'; return; }
 
     var root = { name: '/', path: '/', children: {} };
@@ -127,7 +140,8 @@
 
     var cur = NS.state.session.cwd, rows = [];
     function row(prefix, name, path) {
-      rows.push('<div class="bq-map-row' + (path === cur ? ' cur' : '') + '">' +
+      var unseen = full && !seen[path] && path !== cur;     // fullmap: rooms you have not visited render gray
+      rows.push('<div class="bq-map-row' + (path === cur ? ' cur' : '') + (unseen ? ' bq-map-unseen' : '') + '">' +
         U.escapeHtml(prefix + name) + '</div>');
     }
     // the dungeon root shows as ~ (matches the prompt); in Totality Mode `/`
