@@ -418,6 +418,7 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-bestiary .bq-best-name { font-weight: 700; color: var(--bq-ink); }
 .bq-bestiary .bq-best-type { color: var(--bq-ink-muted); font-style: italic; }
 .bq-modal-actions { text-align: right; margin-top: 18px; }
+.bq-modal-actions-left { text-align: left; margin-top: 10px; }   /* R15: Download CSV / Choose File row */
 .bq-modal-actions button {
   background: var(--bq-accent); color: #fff; border: none;
   padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer;

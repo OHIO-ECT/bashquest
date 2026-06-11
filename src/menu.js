@@ -17,8 +17,15 @@
     m.innerHTML = '' +
       '<a href="#" data-act="new-game">New Quest</a>' +
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
-      '<a href="#" data-act="save-progress">Save Progress</a>' +
-      '<a href="#" data-act="load-progress">Load Progress</a>' +
+      '<div class="bq-menu-sub">' +
+        '<a href="#" data-act="saveload-toggle">' +
+          '<span>Save/Load Quest</span><span class="bq-sub-arrow">&#9666;</span>' +
+        '</a>' +
+        '<div class="bq-submenu" id="bq-saveload-menu">' +
+          '<a href="#" data-act="save-progress">Save Quest</a>' +
+          '<a href="#" data-act="load-progress">Load Quest</a>' +
+        '</div>' +
+      '</div>' +
       '<a href="#" data-act="show-quest">Show Quest</a>' +
       '<a href="#" data-act="show-status">Show Status</a>' +
       '<a href="#" data-act="bestiary">Bestiary</a>' +
@@ -48,11 +55,23 @@
       '<a href="#" data-act="about">About</a>';
   }
 
+  // R32: the Bestiary row stays hidden until at least one foe has been met this
+  // delve (matches the backpack chip, which also only appears once you fight).
+  // Synced on every open since the menu is built once but the bestiary fills
+  // during play. (style.display, not [hidden], to beat the menu's own display rule.)
+  function syncBestiaryEntry() {
+    var m = $('bq-menu'); if (!m) return;
+    var el = m.querySelector('[data-act="bestiary"]'); if (!el) return;
+    var b = (NS.state && NS.state.session && NS.state.session.bestiary) || {};
+    el.style.display = Object.keys(b).length ? '' : 'none';
+  }
+
   function menuOpen(on) {
     var m = $('bq-menu'), b = $('bq-menu-btn');
     if (!m) return;
+    if (on) syncBestiaryEntry();
     m.classList.toggle('open', on);
-    if (!on) { var sm = $('bq-settings-menu'); if (sm) sm.classList.remove('open'); }
+    if (!on) { var subs = m.querySelectorAll('.bq-submenu'); for (var si = 0; si < subs.length; si++) subs[si].classList.remove('open'); }
     if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
   function menuToggle() { menuOpen(!$('bq-menu').classList.contains('open')); }
@@ -128,68 +147,117 @@
   // ── victory popup: fireworks + congratulations + code + ducky ─────────
   var COPY_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5"/><path d="M10.5 5.5v-2A1.5 1.5 0 0 0 9 2H4a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
 
-  // ── R15: Save / Load progress (a compressed share code) ────────────────
-  function saveProgressHtml() {
+  // ── R15: Save / Load Quest (a compressed quest code, packaged as a CSV) ──
+  // The full run round-trips as one gzip+base64url "quest code". Save Quest
+  // downloads it inside a .csv (named with a timestamp + the adventure code) and
+  // also shows the code read-only with a copy icon; Load Quest reads that .csv
+  // back, or takes the code pasted directly.
+  function fileStamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' +
+      p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function csvCell(v) {
+    v = String(v == null ? '' : v);
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function buildQuestCsv(code) {
+    var ac = (NS.game && NS.game.code && NS.game.code()) || '';
+    var rows = [
+      ['field', 'value'],
+      ['app', 'Bashquest'],
+      ['saved', fileStamp()],
+      ['adventureCode', ac],
+      ['code', code]
+    ];
+    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+  // pull the quest code out of a saved .csv (the value of the `code` field)
+  function parseQuestCsv(text) {
+    var lines = String(text).split(/\r\n|\n|\r/);
+    for (var i = 0; i < lines.length; i++) {
+      var m = /^("?)code\1\s*,(.*)$/i.exec(lines[i]);
+      if (!m) continue;
+      var val = m[2].trim();
+      if (/^".*"$/.test(val)) val = val.slice(1, -1).replace(/""/g, '"');
+      return val;
+    }
+    return null;
+  }
+  function downloadQuestCsv(code) {
+    if (!code) return;
+    var ac = ((NS.game && NS.game.code && NS.game.code()) || 'quest').replace(/[^A-Za-z0-9-]/g, '') || 'quest';
+    var name = fileStamp() + '-' + ac + '.csv';
+    var blob = new Blob([buildQuestCsv(code)], { type: 'text/csv' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+  }
+  function saveQuestHtml() {
     return [
-      '<p>This code captures your whole adventure - where you stand, what you ',
-      'carry, your gold, XP and gear, every foe you have bested. Copy it, or copy ',
-      'the link, and use <b>Load Progress</b> later to pick up exactly here.</p>',
-      '<div class="bq-save-wrap">',
-        '<textarea id="bq-save-code" class="bq-save-code" readonly spellcheck="false" rows="4" aria-label="Save code" placeholder="Packing your adventure...">Packing your adventure...</textarea>',
-        '<button id="bq-save-copy" class="bq-code-copy" title="Copy save code" aria-label="Copy save code">' + COPY_SVG + '</button>',
+      '<p>Save your whole quest - where you stand, what you carry, your gold, XP ',
+      'and gear, every foe you have bested. Download it as a <b>.csv</b> file to ',
+      'keep or hand in, and load it back later from <b>Load Quest</b>.</p>',
+      '<div class="bq-modal-actions bq-modal-actions-left">',
+        '<button data-act="save-csv" id="bq-save-csv">Download CSV</button>',
       '</div>',
-      '<div class="bq-modal-actions">',
-        '<button data-act="save-copylink" id="bq-save-link">Copy Link</button> ',
-        '<button data-act="modal-close">Close</button>',
-      '</div>'
+      '<h3>Quest Code</h3>',
+      '<p>You can also copy the quest code itself (read only):</p>',
+      '<div class="bq-save-wrap">',
+        '<textarea id="bq-save-code" class="bq-save-code" readonly spellcheck="false" rows="4" aria-label="Quest code" placeholder="Packing your quest...">Packing your quest...</textarea>',
+        '<button id="bq-save-copy" class="bq-code-copy" title="Copy quest code" aria-label="Copy quest code">' + COPY_SVG + '</button>',
+      '</div>',
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'
     ].join('');
   }
-  function loadProgressHtml() {
+  function loadQuestHtml() {
     return [
-      '<p>Paste a saved progress code (or a saved link) and load it to resume ',
-      'that adventure exactly where it was left.</p>',
+      '<p>Load a quest you saved before - choose its <b>.csv</b> file, or paste ',
+      'the quest code (or a saved link) below.</p>',
+      '<div class="bq-modal-actions bq-modal-actions-left">',
+        '<button data-act="load-csv-pick" id="bq-load-csv-btn">Choose CSV File</button>',
+        '<input type="file" id="bq-load-file" accept=".csv,text/csv" hidden>',
+      '</div>',
+      '<h3>Quest Code</h3>',
       '<textarea id="bq-load-code" class="bq-save-code" rows="4" spellcheck="false" autocomplete="off" ',
-        'placeholder="Paste your save code or link here" aria-label="Save code to load"></textarea>',
-      '<p id="bq-load-err" class="bq-ng-err" hidden>That save could not be read - check you copied all of it.</p>',
+        'placeholder="Paste your quest code or link here" aria-label="Quest code to load"></textarea>',
+      '<p id="bq-load-err" class="bq-ng-err" hidden>That quest could not be read - check the file, or that you copied all of the code.</p>',
       '<div class="bq-modal-actions">',
         '<button class="bq-ng-cancel" data-act="modal-close">Cancel</button> ',
-        '<button data-act="load-go">Load Progress</button>',
+        '<button data-act="load-go">Load Quest</button>',
       '</div>'
     ].join('');
   }
-  function openSaveProgress() {
-    showModal('Save Progress', saveProgressHtml());
+  function openSaveQuest() {
+    showModal('Save Quest', saveQuestHtml());
     if (!(NS.game && NS.game.saveState)) return;
     NS.game.saveState().then(function (code) {
       var field = $('bq-save-code');
       if (field) { field.value = code; field.placeholder = ''; }
       wireCopy($('bq-save-copy'), field);
-      // stash the code on the Copy Link button for the dispatch handler
-      var link = $('bq-save-link');
-      if (link) link.setAttribute('data-code', code);
+      var csvBtn = $('bq-save-csv');                 // stash the code for the Download CSV handler
+      if (csvBtn) csvBtn.setAttribute('data-code', code);
     }, function () {
       var field = $('bq-save-code');
-      if (field) field.value = '(Could not build a save code in this browser.)';
+      if (field) field.value = '(Could not build a quest code in this browser.)';
     });
   }
-  function copySaveLink() {
-    var link = $('bq-save-link');
-    var code = link ? link.getAttribute('data-code') : '';
-    if (!code) return;
-    var url = location.origin + location.pathname + '?save=' + encodeURIComponent(code);
-    function flash(t) { if (link) { var o = link.textContent; link.textContent = t; setTimeout(function () { link.textContent = o; }, 1200); } }
-    function ok() { flash('Link Copied'); }
-    function fail() {
-      try {
-        var ta = document.createElement('textarea');
-        ta.value = url; document.body.appendChild(ta); ta.select();
-        document.execCommand('copy'); ta.remove(); ok();
-      } catch (e) { flash('Copy Failed'); }
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, fail);
-    else fail();
+  // read a chosen .csv, pull out the quest code, drop it in the field, and load
+  function loadQuestFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var code = parseQuestCsv(String(reader.result || ''));
+      var ta = $('bq-load-code'), err = $('bq-load-err');
+      if (code) { if (ta) ta.value = code; doLoadQuest(); }
+      else if (err) err.hidden = false;
+    };
+    reader.onerror = function () { var err = $('bq-load-err'); if (err) err.hidden = false; };
+    reader.readAsText(file);
   }
-  function doLoadProgress() {
+  function doLoadQuest() {
     var el = $('bq-load-code'), err = $('bq-load-err');
     var raw = el ? el.value.trim() : '';
     if (!raw) return;
@@ -477,10 +545,12 @@
       }
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
       case 'enter-totality':  closeModal(); if (NS.game && NS.game.enterTotality) NS.game.enterTotality(); break;   // R44
-      case 'save-progress':   menuOpen(false); openSaveProgress(); break;     // R15
-      case 'load-progress':   menuOpen(false); showModal('Load Progress', loadProgressHtml()); break;   // R15
-      case 'save-copylink':   copySaveLink(); break;
-      case 'load-go':         doLoadProgress(); break;
+      case 'saveload-toggle': { var qm = $('bq-saveload-menu'); if (qm) qm.classList.toggle('open'); break; }   // R15 flyout
+      case 'save-progress':   menuOpen(false); openSaveQuest(); break;        // R15: Save Quest
+      case 'load-progress':   menuOpen(false); showModal('Load Quest', loadQuestHtml()); break;   // R15: Load Quest
+      case 'save-csv':        downloadQuestCsv($('bq-save-csv') && $('bq-save-csv').getAttribute('data-code')); break;
+      case 'load-csv-pick':   { var fi = $('bq-load-file'); if (fi) fi.click(); break; }
+      case 'load-go':         doLoadQuest(); break;
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
       case 'bestiary':        menuOpen(false); showModal('Bestiary', bestiaryHtml()); break;   // R32
@@ -503,6 +573,7 @@
   function init() {
     NS.theme.init();
     buildMenu();
+    syncBestiaryEntry();          // R32: start hidden until a foe is met
     NS.theme.refreshDarkBadge();
 
     var btn = $('bq-menu-btn');
@@ -528,11 +599,14 @@
     if (modal) modal.addEventListener('click', function (e) {
       if (e.target === modal) { closeModal(); if (NS.terminal) NS.terminal.focus(); }
     });
-    // New Adventure screen: picking Custom reveals the sandbox selects
+    // New Adventure screen: picking Custom reveals the sandbox selects;
+    // Load Quest: choosing a .csv file reads + loads it (R15)
     if (modal) modal.addEventListener('change', function (e) {
       if (e.target && e.target.name === 'bq-ng-diff') {
         var c = $('bq-ng-custom');
         if (c) c.hidden = (e.target.value !== 'custom');
+      } else if (e.target && e.target.id === 'bq-load-file') {
+        loadQuestFile(e.target.files && e.target.files[0]);
       }
     });
 
@@ -547,5 +621,5 @@
     makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText };
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv };
 })(window.bashquest = window.bashquest || {});

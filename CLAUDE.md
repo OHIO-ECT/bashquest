@@ -371,8 +371,9 @@ menu main`.
     FRESH dungeon baseline first (regenerate from the saved adventure code for a
     random dungeon, or reseed the starter) so a later death still restarts clean,
     THEN overlays the saved tree via `vfs.setRoot(tree)` (which leaves `pristine`
-    alone) and restores env/session/cwd/discovered. Menu: **Save Progress** /
-    **Load Progress** (`menu.js`).
+    alone) and restores env/session/cwd/discovered. Menu: **Save/Load Quest**
+    flyout -> **Save Quest** (Download CSV + read-only code) / **Load Quest**
+    (Choose CSV File / paste code), `menu.js`.
   - **R44 Totality Mode (`game.enterTotality`, `isTotality`, `rootpw`,
     `homeRoom`):** a new-game-plus reached from the **Enter Totality Mode** button
     on any win window. It seeds `generator.totality(seed)` (a full Ubuntu `/` that
@@ -488,9 +489,20 @@ menu main`.
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
 - **Menu rows (top to bottom, NO dividers):** `New Quest`, `Play Bashcrawl
-  Quest`, `Show Quest`, `Show Status`, `Download History` (R23: saves the
-  numbered command history as a `.txt` for faculty grading), `Settings`
-  (flyout), `Getting Started`, `About` (user 2026-06-10).
+  Quest`, `Save/Load Quest` (flyout), `Show Quest`, `Show Status`, `Bestiary`,
+  `Download History` (R23: saves the numbered command history as a `.txt` for
+  faculty grading), `Settings` (flyout), `Getting Started`, `Docs`, `About`
+  (user 2026-06-10).
+- **Save/Load Quest is a flyout submenu** (R15, like Settings, opens LEFT) with
+  `Save Quest` / `Load Quest`. **Save Quest** packs the whole run into one
+  gzip+base64url quest code and offers it two ways: a **Download CSV** button
+  (a `field,value` CSV whose `code` row holds the quest code, named
+  `YYYY-MM-DD-hhmmss-<AdventureCode>.csv`) and a read-only code field with a
+  copy icon. **Load Quest** reads that CSV back (`Choose CSV File` ->
+  `menu.parseQuestCsv` pulls the `code` row) OR takes the code/link pasted into
+  its field. (`menu.buildQuestCsv`/`parseQuestCsv` are exported for tests.)
+  Both flyouts close when the main menu closes (`menuOpen` clears every
+  `.bq-submenu`).
 - **Settings is a flyout submenu** opening to the LEFT of the menu (same
   ENE-light surface), holding Dark Mode, High Visibility, Status Panel (R3:
   On/Off pill, hides the HUD sidebar; not persisted), and Clear All Local

@@ -561,11 +561,19 @@
     NS.game.newRandom({ seed: 8, preset: 'casual' });   // bestiary resets each delve
     await delay(20);
     check('bestiary-empty', Object.keys(S.session.bestiary || {}).length === 0);
+    // the Bestiary menu row hides until a foe has been catalogued (synced on open)
+    document.getElementById('bq-menu-btn').click();
+    check('bestiary-menu-hidden-empty', document.querySelector('#bq-menu [data-act="bestiary"]').style.display === 'none');
+    document.getElementById('bq-menu-btn').click();      // close
     await T.submit('bq-seen "bat" "Fork-bomb Bat" 2');
     await T.submit('bq-seen "bat" "Fork-bomb Bat" 2');   // fought twice
     await T.submit('bq-seen "orc" "Octal Orc" 4');
     check('bestiary-recorded', (S.session.bestiary || {}).bat && S.session.bestiary.bat.count === 2 &&
       S.session.bestiary.bat.dmg === 2 && S.session.bestiary.orc);
+    // now that foes are catalogued, the menu row appears
+    document.getElementById('bq-menu-btn').click();
+    check('bestiary-menu-shown', document.querySelector('#bq-menu [data-act="bestiary"]').style.display !== 'none');
+    document.getElementById('bq-menu-btn').click();      // close
     var sBest = await seg('bestiary');
     check('bestiary-cmd', /Fork-bomb Bat/.test(sBest) && /\(bat\)/.test(sBest) && /fought 2 times/.test(sBest));
     document.querySelector('#bq-menu [data-act="bestiary"]').click();
@@ -830,6 +838,16 @@
     // a corrupt / empty code is reported, not thrown
     var lrBad = await NS.game.loadState('not-a-real-save-code');
     check('load-bad-code', lrBad && lrBad.ok === false);
+
+    // R15: Save/Load Quest lives in its own flyout submenu, and the quest code
+    // round-trips through the downloadable .csv container.
+    check('saveload-flyout', !!document.querySelector('#bq-menu [data-act="saveload-toggle"]') &&
+      !!document.querySelector('#bq-saveload-menu [data-act="save-progress"]') &&
+      !!document.querySelector('#bq-saveload-menu [data-act="load-progress"]'));
+    document.querySelector('#bq-menu [data-act="saveload-toggle"]').click();
+    check('saveload-flyout-opens', document.getElementById('bq-saveload-menu').classList.contains('open'));
+    var qcsv = NS.menu.buildQuestCsv(saveCode);
+    check('quest-csv-roundtrip', /(^|\r\n)code,/.test(qcsv) && NS.menu.parseQuestCsv(qcsv) === saveCode);
 
     // R44 + R15: a save made INSIDE Totality Mode round-trips the whole Ubuntu
     // world AND the TM flag (cd-seal stays lifted, home stays under ~).
