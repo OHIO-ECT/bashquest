@@ -210,7 +210,10 @@
   // $MAXHP. Only in the safe home room (~/entrance), not mid-dungeon.
   var lastRest = 0;
   function restHeal() {
-    if (NS.state.session.cwd !== NS.state.ENTRANCE) return;
+    // R44: the safe home is the dungeon entrance - which moves under ~/ in
+    // Totality Mode - so ask the game where it is rather than hardcoding it.
+    var home = (NS.game && NS.game.homeRoom) ? NS.game.homeRoom() : NS.state.ENTRANCE;
+    if (NS.state.session.cwd !== home) return;
     var hp = NS.state.hp(), max = parseInt(NS.state.session.env.MAXHP, 10) || 0;
     if (hp == null || max <= 0 || hp >= max) return;
     var now = Date.now();

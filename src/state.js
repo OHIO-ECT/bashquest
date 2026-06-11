@@ -61,6 +61,7 @@
     feats: {},           // R43: owned metamagic feats (pipe/chain/redirect/cmdsub/glob)
     heightenings: {},    // R42: owned command power-flags, keyed "cmd:flag"
     sudoer: false,       // R41: bought  sudo  at the shop (run one command as root)
+    totality: false,     // R44: Totality Mode is active (unseals `cd /` + the wider Ubuntu world)
     listeners: []
   };
 
@@ -81,6 +82,7 @@
     session.feats = {};
     session.heightenings = {};
     session.sudoer = false;
+    session.totality = false;       // R44: re-applied per dungeon by game.afterLoad
     session.generation++;
     // history is deliberately preserved across a reset (it lives in the terminal too)
     emit();

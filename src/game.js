@@ -69,8 +69,19 @@
     NS.terminal.sys('You stand at the entrance. It is pitch black.');
     NS.terminal.sys('Read the entrance with  ' + cmd('cat scroll.txt') + ' , then  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
+  // R44: the Totality Mode banner - shown on entering TM and on a TM death-reset.
+  function bannerTotality(meta, clearScreen) {
+    if (clearScreen && NS.terminal) NS.terminal.clear();
+    NS.terminal.banner(ASCII_BANNER);
+    NS.terminal.sys('\x1b[1;33mTOTALITY MODE\x1b[0m   the walls of the world have fallen.');
+    NS.terminal.sys('Your delve survives as  ~/entrance . The system is open now:  ' + cmd('cd /') + '  to roam it.');
+    NS.terminal.sys('Read your charge:  ' + cmd('cd ~') + ' , then  ' + cmd('cat scroll.txt') + ' . Seek the Sword of Root in  /root .');
+    NS.terminal.sys('');
+    NS.terminal.sys('You stand at  ~/entrance .  Cast  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
+  }
   function showBanner(clearScreen) {
-    if (current.random && current.meta) bannerRandom(current.meta, clearScreen);
+    if (current.totality) bannerTotality(current.meta, clearScreen);
+    else if (current.random && current.meta) bannerRandom(current.meta, clearScreen);
     else bannerStarter(clearScreen);
   }
 
@@ -86,6 +97,15 @@
 
   function afterLoad(message, clearScreen) {
     resetSession();
+    // R44: in Totality Mode the safe home is the nested ~/entrance, not /entrance,
+    // and the cd-seal stays lifted - so a TM death-reset restarts INSIDE the
+    // wider world rather than stranding the player at a /entrance that is gone.
+    if (current.totality && current.homeRoom) {
+      NS.state.session.totality = true;
+      NS.state.session.env.HOME = current.homeDir;
+      discovered = {}; visit(current.homeRoom);
+      NS.state.setCwd(current.homeRoom);
+    }
     // difficulty-scaled starting HP (survives the $SHELL death reset)
     if (current.random && current.hp) { NS.state.session.env.HP = String(current.hp); NS.state.session.env.MAXHP = String(current.hp); }
     // R24: restore the dungeon's credential store (so a death-reset doesn't
@@ -161,6 +181,39 @@
     afterLoad(null, true);
   }
 
+  // ── R44: Totality Mode (new-game-plus) ───────────────────────────────────
+  // Burst the dungeon open into a full (small) Ubuntu world that still CONTAINS
+  // the delve as ~/entrance. This is new-game-plus: the player KEEPS their hard-
+  // won env (gear, gold, XP, level) and is fully healed as they cross over. The
+  // cd-seal lifts (session.totality), so `cd /` and the wider system open up.
+  function enterTotality() {
+    var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
+    var gen = NS.generator.totality(seed, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
+    NS.vfs.seed(gen.entries);
+    current = {
+      random: false, totality: true, seed: seed, meta: gen.meta, code: null,
+      diffName: 'Totality', hp: 0, users: gen.meta.users || null, mastery: false,
+      homeRoom: gen.meta.homeRoom, homeDir: gen.meta.home, rootpw: gen.meta.rootpw
+    };
+    var s = NS.state.session;
+    s.totality = true;
+    s.user = 'adventurer'; s.userStack = [];
+    s.users = cloneMap(gen.meta.users || {});
+    if (!s.spells) { var sp = {}; BASIC_SPELLS.forEach(function (x) { sp[x] = true; }); s.spells = sp; }
+    s.env.HOME = gen.meta.home;
+    var mh = parseInt(s.env.MAXHP, 10) || 10; s.env.HP = String(mh);   // full heal on crossing over
+    discovered = {};
+    visit(gen.meta.homeRoom);
+    NS.state.setCwd(gen.meta.homeRoom);      // drop at ~/entrance
+    updateCodeBox();
+    if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
+    if (NS.terminal) NS.terminal.clear();
+    bannerTotality(gen.meta, false);
+    NS.terminal.refreshPrompt();
+    if (NS.hud) NS.hud.render();
+    NS.terminal.focus();
+  }
+
   // ── status / quest builtins ──────────────────────────────────────────
   function printStatus(ctx) {
     var hp = NS.state.hp(), inv = NS.state.inventory(), e = ctx.env;
@@ -183,7 +236,11 @@
   }
   function printQuest(ctx) {
     var line;
-    if (current.random) {
+    if (current.totality) {
+      line = NS.state.hasItem('sword-of-root')
+        ? 'The Sword of Root is yours and the whole system bows to you. The Totality is won.'
+        : 'Claim the Sword of Root in  /root . Become root to enter:  ' + cmd('sudo') + '  to read  /etc/shadow , then  ' + cmd('su root') + ' , then face Sudozar.';
+    } else if (current.random) {
       line = NS.state.hasItem('amulet')
         ? 'You hold the Amulet of Bash! Climb back to the entrance and run  ' + cmd('./stairs') + '  to escape.'
         : 'Descend through the dungeon, survive what guards it, and seize the Amulet of Bash far below.';
@@ -233,14 +290,127 @@
     };
   }
 
+  // ── R15: Save / Load via a compressed share code ─────────────────────────
+  // The whole game round-trips through a string: the mutated VFS tree PLUS the
+  // player (env, inventory, gold/xp/level, equipped gear, position) PLUS the
+  // session (spells, groups, feats, potions, bestiary, credentials) PLUS the
+  // discovered-rooms map. It is JSON, then gzip+base64url (util), so it drops
+  // straight into a `?save=` URL. Loading rebuilds the FRESH dungeon baseline
+  // first (so a later death still restarts cleanly), then overlays the saved
+  // progress on top.
+  var SAVE_VERSION = 1;
+  function saveState() {
+    var s = NS.state.session;
+    var save = {
+      v: SAVE_VERSION,
+      kind: current.random ? 'random' : 'starter',
+      code: current.code || null,
+      mastery: !!current.mastery,
+      seed: current.seed || 0,
+      totality: !!current.totality,                                  // R44: a TM save
+      homeRoom: current.homeRoom || null, homeDir: current.homeDir || null,
+      rootpw: current.rootpw || null, diffName: current.diffName || null,
+      cwd: s.cwd,
+      env: s.env,
+      user: s.user, userStack: s.userStack || [], users: s.users || {},
+      aliases: s.aliases || {}, dirs: s.dirs || [],
+      spells: s.spells || {}, groups: s.groups || {},
+      potions: s.potions || {}, bestiary: s.bestiary || {},
+      gated: !!s.gated, feats: s.feats || {}, heightenings: s.heightenings || {}, sudoer: !!s.sudoer,
+      discovered: discoveredList(),
+      vfs: NS.vfs.getRoot()
+    };
+    return NS.util.gzipB64(JSON.stringify(save));    // a Promise<string>
+  }
+
+  function loadState(code) {
+    return NS.util.gunzipB64(String(code || '').trim()).then(function (json) {
+      var save = JSON.parse(json);
+      if (!save || !save.vfs || !save.env) throw new Error('corrupt');
+
+      // 1) Re-establish the dungeon baseline (pristine for the death-reset).
+      if (save.totality) {
+        // R44: a Totality save - the saved tree IS the whole world, and there is
+        // no code to regenerate the exact Ubuntu superset, so make it pristine
+        // too (death restarts the saved TM state) and re-arm the TM lifecycle.
+        NS.vfs.setRoot(save.vfs, true);
+        current = {
+          random: false, totality: true, seed: save.seed || 0, meta: null, code: null,
+          diffName: save.diffName || 'Totality', hp: 0, users: save.users || null, mastery: false,
+          homeRoom: save.homeRoom, homeDir: save.homeDir, rootpw: save.rootpw
+        };
+      } else if (save.kind === 'random' && save.code) {
+        var dec = NS.share.decode(save.code);
+        if (!dec) throw new Error('badcode');
+        var cfg = {
+          seed: dec.seed, preset: dec.preset, depth: dec.depth, dmgScale: dec.dmgScale, hp: dec.hp,
+          encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery
+        };
+        var gen = NS.generator.generate(dec.seed, cfg);
+        NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
+        current = {
+          random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
+          diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery
+        };
+        NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
+      } else if (starterEntries) {
+        NS.vfs.seed(starterEntries);                         // pristine := fresh starter
+        current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+        NS.vfs.setRoot(save.vfs, false);
+      } else {
+        current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+        NS.vfs.setRoot(save.vfs, true);                      // no baseline: saved tree is pristine too
+      }
+
+      // 2) Restore the player + session, in place where a reference may be held.
+      var s = NS.state.session;
+      var env = s.env;
+      for (var k in env) if (Object.prototype.hasOwnProperty.call(env, k)) delete env[k];
+      for (var k2 in save.env) if (Object.prototype.hasOwnProperty.call(save.env, k2)) env[k2] = save.env[k2];
+      s.cwd = save.cwd || NS.state.ENTRANCE; env.PWD = s.cwd;
+      s.user = save.user || 'adventurer'; s.userStack = save.userStack || [];
+      s.users = save.users || {}; s.aliases = save.aliases || { ll: 'ls -alh' }; s.dirs = save.dirs || [];
+      s.spells = save.spells || {}; s.groups = save.groups || { adventurer: true };
+      s.potions = save.potions || {}; s.bestiary = save.bestiary || {};
+      s.gated = !!save.gated; s.feats = save.feats || {}; s.heightenings = save.heightenings || {}; s.sudoer = !!save.sudoer;
+      s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
+
+      // 3) Restore the discovered-rooms minimap.
+      discovered = {};
+      (save.discovered && save.discovered.length ? save.discovered : [NS.state.ENTRANCE]).forEach(function (p) { discovered[p] = true; });
+
+      // 4) Repaint everything.
+      updateCodeBox();
+      if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
+      NS.state.emit();
+      if (NS.terminal) {
+        NS.terminal.clear();
+        NS.terminal.sys('\nProgress restored. You are at  ' + NS.util.tildeDisplay(s.cwd) + ' .');
+        if (current.code) NS.terminal.sys('Adventure code:  ' + current.code);
+        NS.terminal.sys('Type  ' + cmd('ls') + '  to look around, or  ' + cmd('quest') + '  for your goal.\n');
+        NS.terminal.refreshPrompt();
+        NS.terminal.focus();
+      }
+      if (NS.hud) NS.hud.render();
+      return { ok: true };
+    }).catch(function (e) {
+      return { ok: false, error: (e && e.message) || 'unreadable' };
+    });
+  }
+
   function runCommand(line) { if (NS.terminal && NS.terminal.submit) NS.terminal.submit(line); }
 
   NS.game = {
     visit: visit, discoveredList: discoveredList,
     setStarter: setStarter, startStarter: startStarter, newRandom: newRandom,
+    enterTotality: enterTotality,
+    isTotality: function () { return !!current.totality; },
+    rootpw: function () { return current.rootpw || null; },
+    homeRoom: function () { return current.homeRoom || NS.state.ENTRANCE; },
     reset: reset, banner: bannerStarter,
     printStatus: printStatus, printQuest: printQuest, printBestiary: printBestiary, bestiaryList: bestiaryList,
     winSummary: winSummary, runCommand: runCommand,
+    saveState: saveState, loadState: loadState,
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
     code: function () { return current.code; },
     gate: function () { return current.meta && current.meta.gate; }   // R24/R27: a warden gate, for tests/UX

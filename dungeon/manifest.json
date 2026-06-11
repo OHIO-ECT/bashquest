@@ -46,6 +46,19 @@
     { "path": "/entrance/chapel/courtyard/aviary/griffon", "type": "file", "exec": true },
     { "path": "/entrance/chapel/courtyard/aviary/hall", "type": "dir" },
     { "path": "/entrance/chapel/courtyard/aviary/hall/scroll.txt", "type": "file" },
-    { "path": "/entrance/chapel/courtyard/aviary/hall/archer", "type": "file", "exec": true }
+    { "path": "/entrance/chapel/courtyard/aviary/hall/archer", "type": "file", "exec": true },
+
+    { "path": "/entrance/spire", "type": "dir" },
+    { "path": "/entrance/spire/scroll.txt", "type": "file" },
+    { "path": "/entrance/spire/button", "type": "file", "exec": true },
+    { "path": "/entrance/spire/elevator", "type": "link", "target": "foyer" },
+    { "path": "/entrance/spire/foyer", "type": "dir" },
+    { "path": "/entrance/spire/foyer/scroll.txt", "type": "file" },
+    { "path": "/entrance/spire/.deck", "type": "dir" },
+    { "path": "/entrance/spire/.deck/scroll.txt", "type": "file" },
+    { "path": "/entrance/spire/.deck/fragment-1", "type": "file" },
+    { "path": "/entrance/spire/.deck/fragment-2", "type": "file" },
+    { "path": "/entrance/spire/.deck/fragment-3", "type": "file" },
+    { "path": "/entrance/spire/.deck/assemble", "type": "file", "exec": true }
   ]
 }

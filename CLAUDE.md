@@ -362,6 +362,35 @@ menu main`.
   `$SHELL`/Restart re-seeds the CURRENT dungeon; `newRandom(opts)` generates +
   seeds a fresh one, `startStarter()` loads the starter (cached in
   `setStarter`; friendly message if the background fetch hasn't landed/failed).
+  - **R15 Save/Load (`game.saveState`/`loadState`):** `saveState()` serializes
+    the WHOLE run - the mutated `vfs.getRoot()` tree PLUS env + session (spells,
+    groups, feats, potions, bestiary, credentials, totality) PLUS cwd + the
+    discovered-rooms map - to JSON, then `util.gzipB64` (native
+    `CompressionStream` gzip + base64url; a `'u'` raw fallback) so it drops into
+    a `?save=` URL (read on boot in `main.js`). `loadState(code)` rebuilds the
+    FRESH dungeon baseline first (regenerate from the saved adventure code for a
+    random dungeon, or reseed the starter) so a later death still restarts clean,
+    THEN overlays the saved tree via `vfs.setRoot(tree)` (which leaves `pristine`
+    alone) and restores env/session/cwd/discovered. Menu: **Save Progress** /
+    **Load Progress** (`menu.js`).
+  - **R44 Totality Mode (`game.enterTotality`, `isTotality`, `rootpw`,
+    `homeRoom`):** a new-game-plus reached from the **Enter Totality Mode** button
+    on any win window. It seeds `generator.totality(seed)` (a full Ubuntu `/` that
+    CONTAINS the re-rooted delve at `~/entrance = /home/adventurer/entrance`),
+    sets `session.totality`, keeps the player's gear (NG+), drops them at
+    `~/entrance`. The flag unseals the **cd-seal** (see `builtins.cd`: outside TM,
+    `cd` to a real path above `/entrance` is refused) and makes the prompt + map
+    HOME-aware (`util.tildeDisplay`, `hud.renderMap` show `/` as `/`, `~` =
+    `/home/adventurer`). `current.totality`/`homeRoom`/`homeDir`/`rootpw` drive
+    `afterLoad` so a TM death-reset restarts at `~/entrance` (not the now-missing
+    `/entrance`) and `terminal.restHeal` rests in the right room
+    (`game.homeRoom()`). GOAL: the **Sword of Root** in `/root` (root-owned 0700),
+    guarded by the Red Dragon **Sudozar** (`generator.sudozarScript`). The
+    root-gated finale teaches the whole R24 perms stack: `/opt/toolshed/sudo`
+    grants sudoer, `sudo cat /etc/shadow` (root 0600) reveals `meta.rootpw`,
+    `su root` lets you enter `/root`, and slaying Sudozar exports `sword-of-root`
+    then fires `bq-victory totality` (the `'totality'` ending, title "The Sword
+    of Root", in `menu.js` `ENDINGS`).
 - [src/rng.js](src/rng.js) + [src/generator.js](src/generator.js) - R18
   procedural dungeons (inspired by Rogue, `w:\tools\reference\rogue`). `rng.js` is a
   seeded mulberry32 (deterministic - same seed => same dungeon, the basis for
@@ -416,7 +445,13 @@ menu main`.
   tree lesson; R10 copyable `light`/`mend` spell scripts) and `aviary` (feed
   the `griffon` via `touch meal`) -> `hall` (R8 ranged `archer` duel, distinct
   from the melee statue). R11 portal: in the courtyard, `ln -s aviary/hall
-  portal` then `./gate` (lstat `[ -L ]`). Authored scripts must stay in the
+  portal` then `./gate` (lstat `[ -L ]`). **R13 spire** (off `/entrance`): a
+  `button` toggles a `.direction` dotfile and RE-POINTS the `elevator` symlink
+  (`rm` + `ln -s`) between the ground `foyer` (down) and the hidden `.deck`
+  satellite room (up) - physical `cd elevator` rides it; the deck has three
+  base64 `fragment-*` files to decode + concatenate (`base64 -d fragment-1 >
+  payload`, then `>>`) and `./assemble` checks the **sha256** fingerprint
+  (hard-coded target) to grant `star-chart`. Authored scripts must stay in the
   interpreter's supported subset.
 
 ## Invariants (do not break)
@@ -544,20 +579,25 @@ target's `webSocketDebuggerUrl`, and `Runtime.evaluate`
 `JSON.stringify(window.__selftest)` in a poll loop until it is non-null (the
 suite takes ~10s of real time; `--virtual-time-budget` does NOT apply over a
 live WS). A working `System.Net.WebSockets.ClientWebSocket` PowerShell driver
-returned `{"pass":true,"n":124,"fails":[]}`. Pitfalls found: do NOT pre-kill
-`msedge.exe` (it wedges the new instance's devtools server), and parse `/json`
-with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked).
+returned `{"pass":true,"n":191,"fails":[]}` (the suite grew with each feature).
+
+**Canonical runners (just call these):**
 
 ```powershell
-# from w:\tools
-python -m http.server 8849
-$edge='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-$port=9361
-& $edge --headless=new --disable-gpu --remote-debugging-port=$port `
-  --user-data-dir=$env:TEMP\bq-edge http://localhost:8849/bashquest/test/selftest.html
-# then over CDP: GET http://localhost:$port/json -> page target ->
-#   Runtime.evaluate JSON.stringify(window.__selftest) until non-null
+# self-test (serves w:\tools on 8851, reads window.__selftest over CDP):
+w:\tools\bashquest\test\run-cdp.ps1        # -> SELFTEST: {"pass":true,"n":191,"fails":[]}
+# screenshot (Page.captureScreenshot over CDP; arg2 is a base64-wrapped setup
+# JS expression, so pass it as a PowerShell variable to dodge quoting):
+$js = '(async()=>{var g=window.bashquest; g.game.enterTotality(); await g.terminal.submit("cd /"); return true;})()'
+w:\tools\bashquest\test\shot-cdp.ps1 "$env:TEMP\bq.png" $js 1400
 ```
+
+Pitfalls baked into the runners: kill ONLY stale `msedge.exe` whose cmdline has
+`remote-debugging-port` (a zombie on a fixed port serves OLD code and silently
+returns a wrong count - so they use a fresh random port each run); parse `/json`
+with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked); and
+`shot-cdp.ps1` base64-encodes the setup expr so quotes survive the PS->CDP hop
+(a raw `\"`/`''` arg gets mangled and the expr silently no-ops).
 
 ## Working style with this user
 

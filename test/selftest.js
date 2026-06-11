@@ -188,6 +188,29 @@
     await arP.catch(function () {});
     check('archer-quiver', S.hasItem('quiver'));
 
+    // ── R13: spire -> elevator (symlink) -> satellite deck assembly ─────
+    await T.submit('cd /entrance/spire');
+    check('spire-elevator-link', V.isLinkPath('/entrance/spire/elevator', {}));   // the lift is a symlink
+    await T.submit('cd elevator');                          // points DOWN at the foyer initially
+    check('elevator-down-foyer', S.session.cwd === '/entrance/spire/foyer');
+    await T.submit('cd ..');
+    await T.submit('./button');                             // flip UP: rewrites .direction, re-points the link
+    check('button-flips-direction', V.readFile('/entrance/spire/.direction', {}).content.indexOf('up') === 0 &&
+      V.resolve('/entrance/spire/elevator', { followFinal: false }).node.target === '.deck');
+    await T.submit('cd elevator');                          // now climbs to the satellite deck (.deck)
+    check('elevator-up-deck', S.session.cwd === '/entrance/spire/.deck');
+    // decode the three base64 fragments, concatenate in order, verify by sha256
+    await T.submit('base64 -d fragment-1 > payload');
+    await T.submit('base64 -d fragment-2 >> payload');
+    await T.submit('base64 -d fragment-3 >> payload');
+    var sAsm = await seg('./assemble');
+    check('deck-assembly', S.hasItem('star-chart') && /star-chart/.test(sAsm));
+    // a WRONG payload is rejected (fingerprint mismatch), no reward
+    await T.submit('export I=');                            // drop the chart to retest the failure path
+    await T.submit('echo garbage > payload');
+    var sBad = await seg('./assemble');
+    check('deck-assembly-rejects', /fingerprint is wrong/.test(sBad) && !S.hasItem('star-chart'));
+
     // coreutils smoke: pipes, base64 round-trip, sed, sha256sum
     await T.submit('cd /entrance/cellar/scriptorium');
     await T.submit('echo hello | base64 | base64 -d');
@@ -725,12 +748,101 @@
     var gSudo2 = await seg('sudo whoami');
     check('sudo-granted', /\broot\b/.test(gSudo2.replace('sudo whoami', '')) && S.session.user === 'adventurer');
 
+    // ── R44: Totality Mode (cd / seal, Ubuntu superset, root finale) ─────
+    NS.game.newRandom({ seed: 314, preset: 'casual' });
+    await delay(20);
+    // outside TM the world beyond the catacombs is sealed (cd / refused)
+    var sSeal = await seg('cd /');
+    check('tm-cd-sealed', /sealed/.test(sSeal) && S.session.cwd === '/entrance');
+    // the win window offers an Enter Totality Mode button; drive it directly
+    NS.game.enterTotality();
+    await delay(20);
+    check('tm-active', NS.game.isTotality() === true && S.session.totality === true);
+    check('tm-home', S.session.cwd === '/home/adventurer/entrance' && S.session.env.HOME === '/home/adventurer');
+    check('tm-ubuntu-tree', V.isDirPath('/bin', {}) && V.isDirPath('/etc', {}) && V.isDirPath('/usr', {}) && V.isDirPath('/var', {}) && V.isDirPath('/root', {}));
+    check('tm-dungeon-nested', V.exists('/home/adventurer/entrance/scroll.txt', {}) && V.exists('/home/adventurer/entrance/stairs', {}));
+    // in TM the seal is lifted - cd / works
+    await T.submit('cd /');
+    check('tm-cd-root-ok', S.session.cwd === '/');
+    // /root is permission-locked (owner root, 0700) until you BECOME root
+    var sRootLock = await seg('cd /root');
+    check('tm-root-locked', /Permission denied/.test(sRootLock) && S.session.cwd === '/');
+    // gain sudo from the toolshed; /etc/shadow is unreadable until read AS root
+    await T.submit('cd /opt/toolshed');
+    await T.submit('./sudo');
+    check('tm-sudo-token', S.session.sudoer === true && !V.exists('/opt/toolshed/sudo', {}));
+    var sShadowLock = await seg('cat /etc/shadow');
+    check('tm-shadow-locked', /Permission denied/.test(sShadowLock));
+    var rootpw = NS.game.rootpw();
+    var sShadow = await seg('sudo cat /etc/shadow');
+    check('tm-shadow-sudo', !!rootpw && sShadow.indexOf('root:' + rootpw) >= 0);
+    // su root with the recovered word of power, then walk into the throne
+    var suP = T.submit('su root'); await delay(20); await T.submit(rootpw); await suP;
+    check('tm-became-root', S.session.user === 'root');
+    await T.submit('cd /root/throne');
+    check('tm-throne', S.session.cwd === '/root/throne');
+    // slay the Red Dragon Sudozar (big stick + auto) -> Sword of Root + ending
+    await T.submit('export HP=99999'); await T.submit('export MAXHP=99999'); await T.submit('export ATK=20');
+    await T.submit('bq-equip weapon excalibur 6 8 5 6');
+    var dragonP = T.submit('./sudozar'); await delay(40); await T.submit('auto');
+    for (var dk = 0; dk < 800; dk++) {
+      if (!V.exists('/root/throne/sudozar', {})) break;
+      if (S.hp() != null && S.hp() <= 0) break;
+      await delay(20);
+    }
+    await dragonP.catch(function () {});
+    check('tm-sword-of-root', S.hasItem('sword-of-root') && !V.exists('/root/throne/sudozar', {}) &&
+      V.exists('/root/throne/carcass', {}));
+    check('tm-victory-window', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'The Sword of Root' &&
+      /Sudozar|Sword of Root/.test(document.getElementById('bq-modal-body').innerHTML));
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();
     await delay(10);
     var noDash = !/[–—]/.test(document.body.innerHTML);
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
     check('no-em-en-dashes', noDash);
+
+    // ── R15: Save / Load round-trips the WHOLE run through a share code ──
+    NS.game.newRandom({ seed: 31337, preset: 'casual' });
+    await delay(20);
+    var saveCode0 = NS.game.code();
+    NS.vfs.mkdirp('/entrance/vault-x', {});
+    await T.submit('cd /entrance/vault-x');
+    await T.submit('export GOLD=777'); await T.submit('export I=ruby,diamond'); await T.submit('export HP=42');
+    await T.submit('touch save-marker');
+    NS.game.visit('/entrance/vault-x');
+    var saveCode = await NS.game.saveState();
+    check('save-builds-code', typeof saveCode === 'string' && saveCode.length > 20);
+    // disrupt: a different dungeon wipes position, gold, inventory, the marker
+    NS.game.newRandom({ seed: 888, preset: 'normal' });
+    await delay(20);
+    check('save-disrupted', S.session.cwd === '/entrance' && (S.session.env.I || '') === '' && !V.exists('/entrance/vault-x/save-marker', {}));
+    var lr = await NS.game.loadState(saveCode);
+    check('load-ok', !!(lr && lr.ok));
+    check('load-restores-pos', S.session.cwd === '/entrance/vault-x');
+    check('load-restores-player', S.session.env.GOLD === '777' && /ruby/.test(S.session.env.I) && /diamond/.test(S.session.env.I) && S.session.env.HP === '42');
+    check('load-restores-vfs', V.exists('/entrance/vault-x/save-marker', {}));    // the mutated tree, not the fresh dungeon
+    check('load-restores-code', NS.game.code() === saveCode0);
+    check('load-restores-map', NS.game.discoveredList().indexOf('/entrance/vault-x') >= 0);
+    // a corrupt / empty code is reported, not thrown
+    var lrBad = await NS.game.loadState('not-a-real-save-code');
+    check('load-bad-code', lrBad && lrBad.ok === false);
+
+    // R44 + R15: a save made INSIDE Totality Mode round-trips the whole Ubuntu
+    // world AND the TM flag (cd-seal stays lifted, home stays under ~).
+    NS.game.enterTotality();
+    await delay(20);
+    await T.submit('cd /opt/toolshed'); await T.submit('./sudo');
+    var tmCode = await NS.game.saveState();
+    NS.game.newRandom({ seed: 5, preset: 'casual' });            // disrupt: leaves TM
+    await delay(20);
+    check('tm-save-disrupt', NS.game.isTotality() === false && S.session.totality === false);
+    var tlr = await NS.game.loadState(tmCode);
+    check('tm-save-restores', !!(tlr && tlr.ok) && NS.game.isTotality() === true && S.session.totality === true &&
+      S.session.cwd === '/opt/toolshed' && V.isDirPath('/root', {}) && S.session.sudoer === true);
 
     finish(log, null);
   }

@@ -17,6 +17,8 @@
     m.innerHTML = '' +
       '<a href="#" data-act="new-game">New Quest</a>' +
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
+      '<a href="#" data-act="save-progress">Save Progress</a>' +
+      '<a href="#" data-act="load-progress">Load Progress</a>' +
       '<a href="#" data-act="show-quest">Show Quest</a>' +
       '<a href="#" data-act="show-status">Show Status</a>' +
       '<a href="#" data-act="bestiary">Bestiary</a>' +
@@ -126,6 +128,81 @@
   // ── victory popup: fireworks + congratulations + code + ducky ─────────
   var COPY_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5"/><path d="M10.5 5.5v-2A1.5 1.5 0 0 0 9 2H4a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
 
+  // ── R15: Save / Load progress (a compressed share code) ────────────────
+  function saveProgressHtml() {
+    return [
+      '<p>This code captures your whole adventure - where you stand, what you ',
+      'carry, your gold, XP and gear, every foe you have bested. Copy it, or copy ',
+      'the link, and use <b>Load Progress</b> later to pick up exactly here.</p>',
+      '<div class="bq-save-wrap">',
+        '<textarea id="bq-save-code" class="bq-save-code" readonly spellcheck="false" rows="4" aria-label="Save code" placeholder="Packing your adventure...">Packing your adventure...</textarea>',
+        '<button id="bq-save-copy" class="bq-code-copy" title="Copy save code" aria-label="Copy save code">' + COPY_SVG + '</button>',
+      '</div>',
+      '<div class="bq-modal-actions">',
+        '<button data-act="save-copylink" id="bq-save-link">Copy Link</button> ',
+        '<button data-act="modal-close">Close</button>',
+      '</div>'
+    ].join('');
+  }
+  function loadProgressHtml() {
+    return [
+      '<p>Paste a saved progress code (or a saved link) and load it to resume ',
+      'that adventure exactly where it was left.</p>',
+      '<textarea id="bq-load-code" class="bq-save-code" rows="4" spellcheck="false" autocomplete="off" ',
+        'placeholder="Paste your save code or link here" aria-label="Save code to load"></textarea>',
+      '<p id="bq-load-err" class="bq-ng-err" hidden>That save could not be read - check you copied all of it.</p>',
+      '<div class="bq-modal-actions">',
+        '<button class="bq-ng-cancel" data-act="modal-close">Cancel</button> ',
+        '<button data-act="load-go">Load Progress</button>',
+      '</div>'
+    ].join('');
+  }
+  function openSaveProgress() {
+    showModal('Save Progress', saveProgressHtml());
+    if (!(NS.game && NS.game.saveState)) return;
+    NS.game.saveState().then(function (code) {
+      var field = $('bq-save-code');
+      if (field) { field.value = code; field.placeholder = ''; }
+      wireCopy($('bq-save-copy'), field);
+      // stash the code on the Copy Link button for the dispatch handler
+      var link = $('bq-save-link');
+      if (link) link.setAttribute('data-code', code);
+    }, function () {
+      var field = $('bq-save-code');
+      if (field) field.value = '(Could not build a save code in this browser.)';
+    });
+  }
+  function copySaveLink() {
+    var link = $('bq-save-link');
+    var code = link ? link.getAttribute('data-code') : '';
+    if (!code) return;
+    var url = location.origin + location.pathname + '?save=' + encodeURIComponent(code);
+    function flash(t) { if (link) { var o = link.textContent; link.textContent = t; setTimeout(function () { link.textContent = o; }, 1200); } }
+    function ok() { flash('Link Copied'); }
+    function fail() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = url; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove(); ok();
+      } catch (e) { flash('Copy Failed'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, fail);
+    else fail();
+  }
+  function doLoadProgress() {
+    var el = $('bq-load-code'), err = $('bq-load-err');
+    var raw = el ? el.value.trim() : '';
+    if (!raw) return;
+    var m = raw.match(/[?&]save=([^&#\s]+)/);                 // accept a pasted full link
+    var code = m ? decodeURIComponent(m[1]) : raw.replace(/\s+/g, '');
+    if (err) err.hidden = true;
+    if (!(NS.game && NS.game.loadState)) return;
+    NS.game.loadState(code).then(function (res) {
+      if (res && res.ok) { closeModal(); if (NS.terminal) NS.terminal.focus(); }
+      else if (err) err.hidden = false;
+    });
+  }
+
   // R14/R21: the three victory endings - each gets its own window title, banner,
   // and flavour. The body adds a final status summary + a New Quest button.
   var ENDINGS = {
@@ -134,7 +211,9 @@
     boss: { title: 'The Pit Boss Falls!', grats: 'VICTORY!',
       text: 'You braved the rift, faced the Pit Boss in its own arena, and brought the brute down. The catacombs answer to no master now but you.' },
     secret: { title: 'The Hidden Path', grats: 'ENLIGHTENMENT.',
-      text: 'You found the forgotten shrine and laid down your arms. Some win by escaping, some by slaying - you, by understanding. A rare ending few will ever see.' }
+      text: 'You found the forgotten shrine and laid down your arms. Some win by escaping, some by slaying - you, by understanding. A rare ending few will ever see.' },
+    totality: { title: 'The Sword of Root', grats: 'TOTALITY.',
+      text: 'You became root, walked into the lair no other dared, and threw down the Red Dragon Sudozar, Lord of Permissions. The Sword of Root is yours, and with it the whole system. There is nothing left to conquer. You ARE the machine now.' }
   };
   function winSummaryHtml() {
     var s = (NS.game && NS.game.winSummary) ? NS.game.winSummary() : null;
@@ -150,6 +229,9 @@
   }
   function winHtml(ending, code) {
     var info = ENDINGS[ending] || ENDINGS.amulet;
+    // R44: every win offers continuing into Totality Mode - unless already there.
+    var inTM = !!(NS.game && NS.game.isTotality && NS.game.isTotality());
+    var tmBtn = inTM ? '' : '<button class="bq-tm-btn" data-act="enter-totality">Enter Totality Mode</button> ';
     var codeRow = code ? [
       '<div class="bq-winpop-code">',
         '<span class="bq-code-label">Adventure Code</span>',
@@ -170,7 +252,7 @@
         '<img src="images/ducky-small-canvas-clear-bashquest.png" alt="Ducky">',
         '<div class="bq-winpop-phrase">Ducky for the win!</div>',
       '</div>',
-      '<div class="bq-modal-actions"><button data-act="new-game">New Quest</button> <button data-act="modal-close">Close</button></div>',
+      '<div class="bq-modal-actions">' + tmBtn + '<button data-act="new-game">New Quest</button> <button data-act="modal-close">Close</button></div>',
       '</div>'
     ].join('');
   }
@@ -394,6 +476,11 @@
         break;                                   // keep the menu open, like the other settings rows
       }
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
+      case 'enter-totality':  closeModal(); if (NS.game && NS.game.enterTotality) NS.game.enterTotality(); break;   // R44
+      case 'save-progress':   menuOpen(false); openSaveProgress(); break;     // R15
+      case 'load-progress':   menuOpen(false); showModal('Load Progress', loadProgressHtml()); break;   // R15
+      case 'save-copylink':   copySaveLink(); break;
+      case 'load-go':         doLoadProgress(); break;
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
       case 'bestiary':        menuOpen(false); showModal('Bestiary', bestiaryHtml()); break;   // R32

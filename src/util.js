@@ -50,9 +50,19 @@
   function randomInt(n) { return Math.floor(Math.random() * n); }
   function bashRandom() { return Math.floor(Math.random() * 32768); }
 
-  // ~ display: turn "/entrance/cellar" into "~/entrance/cellar"
+  // ~ display: turn "/entrance/cellar" into "~/entrance/cellar".
+  // R44: in Totality Mode `/` is the REAL system root and `~` is the user's
+  // HOME, so abbreviate HOME and print absolute system paths as-is. In the base
+  // game the dungeon root `/` is itself home, so it keeps showing as `~`.
   function tildeDisplay(p) {
     var n = normalize(p);
+    var s = NS.state && NS.state.session;
+    if (s && s.totality) {
+      var home = (s.env && s.env.HOME) || '/home/adventurer';
+      if (n === home) return '~';
+      if (n.indexOf(home + '/') === 0) return '~' + n.slice(home.length);
+      return n === '' ? '/' : n;
+    }
     return '~' + (n === '/' ? '' : n);
   }
 
@@ -71,6 +81,44 @@
     return String(s).replace(/`([^`\n]+)`/g, '\x1b[1;33m$1\x1b[0m');
   }
 
+  // ── R15: compact, URL-safe state codes ──────────────────────────────────
+  // Save/Load round-trips the whole game (VFS + player) through a string. The
+  // payload is JSON, gzipped with the browser's native CompressionStream when
+  // available (a 'g' tag), else stored raw (a 'u' tag) so it still works; both
+  // are base64url so they drop straight into a `?save=` URL with no escaping.
+  function b64urlFromBytes(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) {            // chunk: avoid arg-count limits
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function bytesFromB64url(s) {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  function hasCompression() {
+    return (typeof CompressionStream !== 'undefined') && (typeof Response !== 'undefined') && (typeof Blob !== 'undefined');
+  }
+  async function gzipB64(str) {
+    var data = new TextEncoder().encode(String(str));
+    if (!hasCompression()) return 'u' + b64urlFromBytes(data);
+    var stream = new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'));
+    var buf = await new Response(stream).arrayBuffer();
+    return 'g' + b64urlFromBytes(new Uint8Array(buf));
+  }
+  async function gunzipB64(code) {
+    var tag = String(code).charAt(0), bytes = bytesFromB64url(String(code).slice(1));
+    if (tag === 'u') return new TextDecoder().decode(bytes);
+    if (tag !== 'g') throw new Error('bad save tag');
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    var buf = await new Response(stream).arrayBuffer();
+    return new TextDecoder().decode(buf);
+  }
+
   NS.util = {
     splitPath: splitPath,
     normalize: normalize,
@@ -82,6 +130,8 @@
     bashRandom: bashRandom,
     tildeDisplay: tildeDisplay,
     titleCase: titleCase,
-    colorizeCmds: colorizeCmds
+    colorizeCmds: colorizeCmds,
+    gzipB64: gzipB64,
+    gunzipB64: gunzipB64
   };
 })(window.bashquest = window.bashquest || {});

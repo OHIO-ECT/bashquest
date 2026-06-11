@@ -38,6 +38,14 @@
     // Default adventure: a fresh random dungeon - playable with no network.
     NS.game.newRandom({});
 
+    // R15: a shared `?save=` link restores that exact run over the fresh boot.
+    var sm = (location.search || '').match(/[?&]save=([^&#]+)/);
+    if (sm && NS.game.loadState) {
+      NS.game.loadState(decodeURIComponent(sm[1])).then(function (res) {
+        if (!res || !res.ok) NS.terminal.sys('\n(That shared save link could not be loaded - starting a fresh dungeon instead.)');
+      });
+    }
+
     // Cache the hand-authored original quest for the menu entry.
     loadDungeon().then(function (entries) {
       NS.game.setStarter(entries);

@@ -1,0 +1,19 @@
+The SATELLITE DECK crowns the spire. A dead relay-dish points at the
+stars, its key shattered into three coded  fragments :
+
+    `ls`               see the fragments and the relay
+    `cat fragment-1`   each fragment is scrambled in the courier alphabet (base64)
+
+Decode each fragment and pour them, IN ORDER, into a single  payload .
+Use  >  to start the file, then  >>  to add to it:
+
+    `base64 -d fragment-1 > payload`
+    `base64 -d fragment-2 >> payload`
+    `base64 -d fragment-3 >> payload`
+
+Then key the relay. It checks the payload's fingerprint with sha256sum:
+
+    `./assemble`
+
+Curious whether you got it right?  `sha256sum payload`  prints the very
+fingerprint the relay is looking for.

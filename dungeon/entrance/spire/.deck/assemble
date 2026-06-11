@@ -1,0 +1,30 @@
+#!/bin/bash
+# Satellite-deck relay (R13): three base64 fragments must be decoded and
+# concatenated, IN ORDER, into a single payload, then verified by its sha256
+# fingerprint. Teaches base64 -d, output redirection ( > then >> ), and
+# sha256sum. The target hash is the sha256 of the correctly assembled payload.
+if grep --quiet star-chart <<< "$I"; then
+  echo "The relay is already keyed. Your  star-chart  hums softly in your pack."
+  exit 0
+fi
+if [ ! -e payload ]; then
+  echo "The relay socket is empty. Assemble the three fragments first:"
+  echo -e "    \e[1;33mbase64 -d fragment-1 > payload\e[0m"
+  echo -e "    \e[1;33mbase64 -d fragment-2 >> payload\e[0m"
+  echo -e "    \e[1;33mbase64 -d fragment-3 >> payload\e[0m"
+  echo -e "Then key the relay again:  \e[1;33m./assemble\e[0m"
+  exit 1
+fi
+SUM=$(sha256sum payload)
+case "$SUM" in
+  524dfd780861afd0cb4e4e33767aae70ea93a798ddcf0c37f38dad46c27f7b64*)
+    echo "The fragments lock together. The relay blazes white, and a  star-chart"
+    echo "prints itself into your hands -- every floor of the catacombs, laid bare."
+    export I="star-chart,$I"
+    ;;
+  *)
+    echo "The relay rejects the payload -- the fingerprint is wrong."
+    echo "Check the ORDER (1, then 2, then 3), and that you used  >  for the"
+    echo -e "first fragment and  >>  for the rest. Verify yourself:  \e[1;33msha256sum payload\e[0m"
+    ;;
+esac

@@ -1,0 +1,16 @@
+A narrow SPIRE climbs out of the catacombs toward open sky. At its foot
+waits an  elevator  -- but an elevator is only a door, and a door leads
+nowhere until something points it somewhere.
+
+A brass  button  governs the lift. Press it to flip the elevator's
+heading between the ground  foyer  and the  satellite deck  far above:
+
+    `./button`
+
+Each press rewrites a hidden  .direction  marker and re-aims the
+elevator. Send the lift UP, then step inside:
+
+    `cd elevator`
+
+Peek at the wiring if you like:  `ls -a`  reveals the hidden `.direction`
+marker, and  `ls -l`  shows exactly where the elevator currently points.

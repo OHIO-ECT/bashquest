@@ -837,5 +837,164 @@
 
   // WEAPONS/ARMORS/SHIELDS are exported so the shop's rotating-stock builtin
   // (R41, bq-gear) can draw from the same tables.
-  NS.generator = { generate: generate, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS };
+  // ── R44: Totality Mode ──────────────────────────────────────────────────
+  // A new-game-plus that bursts the dungeon open into a small but believable
+  // Ubuntu 24.04 filesystem. The original delve survives intact as ~/entrance
+  // (the SAME generated content - monsters, shop, hints, treasure, amulet -
+  // simply re-rooted under the home directory). The new goal: the Sword of
+  // Root, locked in /root behind the permission model and guarded by the Red
+  // Dragon Sudozar, Lord of Permissions. It is reached only by becoming root
+  // ( sudo to read /etc/shadow, then su root ), tying the whole R24 perms
+  // system into one finale.
+  var TM_HOME = '/home/adventurer';
+  function totality(seed, opts) {
+    opts = opts || {};
+    var rng = NS.rng.create((seed >>> 0) ^ 0x70741174);
+    var entries = [];
+    function add(p, type, content, exec, target, owner, mode) { entries.push({ path: p, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode }); }
+    function dir(p) { add(p, 'dir'); }
+    function dirOwned(p, owner, mode) { add(p, 'dir', null, false, null, owner, mode); }
+    function file(p, c) { add(p, 'file', c, false); }
+    function fileOwned(p, c, owner, mode) { add(p, 'file', c, false, null, owner, mode); }
+    function exe(p, c) { add(p, 'file', c, true); }
+    function exeOwned(p, c, owner, mode) { add(p, 'file', c, true, null, owner, mode); }
+
+    // 1) the re-rooted inner dungeon (the entire base game, intact)
+    var base = generate(seed, opts);
+    var FROM = '/entrance', TO = TM_HOME + '/entrance';
+    function reroot(p) { return (p === FROM) ? TO : (p && p.indexOf(FROM + '/') === 0 ? TO + p.slice(FROM.length) : p); }
+    base.entries.forEach(function (e) {
+      entries.push({ path: reroot(e.path), type: e.type, content: e.content, exec: e.exec, target: e.target, owner: e.owner, mode: e.mode, group: e.group });
+    });
+
+    // 2) the Ubuntu 24.04 skeleton around it
+    ['/bin', '/sbin', '/lib', '/lib64', '/dev', '/proc', '/sys', '/run', '/mnt', '/srv', '/boot',
+     '/usr', '/usr/bin', '/usr/sbin', '/usr/lib', '/usr/share', '/usr/local', '/usr/local/bin',
+     '/etc', '/etc/sudoers.d', '/var', '/var/log', '/var/lib', '/var/mail', '/tmp', '/opt', '/home'].forEach(dir);
+    dir(TM_HOME);
+    file('/etc/os-release', 'PRETTY_NAME="Ubuntu 24.04 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nHOME_URL="https://www.ubuntu.com/"\n');
+    file('/etc/hostname', 'catacombs\n');
+    file('/etc/passwd', 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nadventurer:x:1000:1000:Adventurer:' + TM_HOME + ':/bin/bash\n');
+    file('/var/log/syslog', 'catacombs systemd[1]: Reached target Multi-User System.\ncatacombs sudo[666]: a vast wing-beat was logged near /root, then silence.\n');
+    file(TM_HOME + '/.bashrc', '# ~/.bashrc - sourced by interactive non-login shells\nexport PS1="\\u@\\h:\\w$ "\nalias ll="ls -alh"\n');
+    file(TM_HOME + '/.bash_history', 'cd entrance\nsudo cat /etc/shadow\nsu root\ncd /root\n');
+    file(TM_HOME + '/scroll.txt', tmHomeScroll());
+
+    // 3) the road to root: a sudo token in the toolshed, root's word in /etc/shadow
+    dir('/opt/toolshed');
+    file('/opt/toolshed/scroll.txt', toolshedScroll());
+    exe('/opt/toolshed/sudo', toolshedSudoScript());
+    var rootpw = 'permission-' + rng.range(1000, 9999);
+    fileOwned('/etc/shadow', 'root:' + rootpw + ':20089:0:99999:7:::\ndaemon:*:20089:0:99999:7:::\nadventurer:!:20089:0:99999:7:::\n', 'root', 0x180);   // 0600: only root may read
+
+    // 4) the finale: /root (0700) -> throne -> Red Dragon Sudozar -> Sword of Root
+    dirOwned('/root', 'root', 0x1C0);                                  // 0700
+    fileOwned('/root/scroll.txt', rootScroll(), 'root', 0x180);
+    dirOwned('/root/throne', 'root', 0x1C0);
+    fileOwned('/root/throne/scroll.txt', throneScroll(), 'root', 0x180);
+    exeOwned('/root/throne/sudozar', sudozarScript(opts.dmgScale || 1), 'root', 0x1C0);
+
+    var users = {}; for (var u in base.meta.users) users[u] = base.meta.users[u];
+    users.root = rootpw;
+
+    return {
+      entries: entries,
+      meta: {
+        totality: true, seed: (seed >>> 0), home: TM_HOME, homeRoom: TO,
+        rootpw: rootpw, sword: 'sword-of-root',
+        amuletPath: reroot(base.meta.amuletPath), users: users,
+        gate: base.meta.gate ? { room: reroot(base.meta.gate.room), user: base.meta.gate.user, pw: base.meta.gate.pw, reward: base.meta.gate.reward } : null,
+        inner: base.meta
+      }
+    };
+  }
+  function tmHomeScroll() {
+    return 'TOTALITY MODE\n\n' +
+      'You escaped the catacombs -- and the walls of the world fell away with them.\n' +
+      'You stand now in your HOME ( ' + hi('~') + ' = ' + TM_HOME + ' ), inside a whole living\n' +
+      'system. Your old delve survives as a child of home:\n\n' +
+      '    ' + hi('cd entrance') + '   the dungeon you know, every room intact\n' +
+      '    ' + hi('cd /') + '         the root of the world, now UNSEALED\n\n' +
+      'Roam it like any Linux box:  ' + hi('ls /') + '  shows  bin  etc  home  opt  root  usr  var .\n\n' +
+      'YOUR QUEST: claim the  Sword of Root , locked in  /root , the lair of the\n' +
+      'superuser. The door bars you ( ' + hi('cd /root') + '  is Permission denied ), for\n' +
+      'only  root  may enter, and root is the Red Dragon  Sudozar , Lord of\n' +
+      'Permissions.\n\n' +
+      'To pass, you must BECOME root. Two arts will carry you there:\n\n' +
+      '  1.  ' + hi('sudo') + '  borrows the hand of root for a single command. Find the sudo\n' +
+      '      token in  /opt/toolshed  (or buy the Crown of Sudo at a shop).\n' +
+      '  2.  Here, the word of power of root is written where only root may read\n' +
+      '      it:  /etc/shadow . Read it AS root, then  ' + hi('su root') + '  with what you find.\n\n' +
+      'Then walk into  /root , face Sudozar upon its throne, and take the Sword.\n';
+  }
+  function toolshedScroll() {
+    return 'A cramped TOOLSHED off the main path, reeking of oil and cold iron.\n' +
+      'Some administrator left their tools here in a great hurry.\n\n' +
+      'Among the clutter rests a  sudo  token. Take it:  ' + hi('./sudo') + '\n' +
+      'With it you may run a single command as root at a time ( ' + hi('sudo <command>') + ' ).\n';
+  }
+  function toolshedSudoScript() {
+    return '#!/bin/bash\n' +
+      'echo "You pocket the brass sudoers token, still warm from another hand."\n' +
+      'bq-sudoer\n' +
+      'echo -e "Try it on what only root may read:  \\e[1;33msudo cat /etc/shadow\\e[0m"\n' +
+      'rm -f "$0"\n';
+  }
+  function rootScroll() {
+    return 'THE LAIR OF ROOT. You stand where only the superuser may stand.\n\n' +
+      'The air is hot and stinks of sulphur. Ahead, a  throne  room glows red.\n' +
+      'Go on:  ' + hi('cd throne') + '\n';
+  }
+  function throneScroll() {
+    return 'THE THRONE OF PERMISSIONS. Coiled upon a mountain of revoked keys sits\n' +
+      'the Red Dragon  sudozar* , Lord of Permissions. In one claw it pins the\n' +
+      'shining  Sword of Root .\n\n' +
+      'This is the last fight. Sudozar rages hotter every round, so end it fast.\n\n' +
+      'Draw steel:  ' + hi('./sudozar') + '   (type  ' + hi('auto') + '  to commit to the kill).\n';
+  }
+  // The Red Dragon Sudozar - the R44 finale boss. Modelled on the R12 pit boss
+  // (escalating RAGE), but its victory grants the Sword of Root and fires the
+  // 'totality' ending. It owns /root, so you must be root to even reach it.
+  function sudozarScript(dmgScale) {
+    var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', BCY = '\\e[1;36m', BMA = '\\e[1;35m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
+    var name = 'Sudozar', ac = 20, th = 9, dmg = Math.max(5, Math.round(6 * (dmgScale || 1))), hp = 140;
+    return '#!/bin/bash\n' +
+      '# R44 finale: the Red Dragon Sudozar, Lord of Permissions. Rage climbs each round.\n' +
+      'HPF=".hp-$(basename $0)"\n' +
+      'MHP=' + hp + '\n' +
+      'BMAX=$MHP\n' +
+      'if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi\n' +
+      'WDICE=${WDICE:-1}; WSIDES=${WSIDES:-3}; WBONUS=${WBONUS:-0}; WHIT=${WHIT:-0}\n' +
+      'BON=$(( ATK + WHIT ))\n' +
+      'RAGE=0\n' +
+      'AUTO=0\n' +
+      'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'bq-seen "red dragon" "' + name + '" ' + (dmg + 8) + '\n' +
+      'echo -e "' + DIM + 'The Red Dragon ' + name + ' (Lord of Permissions) uncoils, wings spread. Its fury will only grow.' + RST + '"\n' +
+      'gameover() {\n  echo\n  echo -e "' + RED + name + ' burns you to ash upon the throne. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
+      'fight() {\n' +
+      '  echo -e "' + DIM + 'AC ' + RST + BCY + '$AC' + RST + DIM + ', HP ' + RST + GRN + '$HP/$MAXHP' + RST + DIM + '     -     ' + name + ' HP ' + RST + RED + '$MHP/$BMAX' + RST + DIM + ', Rage ' + RST + BMA + '+$RAGE' + RST + '"\n' +
+      '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
+      '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
+      '  case "$SWING" in\n' +
+      '    run|RUN|Run|r|R|flee|Flee)\n' +
+      '      AOO=$(( RANDOM % 20 + 1 ))\n' +
+      '      if [ "$(( AOO + ' + th + ' ))" -ge AC ]; then\n        WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n        let HP=HP-WOUND\n        export HP\n        echo -e "' + RED + 'You turn to flee -- ' + name + ' rakes you for $WOUND!' + RST + '  HP now $HP."\n        if [ "$HP" -le 0 ]; then gameover; return; fi\n      else\n        echo -e "' + DIM + 'You scramble back; its claw just misses.' + RST + '"\n      fi\n' +
+      '      echo -n "$MHP" > "$HPF"\n      echo -e "' + YEL + 'You retreat from the throne. ' + name + ' still coils over the Sword.' + RST + '"\n      return\n    ;;\n' +
+      '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
+      '  esac\n' +
+      '  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
+      '  if [ "$TOTAL" -ge ' + ac + ' ]; then\n    HIT=0; RN=0\n    while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n    HIT=$(( HIT + WBONUS ))\n    MHP=$(( MHP - HIT ))\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n  else\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + name + ' shudders, its scales going dark. The Lord of Permissions is overthrown.' + RST + '"\n    bq-xp 5000\n    rm -f "$HPF"\n' +
+      '    if grep --quiet sword-of-root <<< "$I"; then :; else export I="sword-of-root,$I"; fi\n' +
+      '    echo -e "' + YEL + 'You prise the  Sword of Root  free of its claw. The whole system answers to you now.' + RST + '"\n' +
+      corpse('carcass', 'Here lies the Red Dragon ' + name + ' (Lord of Permissions),\nundone upon its own throne. The Sword of Root has changed hands.') +
+      '    rm -f sudozar\n    bq-victory totality\n    return\n  fi\n' +
+      '  RAGE=$(( RAGE + 1 ))\n' +
+      '  MROLL=$(( RANDOM % 20 + 1 ))\n  MTOTAL=$(( MROLL + ' + th + ' ))\n' +
+      '  if [ "$MTOTAL" -ge AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  fight\n}\nfight\n';
+  }
+
+  NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS };
 })(window.bashquest = window.bashquest || {});

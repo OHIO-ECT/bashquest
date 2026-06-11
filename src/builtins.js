@@ -27,6 +27,15 @@
     var r = NS.vfs.resolve(t, { cwd: cwd(), followFinal: true });
     if (!r.ok) { ctx.io.writeErr('bash: cd: ' + t + ': No such file or directory\n'); return 1; }
     if (!NS.vfs.isDir(r.node)) { ctx.io.writeErr('bash: cd: ' + t + ': Not a directory\n'); return 1; }
+    // R44: outside Totality Mode the world beyond the catacombs is sealed - you
+    // may roam the dungeon ( /entrance and below ) but not climb above it to `/`.
+    if (!NS.state.session.totality) {
+      var real = NS.vfs.pathOf(r.parts), E = NS.state.ENTRANCE;
+      if (real !== E && real.indexOf(E + '/') !== 0) {
+        ctx.io.writeErr('bash: cd: ' + t + ': the world beyond the catacombs is sealed to you. (Win, then enter Totality Mode to break the seal.)\n');
+        return 1;
+      }
+    }
     if (!NS.vfs.canAccess(r.node, 'x')) { ctx.io.writeErr('bash: cd: ' + t + ': Permission denied\n'); return 1; }   // R24
     ctx.env.OLDPWD = cwd();
     NS.state.setCwd(NS.vfs.pathOf(r.parts));     // physical cd, so the map follows doors

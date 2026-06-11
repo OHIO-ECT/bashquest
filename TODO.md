@@ -8,21 +8,14 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
 | R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
-| R44 | Totality Mode (TM) - an endgame/new-game-plus. The Win window gains a button that challenges the player to continue in TM; accepting drops them back at `~/entrance` with a prompt to type `cd /`. `cd /` (and `cd ~`) are GATED until TM is active (a TM flag in state) - outside TM the wider system is unreachable. Entering TM reseeds a typical Ubuntu 24.04 directory tree from `/` (bin/etc/home/usr/var/opt/root...) as a SUPERSET that still contains the original dungeon: home `~` holds `/entrance` as a child, so the base game tree lives on inside it. Seed the Ubuntu tree with the SAME count + distribution of bashquest content (monsters/challenges, shop(s), hints, treasure) as a normal dungeon. GOAL: claim the Sword of Root, guarded by the feared Red Dragon Sudozar, Lord of Permissions (a sudo/root-gated finale - ties into R24 perms and the shipped `sudo` shop item). `~/scroll.txt` explains TM and its goal. Leans on the win window, the generator, R24 (permissions), and R12 (boss-style fight) | L | - |
-| R13 | Spire -> elevator -> satellite: a `button` that flips an elevator `.direction`, a door symlink, and a base64/`sha256sum` assembly puzzle that builds an item from fragments | L | - |
-| R15 | Save/Load via a share code (LZ-string) like hotrack, so progress can round-trip a URL | L | - |
 
 ## Deferred (intentionally not now)
 
-- Backgrounded `&` jobs + timers (elevator auto-closing doors). The single-tab
-  REPL makes timed doors hostile; doors stay open. Revisit only if a genuinely
-  time-based puzzle is wanted. (Foreground `sleep` DOES work now - real wait,
-  capped at 5s - added with R5 for countdown effects.)
-- A full bash here-string/array (`IFS`, `arr=(...)`, `${arr[*]}`) layer.
-  The interpreter doesn't parse bare array literals; clean-room content
-  avoids them. Add only if a room needs arrays to teach them.
-- WASM/real-bash backend. Against the no-build-step deployment; the JS
-  interpreter is the chosen path.
+| ID | Feature | Tier | PreReq |
+| --- | --- | --- | --- |
+| D1 | Backgrounded `&` jobs + timers (e.g. elevator auto-closing doors). The single-tab REPL makes timed doors hostile, so doors stay open. Revisit only if a genuinely time-based puzzle is wanted. (Foreground `sleep` already works - a real wait capped at 5s, added with R5 for countdown effects.) | L | - |
+| D2 | A full bash here-string / array layer (`IFS`, `arr=(...)`, `${arr[*]}`). The interpreter doesn't parse bare array literals; clean-room content avoids them. Add only if a room needs arrays to teach them. | M | - |
+| D3 | WASM / real-bash backend. Against the no-build-step deployment; the JS interpreter is the chosen path. | L | - |
 
 ## Fixes (cleanups noticed while building)
 
@@ -69,6 +62,38 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R44 Totality Mode (new-game-plus): every win window now offers an **Enter
+  Totality Mode** button (`.bq-tm-btn`, hidden once already in TM). It bursts the
+  dungeon open into a small Ubuntu 24.04 filesystem that still CONTAINS the delve
+  as `~/entrance` (`generator.totality` re-roots a full `generate()` under
+  `/home/adventurer/entrance`, then seeds `/bin /etc /usr /var /opt /root ...`).
+  `session.totality` lifts the new **cd-seal** (outside TM, `cd` above `/entrance`
+  is refused - `builtins.cd`). GOAL: the **Sword of Root** in `/root` (owner root,
+  0700), guarded by the Red Dragon **Sudozar** (`sudozarScript`, escalating RAGE).
+  The root-gated finale ties the R24 perms together: `./sudo` (toolshed) grants
+  sudoer, `sudo cat /etc/shadow` reveals root's password, `su root` lets you enter
+  `/root`, and slaying Sudozar fires `bq-victory totality` (the "The Sword of Root"
+  ending). `game.enterTotality` keeps the player's gear (NG+); a TM death-reset
+  restarts at `~/entrance` via `afterLoad`. Prompt + map are HOME-aware in TM
+  (`util.tildeDisplay`, `hud.renderMap`): `/` shows as `/`, `~` = `/home/adventurer`.
+  (`tm-*` tests, 14 assertions.)
+- R13 spire -> elevator -> satellite assembly (hand-authored starter branch off
+  `/entrance/spire`): a `button` toggles a `.direction` dotfile and RE-POINTS the
+  `elevator` **symlink** (`rm` + `ln -s`) between the ground `foyer` (down) and the
+  hidden `.deck` satellite room (up); physical `cd elevator` rides it. The deck
+  holds three base64 `fragment-*` files - decode + concatenate in order
+  (`base64 -d fragment-1 > payload`, then `>>`) and `./assemble` verifies the
+  payload's **sha256** fingerprint to grant the `star-chart`. (`spire-*` /
+  `deck-*` tests.)
+- R15 Save / Load via a compressed share code: **Save Progress** / **Load
+  Progress** menu entries + a `?save=` URL that round-trips on boot
+  (`main.js`). `game.saveState()` serializes the whole run (mutated VFS tree +
+  env + session + discovered map) to JSON, then gzips it with the native
+  `CompressionStream` and base64url-encodes it (`util.gzipB64`/`gunzipB64`,
+  `'u'` fallback when unavailable). `game.loadState(code)` rebuilds the FRESH
+  dungeon baseline (so a later death still restarts clean) then overlays the
+  saved tree (`vfs.setRoot`) + restores env/session/cwd/discovered.
+  (`save-*` / `load-*` tests.)
 - R12 + R14 + R21 endgame: THREE ways to win, each with its own end screen.
   - **R14 win window:** `menu.showWin(ending)` is now per-ending (title/banner/
     flavour from an `ENDINGS` map) and adds a final STATUS SUMMARY

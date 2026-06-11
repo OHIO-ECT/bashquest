@@ -13,8 +13,9 @@ To walk into a room, type  `cd`  followed by the room's name. For example:
 Look around first. Then descend into the cellar below.
 
 Other ways open from here too. A ruined  chapel  stands off the entrance,
-its garden and aviary beyond. And some doors hide from a plain torch --
-to reveal what lurks unseen (names that begin with a dot), ask:
+its garden and aviary beyond, and a narrow  spire  climbs toward the sky
+with a lift that goes wherever you point it. And some doors hide from a
+plain torch -- to reveal what lurks unseen (names that begin with a dot):
 
     `ls -a`
 

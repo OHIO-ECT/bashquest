@@ -314,6 +314,16 @@
 
   function getRoot() { return root; }
 
+  // R15 (Save/Load): adopt a previously-serialized tree as the live root. The
+  // pristine snapshot (for the $SHELL death-reset) is normally left untouched -
+  // a loaded save resumes progress but death still restarts the FRESH dungeon -
+  // unless alsoPristine is set (used when the fresh baseline can't be rebuilt).
+  function setRoot(tree, alsoPristine) {
+    root = clone(tree);
+    if (alsoPristine) pristine = clone(tree);
+    notify();
+  }
+
   NS.vfs = {
     resolve: resolve,
     resolveParent: resolveParent,
@@ -325,6 +335,6 @@
     readFile: readFile, listDir: listDir,
     writeFile: writeFile, appendFile: appendFile, touch: touch, chmodX: chmodX,
     rm: rm, mkdirp: mkdirp, symlink: symlink, mv: mv, cp: cp,
-    seed: seed, reseed: reseed, getRoot: getRoot
+    seed: seed, reseed: reseed, getRoot: getRoot, setRoot: setRoot
   };
 })(window.bashquest = window.bashquest || {});

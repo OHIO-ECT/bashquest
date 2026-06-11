@@ -130,7 +130,9 @@
       rows.push('<div class="bq-map-row' + (path === cur ? ' cur' : '') + '">' +
         U.escapeHtml(prefix + name) + '</div>');
     }
-    row('', '~', '/');   // the dungeon root shows as ~ (matches the prompt's tilde)
+    // the dungeon root shows as ~ (matches the prompt); in Totality Mode `/`
+    // is the real system root, so label it `/` there (R44).
+    row('', (NS.state.session.totality ? '/' : '~'), '/');
     (function walk(node, prefix) {
       var names = Object.keys(node.children).sort();
       names.forEach(function (nm, i) {

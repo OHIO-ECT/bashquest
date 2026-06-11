@@ -1,0 +1,5 @@
+The elevator FOYER. Bare stone, a cold draft, and the lift you rode down
+in. There is nothing to plunder at the bottom of the shaft.
+
+Ride back up: leave the foyer ( `cd ..` ), flip the lift with  `./button` ,
+then  `cd elevator`  to reach the satellite deck above.

@@ -440,6 +440,18 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 }
 .bq-ng-err { color: var(--bq-err-fg); font-weight: 600; }
 
+/* ── Save / Load progress code (R15) ───────────────────────── */
+.bq-save-wrap { position: relative; margin: 4px 0 2px; }
+.bq-save-code {
+  width: 100%; box-sizing: border-box; padding: 8px 34px 8px 10px;
+  font-family: ui-monospace, monospace; font-size: 0.82em; line-height: 1.35;
+  word-break: break-all; resize: vertical;
+  border: 1px solid var(--bq-line); border-radius: 6px;
+  background: var(--bq-surface); color: var(--bq-ink);
+}
+.bq-save-code:focus { outline: none; border-color: var(--bq-accent); }
+.bq-save-wrap .bq-code-copy { position: absolute; top: 8px; right: 8px; }
+
 /* ── About modal (hostbound-style centered card) ───────────── */
 .bq-about { text-align: center; }
 .bq-about-logo { height: 44px; display: block; margin: 0 auto 6px; }
@@ -464,6 +476,9 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-winpop-ducky { margin-top: 16px; }
 .bq-winpop-ducky img { height: 64px; display: block; margin: 0 auto 4px; }
 .bq-winpop-phrase { font-weight: 700; font-size: 1.05rem; color: var(--bq-accent); }
+/* R44: the "Enter Totality Mode" call to action - a marigold-accent button */
+.bq-tm-btn { background: var(--bq-marigold, #AA8A00); color: #fff; border-color: var(--bq-marigold, #AA8A00); font-weight: 700; }
+.bq-tm-btn:hover { filter: brightness(1.08); }
 
 /* ── boot states ───────────────────────────────────────────── */
 .bq-boot-loading, .bq-boot-error {
