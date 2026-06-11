@@ -7,12 +7,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R65 | COMMAND-COVERAGE report: which commands / concepts a student actually used this run (parse the session history), shown in `status` and folded into the Download History artifact - for grading + self-check. Cheap, builds straight on R23. | S | - |
 | R69 | MULTIPLE SAVE SLOTS for Save/Load Quest: named slots (localStorage), not just the single paste/CSV. A small "Manage Saves" panel. | S | - |
-| R61 | DAILY-CHALLENGE seed: a fixed seed-of-the-day everyone plays (deterministic gen + adventure codes already support it; mostly a menu entry + date->seed). Good for a class "everyone race the same dungeon". | S | - |
-| R66 | HINT BUDGET: limited, tracked hints (the `cat hint` breadcrumbs + a new `hint` command); the count used shows in `status` and the grading report. | S | - |
-| R68 | "DID YOU MEAN..." on a typo: suggest the nearest command (small Levenshtein over the builtin/coreutil table, `bq-*` excluded) instead of bare "command not found". | S | - |
-| R55 | UNDER-PREPARED warning: when the player `cd`s into a room/area too dangerous for their current stats, print a (NON-blocking) caution. The generator already difficulty-bands rooms by floor depth + monster tier (`pickTier`); derive a per-room (or per-floor-landing) "recommended" Lvl / AC / Atk / HP from that band, stash it on the room (meta or a hidden marker), and on entry (hook `builtins.cd` -> `game.visit`) compare it to the player's `$LVL`/`$AC`/`$ATK`/`$MAXHP`. If they fall short by enough, warn in yellow->red ("This deep the dark bites hard - suggested Lvl X / AC Y / Atk +Z; you are Lvl A / AC B / Atk +C. Press on, or fall back to rest and gear up."). Always a warning, never a block; show it once per room (or once when a danger BAND increases). | M | - |
 | R57 | CLASSES / archetypes (Warrior / Rogue / Scribe): a New Quest pick that changes starting spells, stats, and a signature command/perk. Big replayability for one config screen. | M | - |
 | R56 | MORE coreutils to teach: `awk`, `cut`, `tr`, `rev`, `paste`, `comm`, `tar`, `gzip` (decompress puzzles), `xargs`, `diff`/`patch`, `nl`/`tac`/`fold`. Each can anchor an R53 puzzle, so this is partly a prereq for richer command-puzzles. | M | R53 |
 | R62 | SCORE / run summary + ACHIEVEMENTS: time, floors, foes, deaths on the win/death screen; badges ("First Blood", "Pacifist = secret ending", "No-hit boss", "Save-scummer"). | M | - |
@@ -78,6 +73,38 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R55 under-prepared warning: descending into a room too dangerous for your
+  stats prints a NON-blocking caution (yellow, or red when severe), once per
+  deepening band. The generator stamps a recommended Lvl/AC/Atk/HP per floor
+  (`generator.recommend` -> `meta.floorRec`, with `meta.floorOf` mapping each
+  room to its floor); `game.onEnter` (called from `builtins.cd` on typed cd only,
+  `ctx.interactive`) compares it to `$LVL`/`$AC`/`$ATK`/`$MAXHP` and warns if you
+  fall short by enough, then sets `session.dangerFloor` so it nags at most once
+  per band. Sub-rooms + Totality Mode have no band (no warning). Reset per delve,
+  saved/restored. (`floor-bands`/`underprepared-warn`/`underprepared-once`
+  tests.) (M)
+- R65 command-coverage report: `game.commandCoverage()` checks a curated list of
+  teachable CLI commands (`COVERAGE_CMDS`, intersected with the live
+  builtin/coreutil tables) against what the student actually typed (parsed from
+  `terminal.getHistory()`). Shown in `status` ("Commands: X / Y taught commands
+  tried (...)") and folded into the Download History artifact
+  (`menu.buildHistoryText`). Builds on R23. (`coverage-status`/`coverage-counts`/
+  `coverage-artifact` tests.) (S)
+- R66 hint budget: a new `hint` builtin reads this room's `hint` breadcrumb (else
+  a generic nudge) and spends from a per-delve budget (`session.hints`, budget
+  `max(3, floors)`); `cat hint` spends one too (deduped per breadcrumb). Usage
+  shows in `status` and the grading artifact. Over budget still helps, just flags
+  it. `man hint` documents it. (`hint-cmd-counts`/`hint-status` tests.) (S)
+- R61 daily challenge: a `Daily Challenge` menu row (`menu.startDaily`) rolls the
+  dungeon from `menu.dailySeed()` - a 32-bit hash of the UTC date - so everyone
+  on the same day races the IDENTICAL dungeon (preset Normal). Leans entirely on
+  the existing deterministic generator + adventure codes.
+  (`daily-deterministic`/`daily-starts` tests.) (S)
+- R68 "did you mean...": on a command-not-found, `interpreter.nearestCommand`
+  Levenshtein-matches the typo against the builtin+coreutil names (`bq-*`
+  excluded) plus session aliases/functions and suggests the closest within 1-2
+  edits. Only a hint; exit code stays 127. (`did-you-mean`/`did-you-mean-none`
+  tests.) (S)
 - R54 dev / cheat console: a hidden `bq-cheat` builtin (enabled by `?dev=1` in the
   URL or `bq-cheat on`; `state.session.dev`). Subcommands: `god` (invuln -
   `state.emit` clamps HP up to MAXHP each tick), `heal`, `noclip` (vfs.canAccess

@@ -909,6 +909,17 @@
       tA.entries.some(function (e) { return /\/runesteel-greatsword$/.test(e.path); }) &&
       tA.entries.some(function (e) { return /\/shop$/.test(e.path) && e.path.indexOf('/home/adventurer/entrance') !== 0; }) &&
       tA.entries.some(function (e) { return /MHP=\d/.test(e.content || '') && /^\/(opt|usr|var|srv|mnt)\//.test(e.path); }));
+    // R44: the upper-world shop sells PREMIUM stock - its script carries the
+    // premium flag (bq-gear fixed <mastery> 1), and the TM gear tables outclass
+    // the base tables. The re-rooted entrance shop stays on the base tier.
+    var upShop = tA.entries.filter(function (e) { return /\/shop$/.test(e.path) && e.path.indexOf('/home/adventurer/entrance') !== 0; })[0];
+    var inShop = tA.entries.filter(function (e) { return e.path === '/home/adventurer/entrance/shop'; })[0];
+    var baseTopGp = Math.max.apply(null, NS.generator.WEAPONS.map(function (w) { return w.gp; }));
+    var tmMinGp = Math.min.apply(null, NS.generator.TM_WEAPONS.map(function (w) { return w.gp; }));
+    check('tm-shop-premium',
+      !!upShop && /bq-gear fixed \d 1/.test(upShop.content || '') &&
+      !!inShop && /bq-gear fixed \d 0/.test(inShop.content || '') &&
+      NS.generator.TM_WEAPONS.length > 0 && tmMinGp > baseTopGp);
     // and the standard dirs are full of believable system files (not empty folders)
     check('tm-system-files',
       tA.entries.filter(function (e) { return e.path.indexOf('/usr/bin/') === 0; }).length > 20 &&
@@ -1059,6 +1070,56 @@
     var tlr = await NS.game.loadState(tmCode);
     check('tm-save-restores', !!(tlr && tlr.ok) && NS.game.isTotality() === true && S.session.totality === true &&
       S.session.cwd === tmSudoRoom && V.isDirPath('/root', {}) && S.session.sudoer === true);
+
+    // ── R55 / R61 / R65 / R66 / R68 batch ───────────────────────────────────
+    // Start a known deterministic dungeon (out of TM) for these checks.
+    NS.game.newRandom({ seed: 12345, preset: 'hard' });
+    await delay(20);
+
+    // R68: a near-miss typo suggests the closest real command; a far-off one does not.
+    var dym = await seg('cdd');                 // one edit from `cd`
+    check('did-you-mean', /command not found/.test(dym) && /Did you mean/.test(dym) && /\bcd\b/.test(dym));
+    var dym2 = await seg('xyzzyqwerty');        // nothing close
+    check('did-you-mean-none', /command not found/.test(dym2) && !/Did you mean/.test(dym2));
+
+    // R65: command-coverage report - in status and the Download History artifact.
+    await T.submit('pwd'); await T.submit('echo hi | cat');
+    var covSt = await seg('status');
+    check('coverage-status', /Commands:\s+\d+ \/ \d+ taught/.test(covSt));
+    var cov = NS.game.commandCoverage();
+    check('coverage-counts', cov.total > 0 && cov.used.indexOf('cd') >= 0 && cov.used.indexOf('echo') >= 0 && cov.used.indexOf('cat') >= 0);
+    var artifact = NS.menu.buildHistoryText();
+    check('coverage-artifact', /Command coverage:/.test(artifact) && /# used:/.test(artifact) && /Hints used:/.test(artifact));
+
+    // R66: the hint command spends the tracked budget; status reports it.
+    var h0 = NS.game.hintsInfo().used, hb = NS.game.hintsInfo().budget;
+    await T.submit('hint');
+    check('hint-cmd-counts', NS.game.hintsInfo().used === h0 + 1 && hb > 0);
+    check('hint-status', /Hints:\s+\d+ \/ \d+ used/.test(await seg('status')));
+
+    // R61: the Daily Challenge seed is deterministic and starts that exact dungeon.
+    var ds1 = NS.menu.dailySeed(), ds2 = NS.menu.dailySeed();
+    check('daily-deterministic', ds1 === ds2 && ds1 === (ds1 >>> 0));
+    NS.menu.startDaily(); await delay(20);
+    check('daily-starts', NS.game.isRandom() && (NS.game.seed() >>> 0) === ds1);
+
+    // R55: the generator stamps a per-floor recommended band, and an under-prepared
+    // player gets a NON-blocking caution descending - shown once per deepening band.
+    NS.game.newRandom({ seed: 999, preset: 'hard' });
+    await delay(20);
+    var lv = NS.share.level('hard');
+    var g999 = NS.generator.generate(999, { seed: 999, preset: 'hard', depth: lv.depth, dmgScale: lv.dmgScale, hp: lv.hp, encScale: lv.encScale, lootScale: lv.lootScale, branch: lv.branch });
+    var deepRoom = null, df = 0;
+    for (var rp999 in g999.meta.floorOf) { var fl = g999.meta.floorOf[rp999]; if (fl > df) { df = fl; deepRoom = rp999; } }
+    check('floor-bands', !!g999.meta.floorRec && !!g999.meta.floorRec[df] && !!deepRoom && df >= 3);
+    // weaken the player, then "enter" a deep room
+    var E = S.session.env;
+    E.LVL = '1'; E.AC = '10'; E.ATK = '0'; E.WHIT = '0'; E.MAXHP = '10'; E.HP = '10';
+    S.session.dangerFloor = 0;
+    var warn1 = ''; NS.game.onEnter(deepRoom, { interactive: true, io: { write: function (s) { warn1 += s; }, writeErr: function () {} } });
+    check('underprepared-warn', /favours about/.test(warn1) && /Lvl \d/.test(warn1) && S.session.dangerFloor === df);
+    var warn2 = ''; NS.game.onEnter(deepRoom, { interactive: true, io: { write: function (s) { warn2 += s; }, writeErr: function () {} } });
+    check('underprepared-once', warn2 === '');   // once per band: re-entry stays quiet
 
     finish(log, null);
   }

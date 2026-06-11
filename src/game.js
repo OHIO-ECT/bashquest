@@ -23,7 +23,7 @@
 
   // R30: spells the adventurer starts every delve knowing; the rest are
   // learned along the way (a tome, a spellstone, a teacher).
-  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'bestiary', 'spells', 'grimoire', 'drink'];
+  var BASIC_SPELLS = ['ls', 'cd', 'cat', 'pwd', 'echo', 'help', 'clear', 'whoami', 'man', 'quest', 'status', 'bestiary', 'spells', 'grimoire', 'drink', 'hint'];
 
   function visit(path) { discovered[path] = true; }
   function discoveredList() {
@@ -178,6 +178,9 @@
     NS.state.session.heightenings = {};
     NS.state.session.sudoer = false;
     NS.state.session.env.MASTERY = current.mastery ? '1' : '';
+    // R66: the hint budget scales with the dungeon's depth (deeper = more help).
+    NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
+    NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
     updateCodeBox();
     updateMasteryBadge();
     if (message) NS.terminal.sys('\n' + message);
@@ -286,6 +289,13 @@
     ctx.io.write('  Location:  ' + NS.state.session.cwd + '\n');
     ctx.io.write('  Gold:      ' + (parseInt(ctx.env.GOLD, 10) || 0) + ' gp\n');   // R34
     ctx.io.write('  Backpack:  ' + (inv.length ? inv.join(', ') : '(empty)') + '\n');
+    // R65: which taught commands the student has tried this run.
+    var cov = commandCoverage();
+    ctx.io.write('  Commands:  ' + cov.used.length + ' / ' + cov.total + ' taught commands tried' +
+      (cov.used.length ? '   (' + cov.used.join(' ') + ')' : '') + '\n');
+    // R66: hints leaned on this delve.
+    var hin = hintsInfo();
+    ctx.io.write('  Hints:     ' + hin.used + (hin.budget ? ' / ' + hin.budget : '') + ' used\n');
     if (current.random) ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
     return 0;
   }
@@ -379,6 +389,7 @@
       spells: s.spells || {}, groups: s.groups || {},
       potions: s.potions || {}, bestiary: s.bestiary || {},
       gated: !!s.gated, feats: s.feats || {}, heightenings: s.heightenings || {}, sudoer: !!s.sudoer,
+      hints: s.hints || { used: 0, budget: 5, seen: {} }, dangerFloor: s.dangerFloor || 0,   // R66 + R55
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
     };
@@ -435,6 +446,7 @@
       s.spells = save.spells || {}; s.groups = save.groups || { adventurer: true };
       s.potions = save.potions || {}; s.bestiary = save.bestiary || {};
       s.gated = !!save.gated; s.feats = save.feats || {}; s.heightenings = save.heightenings || {}; s.sudoer = !!save.sudoer;
+      s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
       // 3) Restore the discovered-rooms minimap.
@@ -460,6 +472,83 @@
     });
   }
 
+  // ── R55: under-prepared warning ──────────────────────────────────────────
+  // On entering a room, compare the player's stats to the floor's recommended
+  // band (generator `meta.floorRec`/`floorOf`). If they fall meaningfully short,
+  // print a NON-blocking caution - once per deepening band, never a block.
+  function onEnter(path, ctx) {
+    var m = current.meta;
+    if (!m || !m.floorOf || !m.floorRec) return;            // TM / starter: no bands
+    var f = m.floorOf[path]; if (!f) return;                 // sub-rooms (vault/rift/...) skip
+    var rec = m.floorRec[f]; if (!rec) return;
+    var s = NS.state.session, e = s.env;
+    if (f <= (s.dangerFloor || 0)) return;                   // already warned this deep
+    var pLvl = parseInt(e.LVL, 10) || 1;
+    var pAc = parseInt(e.AC, 10) || 10;
+    var pAtk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);
+    var pMax = parseInt(e.MAXHP, 10) || parseInt(e.HP, 10) || 10;
+    var short = [];
+    if (pLvl < rec.lvl - 1) short.push('Lvl');
+    if (pAc < rec.ac) short.push('AC');
+    if (pAtk < rec.atk) short.push('Atk');
+    if (pMax < rec.hp) short.push('HP');
+    var underHp = pMax < rec.hp * 0.85;
+    if (short.length < 2 && !underHp) return;                // close enough; stay quiet
+    s.dangerFloor = f;                                        // warn once per deepening band
+    var severe = (pMax < rec.hp * 0.55) || short.length >= 3;
+    var write = (ctx && ctx.io) ? ctx.io.write : (NS.terminal ? NS.terminal.write : null);
+    if (!write) return;
+    var C = severe ? '\x1b[1;31m' : '\x1b[1;33m', R = '\x1b[0m', D = '\x1b[2m';
+    write('\n' + C + (severe ? 'DANGER: this deep the dark bites hard.' : 'Caution: the dark grows hungry here.') + R + '\n');
+    write(D + 'Floor ' + f + ' favours about ' + R + 'Lvl ' + rec.lvl + ' / AC ' + rec.ac + ' / Atk +' + rec.atk + ' / HP ' + rec.hp + D + ' ;\n' +
+          'you are ' + R + 'Lvl ' + pLvl + ' / AC ' + pAc + ' / Atk +' + pAtk + ' / HP ' + pMax + D + '.' + R + '\n');
+    write(D + 'Press on if you dare, or fall back ( ' + R + cmd('cd ..') + D + ' back to the entrance ) and gear up first.' + R + '\n');
+  }
+
+  // ── R66: hint budget ─────────────────────────────────────────────────────
+  function hintBudgetFor() {
+    var floors = (current.meta && current.meta.floors) ? current.meta.floors : 0;
+    return current.random ? Math.max(3, floors) : 5;
+  }
+  function hintsInfo() {
+    var h = NS.state.session.hints || { used: 0, budget: hintBudgetFor() };
+    return { used: h.used || 0, budget: h.budget || 0 };
+  }
+
+  // ── R65: command-coverage report ─────────────────────────────────────────
+  // A curated checklist of teachable CLI commands; the report marks which the
+  // student actually used this run (parsed from the terminal history). Shown in
+  // `status` and folded into the Download History artifact (builds on R23).
+  var COVERAGE_CMDS = ['ls', 'cd', 'pwd', 'cat', 'echo', 'printf', 'cp', 'mv', 'rm', 'mkdir', 'touch', 'ln',
+    'chmod', 'chown', 'chgrp', 'grep', 'sed', 'cut', 'find', 'tree', 'sort', 'wc', 'head', 'tail',
+    'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups'];
+  function coverageChecklist() {                 // only the commands this build actually has
+    var have = {};
+    if (NS.builtins) for (var k in NS.builtins.table) have[k] = true;
+    if (NS.coreutils) for (var k2 in NS.coreutils.table) have[k2] = true;
+    return COVERAGE_CMDS.filter(function (c) { return have[c]; });
+  }
+  function usedCommandSet() {
+    var used = {};
+    var h = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [];
+    h.forEach(function (line) {
+      if (!line || line.charAt(0) === '#') return;                    // skip note markers
+      line.split(/[|&;\n]+/).forEach(function (seg) {                 // each command segment
+        var words = seg.trim().split(/\s+/), i = 0;
+        while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;   // skip VAR=val
+        var c = words[i]; if (!c) return;
+        c = c.replace(/^\.\//, '');                                   // ./script -> script
+        used[c] = (used[c] || 0) + 1;
+      });
+    });
+    return used;
+  }
+  function commandCoverage() {
+    var list = coverageChecklist(), used = usedCommandSet(), hit = [], miss = [];
+    list.forEach(function (c) { (used[c] ? hit : miss).push(c); });
+    return { used: hit, unused: miss, total: list.length };
+  }
+
   function runCommand(line) { if (NS.terminal && NS.terminal.submit) NS.terminal.submit(line); }
 
   NS.game = {
@@ -473,7 +562,7 @@
     // R44: where this delve's randomized finale pieces landed (for the UX + tests)
     tmInfo: function () {
       var m = current.meta || {};
-      return { sudoRoom: m.sudoRoom || null, sudoExe: m.sudoExe || null, throneRoom: m.throneRoom || null, rootpw: current.rootpw || null };
+      return { sudoRoom: m.sudoRoom || null, sudoExe: m.sudoExe || null, throneRoom: m.throneRoom || null, shopRoom: m.shopRoom || null, armRoom: m.armRoom || null, rootpw: current.rootpw || null };
     },
     homeRoom: function () { return current.homeRoom || NS.state.ENTRANCE; },
     reset: reset, banner: bannerStarter,
@@ -482,6 +571,9 @@
     saveState: saveState, loadState: loadState,
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
     code: function () { return current.code; },
-    gate: function () { return current.meta && current.meta.gate; }   // R24/R27: a warden gate, for tests/UX
+    gate: function () { return current.meta && current.meta.gate; },  // R24/R27: a warden gate, for tests/UX
+    onEnter: onEnter,                  // R55: under-prepared warning, called from cd
+    commandCoverage: commandCoverage,  // R65: taught-command coverage report
+    hintsInfo: hintsInfo               // R66: hint-budget usage
   };
 })(window.bashquest = window.bashquest || {});

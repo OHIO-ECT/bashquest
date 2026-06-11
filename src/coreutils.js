@@ -241,6 +241,14 @@
       var r = NS.vfs.readFile(fn, co());
       if (!r.ok) { err(ctx, 'cat: ' + fn + ': ' + (r.error === 'EISDIR' ? 'Is a directory' : 'No such file or directory') + '\n'); status = 1; return; }
       out(ctx, r.content);
+      // R66: reading a `hint` breadcrumb spends from the hint budget, once per
+      // breadcrumb (re-reading the same one in a room does not re-charge).
+      if (/(^|\/)hint$/.test(fn)) {
+        var H = NS.state.session.hints || (NS.state.session.hints = { used: 0, budget: 5, seen: {} });
+        if (!H.seen) H.seen = {};
+        var key = cwd() + '|' + fn;
+        if (!H.seen[key]) { H.seen[key] = true; H.used = (H.used || 0) + 1; NS.state.emit(); }
+      }
     });
     return status;
   }
@@ -626,7 +634,7 @@
     ls:       ['light a torch and see what is in the room',
                'Lists what lies in the current room (rooms are directories). Use ls -F to mark what each thing is: a trailing / is a doorway, a * is something you can run. ls -a reveals hidden things (names that begin with a dot), and ls -l tells the long tale of each one.'],
     cd:       ['walk through a doorway',
-               'cd <room> steps into a room. cd .. climbs back the way you came, and cd with no name returns you to the dungeon entrance. Rooms are directories; your position in the tree is the whole game.'],
+               'cd <room> steps into a room and cd .. climbs back the way you came (chain it, cd ../.., to climb several at once). cd with no room name does nothing - you always move on purpose. Rooms are directories; your position in the tree is the whole game.'],
     pwd:      ['ask the walls where you stand',
                'Prints the full path of the room you occupy, from the dungeon root down to here. When the dark all looks the same, pwd never lies.'],
     cat:      ['read a scroll aloud',
@@ -712,7 +720,9 @@
     drink:    ['drink a potion from your pack',
                'drink <colour>-potion quaffs a potion you have pocketed (run a potion on the floor and choose Take to carry it). Its effect, hidden until now, is revealed as you drink. You can also sell a pocketed potion at the shop.'],
     history:  ['recall every command you have cast',
-               'Prints the commands you have typed this session, numbered oldest-first. history > log.txt writes them to a file; the menu (Download History) saves the same list for an instructor to grade.'],
+               'Prints the commands you have typed this session, numbered oldest-first. history > log.txt writes them to a file; the menu (Download History) saves the same list (plus a command-coverage report) for an instructor to grade.'],
+    hint:     ['ask the dungeon for guidance',
+               'Reads this room\'s hint breadcrumb if there is one, otherwise gives a general nudge. Each hint spends from a limited per-delve budget shown by status (reading a hint scroll with cat hint counts too), so lean on your own wits when you can.'],
     man:      ['consult this very manual',
                'man <command> prints a short page for any command taught in these catacombs, e.g. man grep. No pager, no SEE ALSO, no apologies.']
   };

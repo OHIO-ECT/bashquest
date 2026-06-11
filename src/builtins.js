@@ -22,7 +22,10 @@
 
   // ── navigation / env ─────────────────────────────────────────────────
   function cd(ctx, args) {
-    var t = args[0] || ctx.env.HOME || NS.state.ENTRANCE;
+    // Bare `cd` (no target) does NOTHING here - it never warps you home. You
+    // move with an explicit room name or  cd ..  (user decision).
+    if (!args[0]) return 0;
+    var t = args[0];
     if (t === '-') t = ctx.env.OLDPWD || ctx.env.PWD;
     var r = NS.vfs.resolve(t, { cwd: cwd(), followFinal: true });
     if (!r.ok) { ctx.io.writeErr('bash: cd: ' + t + ': No such file or directory\n'); return 1; }
@@ -40,6 +43,8 @@
     ctx.env.OLDPWD = cwd();
     NS.state.setCwd(NS.vfs.pathOf(r.parts));     // physical cd, so the map follows doors
     if (NS.game && NS.game.visit) NS.game.visit(NS.state.session.cwd);
+    // R55: warn an under-prepared player as they step deeper (typed cd only).
+    if (ctx.interactive && NS.game && NS.game.onEnter) NS.game.onEnter(NS.state.session.cwd, ctx);
     return 0;
   }
   function pwd(ctx) { ctx.io.write(cwd() + '\n'); return 0; }
@@ -272,6 +277,26 @@
     }
     return 0;
   }
+  // R66: a tracked hint. Reads this room's `hint` breadcrumb if present, else a
+  // generic nudge. Each use spends from a per-delve hint budget (shown in status
+  // + the grading report); over budget it still helps, just flags that you have.
+  function hintB(ctx) {
+    var S = NS.state.session;
+    var H = S.hints || (S.hints = { used: 0, budget: 5, seen: {} });
+    H.used = (H.used || 0) + 1;
+    NS.state.emit();
+    var c = function (s) { return '\x1b[1;33m' + s + '\x1b[0m'; };   // typeable = bright yellow
+    var r = NS.vfs.readFile('hint', { cwd: S.cwd });
+    if (r && r.ok) ctx.io.write(r.content);
+    else ctx.io.write('You still your breath and listen to the stone. Read the room with ' +
+      c('cat scroll.txt') + ', watch the map for ways you have not walked, and look for a ' +
+      c('hint') + ' scroll on the landings ( ' + c('cat hint') + ' ) - some name the true way down.\n');
+    if (H.budget && H.used > H.budget)
+      ctx.io.write('\x1b[2m(You have spent all ' + H.budget + ' of your hints this delve; trust your own wits now.)\x1b[0m\n');
+    else if (H.budget)
+      ctx.io.write('\x1b[2m(Hints used: ' + H.used + ' / ' + H.budget + ')\x1b[0m\n');
+    return 0;
+  }
   function clearB() { if (NS.terminal && NS.terminal.clear) NS.terminal.clear(); return 0; }
   function helpB(ctx) {
     var known = Object.keys(NS.state.session.spells || {}).sort();
@@ -420,7 +445,8 @@
   // Gem sell values vary by stone (clean-room thematic, not Rogue's table).
   var GEM_VALUE = { agate: 6, amethyst: 18, carnelian: 10, diamond: 60, emerald: 45, garnet: 14, jade: 22, opal: 25, pearl: 30, peridot: 16, ruby: 50, sapphire: 48, topaz: 20, zircon: 12, gem: 15 };
   function gearGp(name) {
-    var tabs = [NS.generator.WEAPONS, NS.generator.ARMORS, NS.generator.SHIELDS];
+    var G = NS.generator || {};
+    var tabs = [G.WEAPONS, G.ARMORS, G.SHIELDS, G.TM_WEAPONS, G.TM_ARMORS, G.TM_SHIELDS];   // R44: incl. premium gear so it sells right
     for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return a[i].gp; }
     return null;
   }
@@ -449,7 +475,11 @@
   var ROT_MS = 120000;
   var SHOP_SPELLS = ['grep', 'sed', 'cut', 'tree', 'sort', 'wc', 'ln', 'base64', 'head', 'tail'];
   function currentGear() {
-    var W = (NS.generator && NS.generator.WEAPONS) || [], A = (NS.generator && NS.generator.ARMORS) || [], H = (NS.generator && NS.generator.SHIELDS) || [];
+    var G = NS.generator || {};
+    // R44: the upper-world (Totality Mode) shop rotates the PREMIUM gear tables.
+    // The flag is stashed by `bq-gear fixed` at shop entry, so menu + buy agree.
+    var prem = !!(NS.state.session && NS.state.session.shopPremium);
+    var W = (prem ? G.TM_WEAPONS : G.WEAPONS) || [], A = (prem ? G.TM_ARMORS : G.ARMORS) || [], H = (prem ? G.TM_SHIELDS : G.SHIELDS) || [];
     var seed = (NS.game && NS.game.seed) ? (NS.game.seed() >>> 0) : 0;
     var bucket = Math.floor(Date.now() / ROT_MS);
     var rng = NS.rng.create((seed ^ bucket) >>> 0);
@@ -467,9 +497,13 @@
   // shop bash) so bq-gear can render them in the RIGHT column beside the rotating
   // stock. Each carries an `action` (a command line bq-gear buy runs in the shop
   // ctx). The Crown of Sudo is always offered; the rest only in Spell-Mastery.
-  function fixedWares(mastery) {
+  function fixedWares(mastery, premium) {
+    // R44: the premium (Totality Mode) shop stocks a stronger flask.
+    var flask = premium
+      ? { label: 'Greater Healing Flask (+20 HP)', price: 30, action: 'bq-take greater-healing-flask 20 0 "You drain the greater flask; vigor surges back through you."' }
+      : { label: 'Healing Flask (+8 HP)', price: 12, action: 'bq-take healing-flask 8 0 "You uncork the healing flask and drink. Warmth floods back."' };
     var w = [
-      { label: 'Healing Flask (+8 HP)', price: 12, action: 'bq-take healing-flask 8 0 "You uncork the healing flask and drink. Warmth floods back."' },
+      flask,
       { label: 'Crown of Sudo', price: 99999, action: 'bq-sudoer; bq-learn sudo' }
     ];
     if (mastery) {
@@ -491,11 +525,13 @@
   var ROT_NAME_W = 22, FIX_NAME_W = 32;
   var SHOP_COL = 44, ROT_ROW_W = 16 + ROT_NAME_W;   // 16 = lead(3)+key(2)+gap(2)+price(9)
   // hidden hook for the shop:
-  //   bq-gear fixed <0|1>  stashes the non-rotating wares (mastery flag)
+  //   bq-gear fixed <mastery> <premium>  stashes the non-rotating wares (mastery
+  //                        flag) AND the rotating-stock tier (premium=1 -> the
+  //                        Totality Mode gear tables); both held in session.
   //   bq-gear menu         renders the TWO-column table (rotating left + live timer, fixed right)
   //   bq-gear buy <slot>   buys slot 1-6 (rotating) or 7+ (fixed); shrugs at anything else
   async function gearB(ctx, args) {
-    if (args[0] === 'fixed') { NS.state.session.shopFixed = fixedWares(args[1] === '1'); return 0; }
+    if (args[0] === 'fixed') { NS.state.session.shopPremium = (args[2] === '1'); NS.state.session.shopFixed = fixedWares(args[1] === '1', args[2] === '1'); return 0; }
     var gear = currentGear();
     NS.state.session.shopGear = gear;
     var fixed = NS.state.session.shopFixed || [];
@@ -902,7 +938,7 @@
     let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, groups: groupsB, su: suB, sudo: sudoB,
-    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB,
+    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB, hint: hintB,
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,

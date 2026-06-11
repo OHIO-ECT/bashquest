@@ -67,6 +67,8 @@
     god: false,          // R54: invulnerable - emit() clamps HP up to MAXHP
     noclip: false,       // R54: ignore the permission model (vfs.canAccess returns true)
     fullmap: false,      // R54: the GUI minimap renders the WHOLE folder tree, not just visited rooms
+    hints: null,         // R66: hint budget {used,budget,seen} (set per delve)
+    dangerFloor: 0,      // R55: deepest floor we have already warned about being under-prepared for
     listeners: []
   };
 
@@ -83,6 +85,9 @@
     session.groups = {};            // R31: re-seeded per delve by game.afterLoad
     session.potions = {};           // R41: pocketed-potion effects, fresh each delve
     session.shopGear = null;
+    session.shopPremium = false;    // R44: rotating-stock tier, re-set per shop entry
+    session.hints = { used: 0, budget: 5, seen: {} };   // R66: hint budget, fresh each delve
+    session.dangerFloor = 0;        // R55: under-prepared warnings, fresh each delve
     session.bestiary = {};          // R32: foes met, fresh each delve
     session.gated = false;          // R42/R43: re-applied per dungeon by game.afterLoad
     session.feats = {};

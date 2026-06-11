@@ -77,6 +77,25 @@
   var TM_WEAPON = { n: 'runesteel-greatsword', d: 5, s: 6, b: 3, h: 2, gp: 1200 };
   var TM_ARMOR = { n: 'mithril-plate', ac: 10, gp: 2000 };
   var TM_SHIELD = { n: 'aegis', ac: 3, gp: 500 };
+  // R44: the rotating stock for the upper-world (Totality Mode) shop - magical
+  // variants and apex pieces, every one stronger and dearer than the base
+  // tables, so the post-win shop is worth its gold. The single apex of each
+  // (TM_WEAPON/ARMOR/SHIELD, also the free armory find) caps its table.
+  var TM_WEAPONS = [
+    { n: 'flame-tongue', d: 3, s: 6, b: 2, h: 1, gp: 300 },
+    { n: 'frost-brand', d: 4, s: 6, b: 2, h: 1, gp: 600 },
+    { n: 'vorpal-blade', d: 4, s: 8, b: 3, h: 2, gp: 1000 },
+    TM_WEAPON
+  ];
+  var TM_ARMORS = [
+    { n: 'elven-chain', ac: 7, gp: 400 },
+    { n: 'dragon-scale', ac: 9, gp: 900 },
+    TM_ARMOR
+  ];
+  var TM_SHIELDS = [
+    { n: 'bulwark', ac: 4, gp: 900 },
+    TM_SHIELD
+  ];
   var ATMOS = ['damp and echoing', 'cold as a tomb', 'thick with dust', 'lit by no torch', 'silent as the grave',
     'reeking of mildew', 'choked with cobwebs', 'carved from black rock', 'strewn with old bones', 'slick with cave-slime'];
   var SENSE = ['Something skitters in the dark.', 'Water drips somewhere far off.', 'The air tastes of iron.',
@@ -124,6 +143,7 @@
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
     var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false, stalkerPlaced = false;
+    var floorOf = {};   // R55: room path -> its floor number, for the under-prepared warning
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
     var WORDS = ['ironhasp', 'blackgate', 'dustkey', 'grimlock', 'coldvault', 'runeward', 'ashbolt', 'nightlatch'];
     function makeUser() {
@@ -186,6 +206,7 @@
       for (var r = 0; r < width; r++) {
         var rp = landing + '/' + roomNames[r];
         dir(rp);
+        floorOf[rp] = f;   // R55: tag this room's floor for the under-prepared warning
         if (r === special && lastFloor) {
           file(rp + '/scroll.txt', amuletRoomScroll(f, floors, roomNames[r], rng));
           exe(rp + '/amulet', amuletScript());
@@ -216,9 +237,14 @@
       if (!lastFloor) landing = landing + '/' + roomNames[special];   // descend into the stairwell
     }
 
+    // R55: a recommended stat band per floor, derived from that floor's
+    // monster tier - read by game.onEnter to warn an under-prepared player.
+    var floorRec = {};
+    for (var fr = 1; fr <= floors; fr++) floorRec[fr] = recommend(fr);
+
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo }
+      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec }
     };
 
     // ── floor width: rooms per floor. branch 0 = a single stairwell (linear);
@@ -354,6 +380,22 @@
       if (t > cap) t = cap;
       if (t < 0) t = 0;
       return t;
+    }
+    // R55: the stats a floor "favours". From the floor's centre monster tier
+    // (the same band pickTier rolls around): AC to dodge its swings, Atk to land
+    // yours, HP to weather a few hits, and a level to have grown into them.
+    function recommend(floor) {
+      var span = MONSTERS.length - 1;
+      var tier = (floors <= 1) ? span : Math.round(((floor - 1) / (floors - 1)) * span);
+      if (tier < 0) tier = 0; if (tier > span) tier = span;
+      var m = MONSTERS[tier];        // [name, ac, hp, th, dmg, xp, type]
+      return {
+        lvl: Math.max(1, Math.round(tier / 3) + 1),
+        ac: 11 + m[3],                                   // foe needs ~11+ to hit you
+        atk: Math.max(0, m[1] - 18),                     // a mid roll + weapon connects
+        hp: Math.max(10, Math.round(m[4] * dmgScale) * 3),
+        foe: m[6]
+      };
     }
     function addMonster(roomPath, i, total, mult) {
       var tier = pickTier(i, total);
@@ -720,10 +762,10 @@
   // redraw the table, read a choice. Any number buys (bq-gear validates);
   // s sells, q quits. It runs AS a script, so it may freely pipe / $() that
   // interactive input would have to buy first.
-  function shopScript(rng, mastery) {
+  function shopScript(rng, mastery, premium) {
     return '#!/bin/bash\n' +
       'echo -e "\\e[1;33mThe shopkeeper, a hooded figure behind a plank counter, looks you over.\\e[0m"\n' +
-      'bq-gear fixed ' + (mastery ? '1' : '0') + '\n' +                    // stash this shop\'s non-rotating wares
+      'bq-gear fixed ' + (mastery ? '1' : '0') + ' ' + (premium ? '1' : '0') + '\n' +   // stash this shop\'s non-rotating wares + stock tier
       'while true; do\n' +
       '  echo\n' +
       '  bq-gear menu\n' +                                                // two columns: rotating (+ live timer) | non-rotating
@@ -1097,7 +1139,7 @@
     // a shop with end-game gear, and an armory with a guaranteed TM weapon/armor/shield
     var shopRoom = pickStash();
     file(shopRoom + '/scroll.txt', tmShopScroll());
-    exe(shopRoom + '/shop', shopScript(rng, false));
+    exe(shopRoom + '/shop', shopScript(rng, false, true));   // premium: rotates the TM gear tables
     var armRoom = pickStash();
     file(armRoom + '/scroll.txt', tmArmoryScroll());
     exe(armRoom + '/' + TM_WEAPON.n, weaponScript(TM_WEAPON));
@@ -1136,7 +1178,7 @@
       meta: {
         totality: true, seed: (seed >>> 0), home: TM_HOME, homeRoom: TO,
         rootpw: rootpw, sword: 'sword-of-root',
-        sudoRoom: sudoRoom, sudoExe: sudoExe, throneRoom: throneRoom,
+        sudoRoom: sudoRoom, sudoExe: sudoExe, throneRoom: throneRoom, shopRoom: shopRoom, armRoom: armRoom,
         amuletPath: reroot(base.meta.amuletPath), users: users,
         gate: base.meta.gate ? { room: reroot(base.meta.gate.room), user: base.meta.gate.user, pw: base.meta.gate.pw, reward: base.meta.gate.reward } : null,
         inner: base.meta
@@ -1257,5 +1299,6 @@
       '  fight\n}\nfight\n';
   }
 
-  NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS };
+  NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
+    TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS };
 })(window.bashquest = window.bashquest || {});

@@ -77,6 +77,10 @@ menu main`.
   Resolution order: shell function -> builtin -> `./path` script -> coreutil ->
   127. Control flow uses thrown signals `{__ctl:'exit'|'return'|'break'|
   'continue'|'reset'}`. `runLine` (terminal) and `runCaptured` (command sub).
+  **R68 did-you-mean:** on a 127 (command not found), `nearestCommand` does a
+  Levenshtein over the builtin+coreutil names (`bq-*` excluded) plus session
+  aliases/functions and prints "Did you mean `X` ?" when something is within 1
+  edit (short names) or 2 (longer) - only a suggestion, exit code stays 127.
   **D1 background jobs:** `execList` honours a list item's `&` separator -
   `startBackground` runs it in a subshell-isolated child ctx (env does NOT leak,
   bash-faithful) WITHOUT awaiting, so the prompt/script continues at once; a
@@ -171,7 +175,8 @@ menu main`.
   `sed` that interactive input would have to buy. `sudo` is a real (minimal)
   builtin gated on `session.sudoer` (set by `bq-sudoer`).
   - **TWO COLUMNS, all rendered by `bq-gear` (JS).** The shop bash is now just
-    `bq-gear fixed <0|1>` (stash this shop's non-rotating wares) then a loop of
+    `bq-gear fixed <mastery> <premium>` (stash this shop's non-rotating wares +
+    its rotating-stock TIER) then a loop of
     `bq-gear menu` + read. `bq-gear menu` draws the whole table side by side:
     LEFT = the 6 ROTATING slots grouped under bold-cyan **Weapons / Armor /
     Shield / Spells** sub-headers (gp-sorted within each), under a LIVE
@@ -181,8 +186,14 @@ menu main`.
     RIGHT cell is wider (`FIX_NAME_W` 32). Rotating stock is deterministic per
     `(NS.game.seed() ^ Math.floor(Date.now()/120000))` (`NS.rng.create`), so
     re-opening shows the SAME stock for the 2-minute bucket; draws from
-    `generator.WEAPONS/ARMORS/SHIELDS`. The non-rotating wares live in
-    `builtins.fixedWares(mastery)` (healing flask, Crown of Sudo always; the
+    `generator.WEAPONS/ARMORS/SHIELDS`, OR (R44 premium) the stronger
+    `generator.TM_WEAPONS/TM_ARMORS/TM_SHIELDS` tables when the shop set the
+    premium flag - `bq-gear fixed` stashes it in `session.shopPremium` so `menu`
+    AND `buy` (both call `currentGear()`) agree. ONLY the upper-world Totality
+    Mode shop is premium (`shopScript(rng, false, true)`); the dungeon's own
+    first-floor shop and the re-rooted TM entrance shop stay base-tier. The
+    non-rotating wares live in `builtins.fixedWares(mastery, premium)` (healing
+    flask - a Greater +20 HP one in premium - and Crown of Sudo always; the
     find/tree Tomes at 999 + feats + heightenings only in mastery), sorted by
     price, each carrying an `action` command line.
   - **`bq-gear buy <slot>`** buys ANY slot: 1-6 = rotating (equip / `bq-learn`
@@ -421,6 +432,29 @@ menu main`.
   `$SHELL`/Restart re-seeds the CURRENT dungeon; `newRandom(opts)` generates +
   seeds a fresh one, `startStarter()` loads the starter (cached in
   `setStarter`; friendly message if the background fetch hasn't landed/failed).
+  - **R55 under-prepared warning (`game.onEnter`):** called from `builtins.cd`
+    AFTER `visit`, but ONLY on typed cd (`ctx.interactive`), never in scripts.
+    It reads the generator's per-floor band (`meta.floorRec[meta.floorOf[path]]`,
+    see generator `recommend()`); if the player falls meaningfully short (2+ of
+    Lvl/AC/Atk/HP, or notably under on HP) it prints a NON-blocking caution
+    (yellow, or red when severe), then sets `session.dangerFloor` so it warns at
+    most ONCE per deepening band. Sub-rooms (vault/rift/.shrine/...) and TM (its
+    re-rooted paths aren't in `floorOf`) get no band, so no warning. Reset per
+    delve + saved/restored.
+  - **R65 command-coverage (`game.commandCoverage`):** a curated checklist of
+    teachable CLI commands (`COVERAGE_CMDS`, intersected with the live
+    builtin/coreutil tables) vs. what the student actually typed (parsed from
+    `terminal.getHistory()`, split on `| & ;` and skipping `VAR=val` + `#` note
+    lines). Shown in `status` and folded into the Download History artifact
+    (`menu.buildHistoryText`, builds on R23). Returns `{used,unused,total}`.
+  - **R66 hint budget (`hint` builtin + `game.hintsInfo`):** `session.hints =
+    {used,budget,seen}` (budget = `max(3, floors)` for random dungeons, 5 else;
+    reset per delve, saved/restored). The `hint` builtin reads this room's `hint`
+    breadcrumb if present (else a generic nudge) and spends one; `cat hint` ALSO
+    spends one (hook in coreutils `cat`, deduped per breadcrumb via `seen`
+    keyed `cwd|fn`). Over budget still helps, just flags it. Shown in `status`
+    and the grading artifact. `hint` is in `BASIC_SPELLS` so `help`/`grimoire`
+    list it.
   - **R15 Save/Load (`game.saveState`/`loadState`):** `saveState()` serializes
     the WHOLE run - the mutated `vfs.getRoot()` tree PLUS env + session (spells,
     groups, feats, potions, bestiary, credentials, totality) PLUS cwd + the
@@ -570,6 +604,13 @@ menu main`.
 
 ## UX decisions the user has made (don't reverse without asking)
 
+- **Bare `cd` (no argument) does NOTHING** - it never warps the player home to
+  the entrance, unlike real bash's `cd` -> `$HOME` (`builtins.cd` returns 0 early
+  on no target). Players move only on purpose, via an explicit room name or
+  `cd ..`. The entrance scroll, the `cd` man page, and docs/student.html all
+  teach `cd ..` (not bare `cd`); the R55 caution points at `cd ..`. Resting at
+  the entrance is still a BLANK-line Enter (`terminal.restHeal`), unrelated to
+  `cd` (user decision).
 - **Header is "ECT Bashquest" only** (no Scripps/McClure lines). Logo is the
   project ducky at 36px. Subtitle "Plundering the CLI" (no hyphen) sits on the
   LEFT next to the title; it ellipsizes and then hides (<=720px) when width
@@ -580,10 +621,17 @@ menu main`.
   fallback, 1.2s checkmark feedback). Shown for random dungeons only
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
-- **Menu rows (top to bottom, NO dividers):** `New Quest`, `Play Bashcrawl
-  Quest`, `Save/Load Quest` (flyout), `CLI` (flyout), `Bestiary`, `Settings`
-  (flyout), `Getting Started`, `Docs`, `About` (user 2026-06-10). `Bestiary`
-  only shows once a foe has been catalogued (`syncBestiaryEntry`, on menu open).
+- **Menu rows (top to bottom, NO dividers):** `New Quest`, `Daily Challenge`,
+  `Play Bashcrawl Quest`, `Save/Load Quest` (flyout), `CLI` (flyout), `Bestiary`,
+  `Settings` (flyout), `Getting Started`, `Docs`, `About` (user 2026-06-10).
+  `Bestiary` only shows once a foe has been catalogued (`syncBestiaryEntry`, on
+  menu open).
+- **Daily Challenge (R61):** `menu.startDaily` rolls a fresh dungeon from
+  `menu.dailySeed()` - a 32-bit integer hashed from the UTC date (YYYYMMDD), so
+  everyone playing the same calendar day races the IDENTICAL dungeon (preset
+  `normal`, mastery follows the current setting). Deterministic gen + adventure
+  codes already supported this; the menu entry is the whole feature.
+  `menu.dailySeed`/`startDaily` are exported for the self-test.
 - **CLI is a flyout submenu** holding the in-game-command actions: `Show Status`
   (`status`), `Show Quest` (`quest`), `Download History` (`history`, R23: saves
   the numbered command history as a `.txt` for faculty grading). Each row shows

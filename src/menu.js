@@ -16,6 +16,7 @@
     if (!m) return;
     m.innerHTML = '' +
       '<a href="#" data-act="new-game">New Quest</a>' +
+      '<a href="#" data-act="daily-challenge" title="A fixed seed-of-the-day - everyone races the same dungeon">Daily Challenge</a>' +
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
       '<div class="bq-menu-sub">' +
         '<a href="#" data-act="saveload-toggle">' +
@@ -142,6 +143,16 @@
       var n = String(i + 1);
       lines.push(new Array(Math.max(0, 5 - n.length) + 1).join(' ') + n + '  ' + h[i]);
     }
+    // R65: command-coverage report + R66 hint usage, for grading + self-check.
+    var cov = (NS.game && NS.game.commandCoverage) ? NS.game.commandCoverage() : null;
+    if (cov) {
+      lines.push('');
+      lines.push('# Command coverage: ' + cov.used.length + ' / ' + cov.total + ' taught commands used');
+      lines.push('# used:   ' + (cov.used.join(' ') || '(none)'));
+      lines.push('# unused: ' + (cov.unused.join(' ') || '(none)'));
+    }
+    var hin = (NS.game && NS.game.hintsInfo) ? NS.game.hintsInfo() : null;
+    if (hin) lines.push('# Hints used: ' + hin.used + (hin.budget ? ' / ' + hin.budget : ''));
     return lines.join('\n') + '\n';
   }
   function downloadHistory() {
@@ -504,6 +515,25 @@
     if (NS.game) NS.game.newRandom(opts);
   }
 
+  // ── R61: Daily Challenge - a fixed seed-of-the-day ───────────────────────
+  // Everyone who plays on the same (UTC) date gets the IDENTICAL dungeon, so a
+  // class can race it. The generator + adventure codes are already deterministic
+  // in the seed; this just turns today's date into one. A small integer hash
+  // spreads consecutive days across the 32-bit seed space.
+  function dailySeed(date) {
+    var d = date || new Date();
+    var key = (d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate()) >>> 0;   // YYYYMMDD
+    var x = (key ^ 0x9e3779b9) >>> 0;
+    x = Math.imul(x, 2654435761) >>> 0;
+    x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b) >>> 0; x ^= x >>> 13;
+    return x >>> 0;
+  }
+  function startDaily() {
+    if (!NS.game || !NS.game.newRandom) return;
+    var mastery = !!(NS.game.isMastery && NS.game.isMastery());   // follow the current Spell Mastery setting
+    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery });
+  }
+
   // R32: the Bestiary window - foes met this delve (fun name, (type), damage,
   // times fought), read from session.bestiary via game.bestiaryList().
   function bestiaryHtml() {
@@ -559,6 +589,8 @@
     switch (act) {
       case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
       case 'ng-begin':        beginNewGame(); break;
+      case 'daily-challenge': menuOpen(false); startDaily(); break;   // R61: seed-of-the-day
+
       case 'settings-toggle': { var sm = $('bq-settings-menu'); if (sm) sm.classList.toggle('open'); break; }
       case 'toggle-hud': {                       // R3: show/hide the HUD sidebar
         var hud = document.getElementById('bq-hud');
@@ -655,5 +687,5 @@
     makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv };
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily };
 })(window.bashquest = window.bashquest || {});

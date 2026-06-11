@@ -245,7 +245,43 @@
     if (NS.coreutils.table[name]) return await NS.coreutils.table[name](ctx, argv.slice(1), argv);
 
     ctx.io.writeErr('bash: ' + name + ': command not found\n');
+    var sug = nearestCommand(name);   // R68: "did you mean ...?"
+    if (sug) ctx.io.writeErr('Did you mean  \x1b[1;33m' + sug + '\x1b[0m ?\n');
     return 127;
+  }
+
+  // R68: suggest the closest real command on a typo. Levenshtein over the
+  // builtin + coreutil names (hidden bq-* excluded) plus this session's
+  // aliases/functions; only offered when something is genuinely close.
+  function editDistance(a, b) {
+    var m = a.length, n = b.length;
+    if (!m) return n; if (!n) return m;
+    var prev = [], cur = [], i, j;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) {
+        var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      }
+      for (j = 0; j <= n; j++) prev[j] = cur[j];
+    }
+    return prev[n];
+  }
+  function nearestCommand(name) {
+    var names = [];
+    var addAll = function (o) { if (o) for (var k in o) if (k.indexOf('bq-') !== 0) names.push(k); };
+    addAll(NS.builtins && NS.builtins.table);
+    addAll(NS.coreutils && NS.coreutils.table);
+    addAll(NS.state.session.aliases);
+    addAll(NS.state.session.funcs);
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < names.length; i++) {
+      var d = editDistance(name, names[i]);
+      if (d < bestD || (d === bestD && best && names[i] < best)) { bestD = d; best = names[i]; }
+    }
+    var lim = name.length <= 4 ? 1 : 2;   // shorter words tolerate fewer edits
+    return (best && bestD > 0 && bestD <= lim) ? best : null;
   }
 
   async function callFunction(body, ctx, args, name) {
