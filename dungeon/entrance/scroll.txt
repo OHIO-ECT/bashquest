@@ -6,9 +6,22 @@ To cast it, type this and press Enter:
 
     `ls`
 
-To walk into a room, type  `cd`  followed by the room's name. For example:
+Rooms are folders, and you move between them with  `cd`  (change directory).
+To walk INTO a room, type  `cd`  followed by the room's name. For example:
 
     `cd cellar`
+
+To walk BACK OUT to the room you came from, use two dots, which always mean
+"the room one step up":
+
+    `cd ..`
+
+You can also chain it to climb several rooms at once, like  `cd ../..`  to go
+up two. Lost? These three help you get your bearings:
+
+    `pwd`     show which room you stand in (your path from the entrance)
+    `ls`      light a torch and list what is in this room
+    `cd`      with no room name, return all the way home to the entrance
 
 Look around first. Then descend into the cellar below.
 
