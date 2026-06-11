@@ -7,6 +7,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
+| R51 | "Apprentice" `tree` + `find`. Instead of FULLY gating them in Spell-Mastery (currently bare `tree`/`find` are refused until a Tome/spellstone is learned - `coreutils.gateSpell`), give an apprentice form that runs but only reveals rooms the player has ALREADY visited (`game.discoveredList()`), pruning unexplored branches + hidden `.shrine`/`.deck`/dotfiles. Teaches the commands without spoiling the maze or the secrets. Could be the FREE tier while unlearned (apprentice output + a "learn the full spell to see further" note), with the Tome upgrading to the real, whole-map version. | M | - |
 | R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
 
 ## Deferred (intentionally not now)
@@ -62,6 +63,32 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Spell Mastery overhaul: now **defaults ON** (boot is `newRandom({mastery:true})`).
+  A read-only header **"SM" badge** (red on / white off, tooltip) shows the state;
+  the live **toggle** moved to **Settings > Spell Mastery** (`game.toggleMastery`).
+  Turning it OFF asks a **confirmation** (warns it flags the prompt + history);
+  when OFF a red `(SM-Off)` flag leads the prompt, and every flip is logged in the
+  command history (`terminal.noteHistory`). `find` + `tree` are now gated as
+  map-reveal SPELLS in mastery (`coreutils.gateSpell`), learnable via spellstone
+  or the shop Tomes. (`mastery-*` / `gate-find-*` / `gate-tree-*` tests.)
+- Shop two-column layout: `bq-gear menu` renders the ROTATING stock (left, grouped
+  under bold-cyan Weapons / Armor / Shield / Spells sub-headers, gp-sorted, prices
+  pulled in via a tight `ROT_NAME_W`) beside the NON-rotating stock (right,
+  gp-sorted low->high), under a live `Rotating Stock: M:SS` | `Non-Rotating Stock`
+  header. Non-rotating wares moved into JS (`builtins.fixedWares`; find/tree Tomes
+  now 999 each); `bq-gear buy <slot>` handles any slot (rotating or fixed via
+  `runScriptContent`). The bottom row is `Gold: <X>` then a `Select Choice:`
+  prompt. (`shop-two-column` test.)
+- Menu: a **CLI** flyout submenu now holds `Show Status` (status), `Show Quest`
+  (quest), `Download History` (history), each showing its command as a monospace
+  hint (`.bq-menu-cli`/`.bq-menu-cmd`). They moved out of the top-level list.
+  (`cli-flyout` tests.)
+- Totality Mode polish: (1) `quest` reprints the WHOLE entry briefing (goal +
+  3-step path + death/save warning) via the shared `game.tmBriefing`, so it can
+  be re-read any time; (2) the standard dirs are filled with believable command
+  binaries + config files (`/bin /usr/bin /sbin /lib /etc/* /proc/* /dev/* ...`)
+  so the system reads like a real Ubuntu box, not empty folders. (`tm-quest-
+  briefing` / `tm-system-files*` tests.)
 - Totality Mode enrichment (replayability + populating the empty world). The TM
   filesystem now carries believable system files (`/etc/*`, `/var/log/*`, `~`
   dotfiles) AND seed-randomized content scattered through `/opt /usr/local

@@ -725,6 +725,14 @@
       !!document.querySelector('#bq-menu [data-act="download-history"]'));
     // R17: a Docs entry in the hamburger menu (opens docs/index.html)
     check('docs-menu', !!document.querySelector('#bq-menu [data-act="docs"]'));
+    // CLI flyout submenu holds Show Status / Show Quest / Download History
+    check('cli-flyout', !!document.querySelector('#bq-menu [data-act="cli-toggle"]') &&
+      !!document.querySelector('#bq-cli-menu [data-act="show-status"]') &&
+      !!document.querySelector('#bq-cli-menu [data-act="show-quest"]') &&
+      !!document.querySelector('#bq-cli-menu [data-act="download-history"]'));
+    document.querySelector('#bq-menu [data-act="cli-toggle"]').click();
+    check('cli-flyout-opens', document.getElementById('bq-cli-menu').classList.contains('open'));
+    document.querySelector('#bq-menu [data-act="cli-toggle"]').click();
 
     // rest at the entrance: a blank Enter heals 1 HP, rate-limited to 1/sec
     NS.game.startStarter(); await delay(20);
@@ -752,7 +760,13 @@
     var bEnter = outText().length;
     await T.submit(''); await delay(20);                  // Enter alone is a no-op: the shop stays open + redraws
     var afterEnter = outText().slice(bEnter);
-    check('shop-enter-noop', /Non-rotating Stock/.test(afterEnter) && !/step away/.test(afterEnter));
+    check('shop-enter-noop', /Non-Rotating Stock/.test(afterEnter) && !/step away/.test(afterEnter));
+    // R: the shop renders TWO columns - some line carries BOTH a rotating price
+    // and a non-rotating price (two "gp"); the rotating column is grouped under
+    // Weapons / Armor / Shield sub-headers; the prompt is Gold + Select Choice.
+    check('shop-two-column', afterEnter.split('\n').some(function (ln) { return (ln.match(/\bgp\b/g) || []).length >= 2; }) &&
+      /Weapons/.test(afterEnter) && /Armor/.test(afterEnter) && /Shield/.test(afterEnter) &&
+      /Select Choice/.test(afterEnter) && /Gold: \d+ gp/.test(afterEnter));
     await T.submit('7'); await delay(20);                 // F8: buy the Healing Flask (slot 7) -> into the pack, not an instant heal
     check('shop-flask-pocketed', S.hasItem('healing-flask') && (NS.state.session.potions || {})['healing-flask']);
     // R50: the Sell submenu lists pack items numbered with a guessed price RANGE
@@ -766,9 +780,10 @@
     await T.submit('q'); await shopP2.catch(function () {});
     var shopOut = outText().slice(bShop);
     check('script-not-gated', /Rotating Stock/.test(shopOut) && S.session.env.GOLD != null);
-    // R41: rotating stock (weapons/armor/shield/scroll) with a green countdown header,
-    // and a separate Non-rotating Stock section
-    check('shop-rotating-gear', /Rotating Stock: \d+:\d\d/.test(shopOut) && /Non-rotating Stock:/.test(shopOut) && /\+\d+ AC/.test(shopOut));
+    // R41: rotating stock (weapons/armor/shield/scroll) under the live countdown
+    // header, beside the Non-Rotating Stock column. (Assert static text - the
+    // timer span mutates, so don't pin the digits in a sliced transcript.)
+    check('shop-rotating-gear', /Rotating Stock/.test(shopOut) && /Non-Rotating Stock/.test(shopOut) && /\+\d+ AC/.test(shopOut));
     // buy the feat + heightening; now they weave for the player
     await T.submit('bq-feat pipe'); await T.submit('bq-heighten ls a');
     var gPipe2 = await seg('echo hi | wc -l');
@@ -781,6 +796,46 @@
     await T.submit('bq-sudoer');
     var gSudo2 = await seg('sudo whoami');
     check('sudo-granted', /\broot\b/.test(gSudo2.replace('sudo whoami', '')) && S.session.user === 'adventurer');
+    // R30/R42: find + tree are "see the whole map" spells, GATED in mastery until
+    // learned (the bare command is refused interactively); learning unlocks them.
+    // (The script-exempt path is the same ctx.interactive mechanism proven by
+    // `script-not-gated` above.)
+    var gFind = await seg('find . -name scroll.txt');
+    check('gate-find-blocked', /not yet in your spellbook/.test(gFind) && !/\.\/scroll\.txt/.test(gFind));
+    var gTree = await seg('tree');
+    check('gate-tree-blocked', /not yet in your spellbook/.test(gTree) && !/├──|└──/.test(gTree));
+    await T.submit('bq-learn find'); await T.submit('bq-learn tree');
+    var gFind2 = await seg('find . -name scroll.txt');
+    check('gate-find-learned', /\.\/scroll\.txt/.test(gFind2) && !/spellbook/.test(gFind2));
+    var gTree2 = await seg('tree');
+    check('gate-tree-learned', /├──|└──/.test(gTree2));
+
+    // Spell Mastery header BADGE: reflects the delve's mastery (On here), and a
+    // click toggles it LIVE - On gates power, Off frees everything immediately.
+    // Spell Mastery: the header "SM" badge is a read-only indicator (red on /
+    // white off, via is-off + tooltip); the TOGGLE lives on Settings > Spell
+    // Mastery (an On/Off pill). Clicking the badge does nothing.
+    var mBadge = document.getElementById('bq-mastery-badge');
+    var mToggle = document.querySelector('#bq-menu [data-act="toggle-mastery"]');
+    var mPill = function () { return document.querySelector('[data-role="bq-mastery-menu-state"]').textContent; };
+    check('mastery-badge-on', !!mBadge && !mBadge.classList.contains('is-off') && /is: on/.test(mBadge.title) &&
+      !!mToggle && mPill() === 'On' && S.session.gated === true);
+    check('mastery-badge-inert', !mBadge.getAttribute('data-act'));   // not clickable
+    // turning it OFF requires a confirmation first (it flags the prompt + history)
+    mToggle.click();
+    check('mastery-off-confirm', !document.getElementById('bq-modal').hidden &&
+      /SM-Off/.test(document.getElementById('bq-modal-body').innerHTML) && /history/i.test(document.getElementById('bq-modal-body').innerHTML) &&
+      S.session.gated === true);   // not toggled until confirmed
+    document.querySelector('#bq-modal [data-act="mastery-off-go"]').click();   // confirm
+    check('mastery-toggle-off', mBadge.classList.contains('is-off') && /is: off/.test(mBadge.title) && mPill() === 'Off' && S.session.gated === false);
+    // with mastery OFF, a red (SM-Off) flag leads the prompt, and the flip is logged in history
+    check('mastery-prompt-smoff', /bq-pr-smoff/.test(document.getElementById('bq-prompt').innerHTML) && /SM-Off/.test(document.getElementById('bq-prompt').innerHTML));
+    check('mastery-history-note', NS.terminal.getHistory().some(function (h) { return /Spell Mastery turned OFF/.test(h); }));
+    var sPipeFree = await seg('echo hi | wc -l');         // gating gone: a pipe works with no feat bought
+    check('mastery-off-ungates', /\b1\b/.test(sPipeFree.replace(/echo hi \| wc -l/, '')));
+    mToggle.click();                                      // turn back ON - no confirm needed
+    check('mastery-toggle-on', !mBadge.classList.contains('is-off') && /is: on/.test(mBadge.title) && mPill() === 'On' && S.session.gated === true &&
+      !/SM-Off/.test(document.getElementById('bq-prompt').innerHTML));
 
     // ── R44: Totality Mode (cd / seal, Ubuntu superset, root finale) ─────
     NS.game.newRandom({ seed: 314, preset: 'casual' });
@@ -806,6 +861,12 @@
       tA.entries.some(function (e) { return /\/runesteel-greatsword$/.test(e.path); }) &&
       tA.entries.some(function (e) { return /\/shop$/.test(e.path) && e.path.indexOf('/home/adventurer/entrance') !== 0; }) &&
       tA.entries.some(function (e) { return /MHP=\d/.test(e.content || '') && /^\/(opt|usr|var|srv|mnt)\//.test(e.path); }));
+    // and the standard dirs are full of believable system files (not empty folders)
+    check('tm-system-files',
+      tA.entries.filter(function (e) { return e.path.indexOf('/usr/bin/') === 0; }).length > 20 &&
+      tA.entries.some(function (e) { return e.path === '/bin/bash'; }) &&
+      tA.entries.some(function (e) { return e.path === '/etc/sudoers'; }) &&
+      tA.entries.some(function (e) { return e.path === '/lib/libc.so.6'; }));
     // the LIVE delve: a /etc/motd breadcrumb names the random charm room, and the
     // entry banner auto-prints the goal + the path to root
     var tm = NS.game.tmInfo();
@@ -813,6 +874,11 @@
     check('tm-banner-goal', /GOAL:/.test(outText()) && /sudo cat \/etc\/shadow/.test(outText()) && /su root/.test(outText()));
     // and it WARNS about the harsher death rules + points at Save/Load (with a wink)
     check('tm-banner-warn', /DEATH IS HARSHER|wipes your hard-won gear/.test(outText()) && /Save Quest/.test(outText()) && /scummer/i.test(outText()));
+    // `quest` reprints the WHOLE briefing in TM so the player can re-read it
+    var sQuestTM = await seg('quest');
+    check('tm-quest-briefing', /GOAL:/.test(sQuestTM) && /sudo cat \/etc\/shadow/.test(sQuestTM) && /DEATH IS HARSHER/.test(sQuestTM) && /scummer/i.test(sQuestTM));
+    // the standard dirs really are full in the LIVE delve too
+    check('tm-system-files-live', V.listDir('/usr/bin', {}).entries.length > 20 && V.listDir('/bin', {}).entries.length > 20 && V.listDir('/etc', {}).entries.length > 8);
     // in TM the seal is lifted - cd / works
     await T.submit('cd /');
     check('tm-cd-root-ok', S.session.cwd === '/');

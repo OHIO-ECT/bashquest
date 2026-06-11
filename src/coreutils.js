@@ -85,6 +85,20 @@
     }
     return false;
   }
+  // R30/R42: in Spell-Mastery mode the two "see the whole map" spells (find,
+  // tree) reveal far too much to wield untrained, so they must be in the
+  // spellbook (learned from a spellstone or a shop Tome) before they run
+  // INTERACTIVELY. Scripts and non-mastery dungeons are unaffected (the
+  // spellbook is never a hard gate outside mastery).
+  function gateSpell(ctx, cmd) {
+    if (!ctx.interactive || !NS.state.session.gated) return false;
+    if ((NS.state.session.spells || {})[cmd]) return false;
+    var Tome = 'Tome of ' + cmd.charAt(0).toUpperCase() + cmd.slice(1);
+    err(ctx, '\x1b[1;33mThe spell  ' + cmd + '  is not yet in your spellbook.\x1b[0m\n' +
+      'It lays the whole dungeon bare, so you must learn it first - find a spellstone,\n' +
+      'or buy the ' + Tome + ' at the shop ( ./shop ).\n');
+    return true;
+  }
 
   function inputText(ctx, files) {
     if (files && files.length) {
@@ -494,6 +508,7 @@
 
   // ── find ────────────────────────────────────────────────────────────────
   function find(ctx, args) {
+    if (gateSpell(ctx, 'find')) return 2;                      // R30/R42: a map-reveal spell, gated in mastery
     if (gateFlags(ctx, 'find', args)) return 2;                // R42
     var roots = [], namePat = null, typeFilter = null, i = 0;
     for (; i < args.length; i++) {
@@ -528,6 +543,7 @@
 
   // ── tree ──────────────────────────────────────────────────────────────
   function tree(ctx, args) {
+    if (gateSpell(ctx, 'tree')) return 2;                      // R30/R42: a map-reveal spell, gated in mastery
     var pf = parseFlags(args), classify = !!(pf.flags.F), all = !!(pf.flags.a);
     var root = pf.rest[0] || '.';
     var r = NS.vfs.resolve(root, co());

@@ -699,64 +699,30 @@
   // and command HEIGHTENINGS (R42) the adventurer needs to compose commands.
   // The whole thing is plain bash run as a script, so it may freely use pipes /
   // command substitution that interactive input would have to buy first.
+  // A merchant. Stock + buying + the TWO-column render all live in the bq-gear
+  // builtin now (rotating left + live timer, non-rotating right - see
+  // builtins.fixedWares). The bash is just the loop: stash the fixed wares,
+  // redraw the table, read a choice. Any number buys (bq-gear validates);
+  // s sells, q quits. It runs AS a script, so it may freely pipe / $() that
+  // interactive input would have to buy first.
   function shopScript(rng, mastery) {
-    // Slots 1-6 are the ROTATING stock (2 weapons, 2 armor, 1 shield, 1 spell
-    // scroll), rendered + sold by the bq-gear builtin (re-rolled every 2 minutes
-    // with a live countdown). These NON-ROTATING wares number from 7.
-    var wares = [];
-    // F8: the flask goes INTO the pack (bq-take), so you carry it and choose
-    // when to  drink healing-flask  (or sell it) - not an instant heal on buy.
-    wares.push({ label: 'Healing Flask (+8 HP)', price: 12,
-      action: ['bq-take healing-flask 8 0 "You uncork the healing flask and drink. Warmth floods back."'] });
-    wares.push({ label: 'Tome of Find', price: 9999, action: ['bq-learn find'] });
-    wares.push({ label: 'Crown of Sudo', price: 99999, action: ['bq-sudoer', 'bq-learn sudo'] });
-    if (mastery) {
-      [['The Pipe |', 50, 'pipe'], ['Chaining && ||', 40, 'chain'], ['Redirection > >> <', 60, 'redirect'],
-       ['Command Substitution $()', 80, 'cmdsub'], ['Globbing * ?', 30, 'glob']].forEach(function (f) {
-        wares.push({ label: 'Feat: ' + f[0], price: f[1], action: ['bq-feat ' + f[2]] });
-      });
-      [['ls', 'l', 25], ['ls', 'a', 25], ['grep', 'i', 20], ['grep', 'n', 20], ['find', 'type', 30], ['sed', 'i', 35]].forEach(function (h) {
-        wares.push({ label: 'Heighten ' + h[0] + ' -' + h[1], price: h[2], action: ['bq-heighten ' + h[0] + ' ' + h[1]] });
-      });
-    }
-    return buildShopBash(wares);
-  }
-  function buildShopBash(wares) {
-    var SR = NS.builtins.shopRow;       // shared row formatter (aligned + coloured)
-    var menu = '', cases = '';
-    wares.forEach(function (wr, idx) {
-      var n = idx + 7;                  // slots 1-6 are the rotating stock (bq-gear)
-      // single-quote the baked row so $() / * / ? / | in a label stay literal;
-      // shopRow embeds real ESC bytes, which echo emits raw for the terminal.
-      menu += "  echo '" + SR(String(n), wr.label, wr.price).replace(/'/g, '') + "'\n";
-      cases += '    ' + n + ')\n' +
-        '      if [ "$GOLD" -lt ' + wr.price + ' ]; then echo "You cannot afford that (' + wr.price + ' gp; you have $GOLD)."; else\n' +
-        '        let GOLD=GOLD-' + wr.price + '; export GOLD\n' +
-        wr.action.map(function (l) { return '        ' + l + '\n'; }).join('') +
-        '        echo "Bought for ' + wr.price + ' gp.  ($GOLD gp left.)"\n' +
-        '      fi\n' +
-        '    ;;\n';
-    });
     return '#!/bin/bash\n' +
       'echo -e "\\e[1;33mThe shopkeeper, a hooded figure behind a plank counter, looks you over.\\e[0m"\n' +
+      'bq-gear fixed ' + (mastery ? '1' : '0') + '\n' +                    // stash this shop\'s non-rotating wares
       'while true; do\n' +
       '  echo\n' +
-      '  bq-gear time\n' +                             // green "Rotating Stock: M:SS" header
-      '  bq-gear\n' +                                  // rotating rows 1-6
-      '  echo\n' +
-      '  echo -e "\\e[1;32mNon-rotating Stock:\\e[0m"\n' +
-      menu +
-      '  echo\n' +                                    // R50: a gap before the action row
+      '  bq-gear menu\n' +                                                // two columns: rotating (+ live timer) | non-rotating
+      '  echo\n' +                                                        // gap before the action row
       '  echo -e "  (\\e[1;33mS\\e[0m)ell an item from your pack   /   (\\e[1;33mQ\\e[0m)uit Shop"\n' +
-      '  echo -ne "  \\e[2mGold: $GOLD gp\\e[0m     \\e[1;33mYour choice\\e[0m: "\n' +
+      '  echo\n' +
+      '  echo -e "  \\e[2mGold: $GOLD gp\\e[0m"\n' +
+      '  echo -ne "  \\e[1;33mSelect Choice\\e[0m: "\n' +
       '  read CH\n' +
       '  case "$CH" in\n' +
-      '    1|2|3|4|5|6) bq-gear buy "$CH" ;;\n' +       // buy a rotating-stock item
-      cases +
-      '    s|S) bq-sellmenu ;;\n' +                     // R50: numbered sell submenu with guessed price ranges
+      '    s|S) bq-sellmenu ;;\n' +                                       // R50: numbered sell submenu
       '    q|Q) echo "You step away from the counter."; break ;;\n' +
-      '    "") ;;\n' +                                 // Enter on its own does nothing (just redraws)
-      '    *) echo "The shopkeeper shrugs." ;;\n' +
+      '    "") ;;\n' +                                                    // Enter alone just redraws
+      '    *) bq-gear buy "$CH" ;;\n' +                                   // any slot number buys; bq-gear shrugs at the rest
       '  esac\n' +
       'done\n';
   }
@@ -999,7 +965,50 @@
     file(TM_HOME + '/.bashrc', '# ~/.bashrc - sourced by interactive non-login shells\nexport PS1="\\u@\\h:\\w$ "\nalias ll="ls -alh"\n');
     file(TM_HOME + '/.profile', '# ~/.profile\nif [ -n "$BASH_VERSION" ]; then . ~/.bashrc; fi\n');
     file(TM_HOME + '/.bash_history', 'cd entrance\ncat /etc/motd\nsudo cat /etc/shadow\nsu root\ncd /root\n');
+    file(TM_HOME + '/.bash_logout', '# ~/.bash_logout: executed when a login shell exits\n');
     file(TM_HOME + '/scroll.txt', tmHomeScroll());
+
+    // 2b) fill the standard dirs with believable command binaries + config so the
+    //     system reads like a real Ubuntu box, not a tree of empty folders. The
+    //     "binaries" are empty exec files (running one is a harmless no-op; the
+    //     real commands are the interpreter's builtins). NOTE: a /bin/bash file is
+    //     safe - the interpreter resolves the $SHELL death-sentinel by NAME before
+    //     ever touching the file (interpreter.js), so the game-over still fires.
+    function bins(d, s) { s.split(' ').forEach(function (n) { exe(d + '/' + n, ''); }); }
+    bins('/bin', 'bash sh dash cat ls cp mv rm mkdir rmdir ln chmod chown chgrp echo pwd grep egrep sed gzip gunzip tar dd df du ps kill sleep date hostname dmesg sync stty mount umount touch true false');
+    bins('/usr/bin', 'awk find sort uniq wc head tail cut tr tee xargs less more vi vim nano python3 perl ruby node gcc g++ make cmake git ssh scp sftp curl wget rsync man whoami id env printenv top htop free file stat base64 sha256sum md5sum diff patch zip unzip jq tmux apt dpkg pip3 systemctl journalctl crontab sudo su passwd getent locale clear history');
+    bins('/sbin', 'init fsck mkfs swapon reboot shutdown halt poweroff ifconfig route ip iptables sysctl modprobe lsmod fdisk parted blkid');
+    bins('/usr/sbin', 'sshd cron rsyslogd useradd userdel usermod groupadd visudo service nginx named ntpd');
+    bins('/lib', 'libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 librt.so.1 ld-linux-x86-64.so.2 libstdc++.so.6 libz.so.1');
+    bins('/usr/lib', 'libssl.so.3 libcrypto.so.3 libcurl.so.4 libsqlite3.so.0 libreadline.so.8 libncurses.so.6');
+    // more /etc config (the kind ls /etc should turn up), incl. a couple of subdirs
+    file('/etc/resolv.conf', 'nameserver 127.0.0.53\noptions edns0 trust-ad\nsearch catacombs\n');
+    file('/etc/sudoers', '# /etc/sudoers - edit with visudo\nDefaults env_reset\nroot ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) ALL\n');
+    file('/etc/crontab', '# m h dom mon dow user  command\n17 *  * * * root  cd / && run-parts --report /etc/cron.hourly\n');
+    file('/etc/profile', '# /etc/profile - system-wide shell startup\nexport PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
+    file('/etc/bash.bashrc', '# /etc/bash.bashrc - system-wide bashrc\n[ -z "$PS1" ] && return\n');
+    file('/etc/timezone', 'Etc/UTC\n');
+    file('/etc/machine-id', 'cafebabedeadbeef0badc0ffeefacade\n');
+    file('/etc/issue', 'Ubuntu 24.04 LTS \\n \\l\n');
+    file('/etc/nsswitch.conf', 'passwd: files systemd\ngroup:  files systemd\nhosts:  files dns\n');
+    file('/etc/shells', '/bin/sh\n/bin/bash\n/usr/bin/bash\n');
+    dir('/etc/ssh'); file('/etc/ssh/sshd_config', 'Port 22\nPermitRootLogin no\nPasswordAuthentication yes\n');
+    dir('/etc/apt'); file('/etc/apt/sources.list', 'deb http://archive.ubuntu.com/ubuntu noble main restricted universe multiverse\n');
+    dir('/etc/network'); file('/etc/network/interfaces', 'auto lo\niface lo inet loopback\n');
+    // /proc + /dev so even the kernel surfaces feel inhabited
+    file('/proc/version', 'Linux version 6.8.0-catacombs (root@catacombs) (gcc 13.2.0) #1 SMP\n');
+    file('/proc/cpuinfo', 'processor\t: 0\nmodel name\t: Spectral Core i7 @ 6.66GHz\ncpu cores\t: 8\n');
+    file('/proc/meminfo', 'MemTotal:       16384000 kB\nMemFree:         8192000 kB\n');
+    file('/proc/uptime', '66613.00 31337.00\n');
+    file('/proc/mounts', '/dev/sda1 / ext4 rw,relatime 0 0\nproc /proc proc rw 0 0\n');
+    bins('/dev', 'null zero full random urandom tty console sda sda1 sr0 loop0');   // device-node placeholders
+    // a fuller /var + /boot
+    file('/var/log/kern.log', 'catacombs kernel: [    0.000000] Booting the catacombs...\n');
+    file('/var/log/dpkg.log', '2024-04-25 06:06:06 status installed bash:amd64 5.2.21-2ubuntu4\n');
+    dir('/var/lib/dpkg'); file('/var/lib/dpkg/status', 'Package: bash\nStatus: install ok installed\nVersion: 5.2.21-2ubuntu4\n');
+    bins('/boot', 'vmlinuz initrd.img System.map');
+    dir('/usr/share/doc'); dir('/usr/share/man');
+    file('/usr/share/doc-README', 'The catacombs run on Ubuntu now. Everything is a file; you are a file.\n');
 
     // 3) RANDOMIZED content scattered through the system (seed-driven, so every
     //    delve into TM differs): danger, hoards, a shop, an armory, and the sudo

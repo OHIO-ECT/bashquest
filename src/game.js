@@ -69,9 +69,26 @@
     NS.terminal.sys('You stand at the entrance. It is pitch black.');
     NS.terminal.sys('Read the entrance with  ' + cmd('cat scroll.txt') + ' , then  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
-  // R44: the Totality Mode banner - shown on entering TM and on a TM death-reset.
-  // It auto-prints the GOAL and the step-by-step path to root, since the player
-  // is dropped at ~/entrance (where ./stairs left them), not on the ~ scroll.
+  // R44: the reusable Totality Mode briefing - the GOAL, the 3-step path to root,
+  // and the harsher-death + save/load warning. Shared by the entry banner and the
+  // `quest` readout so the player can re-read the rules any time. `write` is a
+  // line sink (terminal.sys for the banner, ctx.io.write for quest).
+  function tmBriefing(write) {
+    write('\x1b[1mGOAL:\x1b[0m  claim the Sword of Root in  /root  by slaying the Red Dragon Sudozar.');
+    write('/root admits only root, so you must BECOME root:');
+    write('  1.  Find a  sudo  charm in the system  (' + cmd('cat /etc/motd') + '  says where) and run it.');
+    write('  2.  ' + cmd('sudo cat /etc/shadow') + '   reveals root\'s password.');
+    write('  3.  ' + cmd('su root') + ' , then  ' + cmd('cd /root') + ' , then  ' + cmd('./sudozar') + ' .');
+    write('');
+    write('\x1b[1;31mDEATH IS HARSHER HERE:\x1b[0m  falling wipes your hard-won gear and restarts you fresh.');
+    write('So before any fight you doubt, SAVE:  Menu > \x1b[1mSave/Load Quest\x1b[0m > \x1b[1mSave Quest\x1b[0m');
+    write('downloads your whole run, and \x1b[1mLoad Quest\x1b[0m brings it back if it all goes wrong.');
+    write('(A loaded save even becomes your new restart point.) Save scummers are a noble');
+    write('and ancient people; nobody up here is judging.');
+  }
+  // The Totality Mode banner - shown on entering TM and on a TM death-reset. It
+  // auto-prints the briefing, since the player is dropped at ~/entrance (where
+  // ./stairs left them), not on the ~ scroll.
   function bannerTotality(meta, clearScreen) {
     if (clearScreen && NS.terminal) NS.terminal.clear();
     NS.terminal.banner(ASCII_BANNER);
@@ -79,19 +96,9 @@
     NS.terminal.sys('Your delve survives as  ~/entrance . The whole system is open:  ' + cmd('cd /') + '  to roam it,');
     NS.terminal.sys('and dig through  /opt  /usr  /var  /srv  for foes, hoards, a shop, and an armory.');
     NS.terminal.sys('');
-    NS.terminal.sys('\x1b[1mGOAL:\x1b[0m  claim the Sword of Root in  /root  by slaying the Red Dragon Sudozar.');
-    NS.terminal.sys('/root admits only root, so you must BECOME root:');
-    NS.terminal.sys('  1.  Find a  sudo  charm in the system  (' + cmd('cat /etc/motd') + '  says where) and run it.');
-    NS.terminal.sys('  2.  ' + cmd('sudo cat /etc/shadow') + '   reveals root\'s password.');
-    NS.terminal.sys('  3.  ' + cmd('su root') + ' , then  ' + cmd('cd /root') + ' , then  ' + cmd('./sudozar') + ' .');
-    NS.terminal.sys('Recall this any time with  ' + cmd('quest') + '  or  ' + cmd('cat ~/scroll.txt') + ' .');
+    tmBriefing(function (l) { NS.terminal.sys(l); });
     NS.terminal.sys('');
-    NS.terminal.sys('\x1b[1;31mDEATH IS HARSHER HERE:\x1b[0m  falling wipes your hard-won gear and restarts you fresh.');
-    NS.terminal.sys('So before any fight you doubt, SAVE:  Menu > \x1b[1mSave/Load Quest\x1b[0m > \x1b[1mSave Quest\x1b[0m');
-    NS.terminal.sys('downloads your whole run, and \x1b[1mLoad Quest\x1b[0m brings it back if it all goes wrong.');
-    NS.terminal.sys('(A loaded save even becomes your new restart point.) Save scummers are a noble');
-    NS.terminal.sys('and ancient people; nobody up here is judging.');
-    NS.terminal.sys('');
+    NS.terminal.sys('Recall all this any time with  ' + cmd('quest') + '  (or  ' + cmd('cat ~/scroll.txt') + ' ).');
     NS.terminal.sys('You stand at  ~/entrance .  Cast  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
   function showBanner(clearScreen) {
@@ -109,6 +116,38 @@
     field.value = show ? current.code : '';
     box.hidden = !show;
   }
+
+  // Spell Mastery state UI: the read-only header badge ("SM": RED = on, WHITE =
+  // off, with a tooltip) plus the On/Off pill on the Settings > Spell Mastery
+  // row (the actual toggle lives there now). Both reflect current.mastery.
+  function updateMasteryBadge() {
+    var on = !!current.mastery;
+    var badge = document.getElementById('bq-mastery-badge');
+    if (badge) {
+      badge.classList.toggle('is-off', !on);
+      badge.title = 'Spell Mastery is: ' + (on ? 'on' : 'off');
+    }
+    var pill = document.querySelector('[data-role="bq-mastery-menu-state"]');
+    if (pill) { pill.textContent = on ? 'On' : 'Off'; pill.classList.toggle('is-off', !on); }
+  }
+  // Live-toggle Spell Mastery for the running delve (the badge click). Gating is
+  // checked live off session.gated, so this takes effect immediately; current
+  // .mastery keeps it across a death-reset, and the next New Quest defaults to it.
+  function setMastery(on) {
+    current.mastery = !!on;
+    NS.state.session.gated = !!on;
+    NS.state.session.env.MASTERY = on ? '1' : '';
+    updateMasteryBadge();
+    NS.state.emit();
+    if (NS.terminal) {
+      if (NS.terminal.noteHistory) NS.terminal.noteHistory('Spell Mastery turned ' + (on ? 'ON' : 'OFF'));   // log the flip in history
+      NS.terminal.sys(on
+        ? '\n\x1b[1;33mSpell Mastery ON.\x1b[0m  You must EARN your power now - pipes, redirection, command\nswitches, and  find / tree  must be bought at a  ' + cmd('./shop') + '  (or found). Bare commands stay free.'
+        : '\n\x1b[1;33mSpell Mastery OFF.\x1b[0m  Every command, switch, and operator is yours to wield freely again.');
+      NS.terminal.refreshPrompt();   // show/hide the red (SM-Off) prompt flag at once
+    }
+  }
+  function toggleMastery() { setMastery(!current.mastery); }
 
   function afterLoad(message, clearScreen) {
     resetSession();
@@ -140,6 +179,7 @@
     NS.state.session.sudoer = false;
     NS.state.session.env.MASTERY = current.mastery ? '1' : '';
     updateCodeBox();
+    updateMasteryBadge();
     if (message) NS.terminal.sys('\n' + message);
     showBanner(clearScreen);
     NS.terminal.refreshPrompt();
@@ -250,12 +290,19 @@
     return 0;
   }
   function printQuest(ctx) {
-    var line;
+    // R44: in Totality Mode the quest reprints the WHOLE entry briefing (goal +
+    // steps + death/save warning), so the player can read it again any time.
     if (current.totality) {
-      line = NS.state.hasItem('sword-of-root')
-        ? 'The Sword of Root is yours and the whole system bows to you. The Totality is won.'
-        : 'Claim the Sword of Root in  /root . Become root: find a  sudo  charm ( ' + cmd('cat /etc/motd') + '  says where), run it, then  ' + cmd('sudo cat /etc/shadow') + ' , then  ' + cmd('su root') + ' , then slay Sudozar.';
-    } else if (current.random) {
+      ctx.io.write('\x1b[1m-- Quest  (Totality Mode) --\x1b[0m\n');
+      if (NS.state.hasItem('sword-of-root')) {
+        ctx.io.write('  The Sword of Root is yours and the whole system bows to you. The Totality is won.\n');
+      } else {
+        tmBriefing(function (l) { ctx.io.write(l + '\n'); });
+      }
+      return 0;
+    }
+    var line;
+    if (current.random) {
       line = NS.state.hasItem('amulet')
         ? 'You hold the Amulet of Bash! Climb back to the entrance and run  ' + cmd('./stairs') + '  to escape.'
         : 'Descend through the dungeon, survive what guards it, and seize the Amulet of Bash far below.';
@@ -419,6 +466,8 @@
     visit: visit, discoveredList: discoveredList,
     setStarter: setStarter, startStarter: startStarter, newRandom: newRandom,
     enterTotality: enterTotality,
+    toggleMastery: toggleMastery,
+    isMastery: function () { return !!current.mastery; },
     isTotality: function () { return !!current.totality; },
     rootpw: function () { return current.rootpw || null; },
     // R44: where this delve's randomized finale pieces landed (for the UX + tests)

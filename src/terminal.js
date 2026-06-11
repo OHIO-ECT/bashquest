@@ -179,7 +179,10 @@
     var e = NS.state.session.env;
     var uh = (e.USER || 'adventurer') + '@' + (e.HOSTNAME || 'catacombs');
     var wd = U.tildeDisplay(NS.state.session.cwd);
-    return '<span class="bq-pr-uh">' + U.escapeHtml(uh) + '</span>' +
+    // when Spell Mastery is OFF, flag it in red at the head of the prompt
+    var sm = NS.state.session.gated ? '' : '<span class="bq-pr-smoff">(SM-Off) </span>';
+    return sm +
+           '<span class="bq-pr-uh">' + U.escapeHtml(uh) + '</span>' +
            '<span class="bq-pr-c">:</span>' +
            '<span class="bq-pr-wd">' + U.escapeHtml(wd) + '</span>' +
            '<span class="bq-pr-c">$ </span>';
@@ -358,6 +361,9 @@
     init: init, io: io, clear: clear, focus: focus, submit: submit,
     write: function (s) { io.write(s); }, writeErr: function (s) { io.writeErr(s); },
     sys: sys, banner: banner, refreshPrompt: refreshPrompt, liveCountdown: liveCountdown,
-    getHistory: function () { return history.slice(); }   // R23: for `history` + download
+    getHistory: function () { return history.slice(); },   // R23: for `history` + download
+    // record a non-command marker in the history log (e.g. a Spell Mastery flip).
+    // It is a `#` comment, so recalling + running it via Up/Down is a safe no-op.
+    noteHistory: function (text) { history.push('# ' + String(text)); histIdx = history.length; }
   };
 })(window.bashquest = window.bashquest || {});

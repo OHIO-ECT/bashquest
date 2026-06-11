@@ -103,6 +103,17 @@ body {
 /* Adventure Code field (left of the hamburger) with a copy icon */
 .bq-code-box { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .bq-code-box[hidden] { display: none; }
+/* Spell Mastery badge: a compact "SM" header toggle, left of the Adventure
+   Code. RED pill = mastery ON, WHITE pill = mastery OFF. */
+.bq-mastery-badge {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 34px; height: 22px; padding: 0; border-radius: 11px; cursor: default;
+  font: inherit; line-height: 1; user-select: none;
+  background: var(--bq-err-fg, #c0392b); border: 1px solid var(--bq-err-fg, #c0392b);
+}
+.bq-mastery-sm { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; color: #fff; }
+.bq-mastery-badge.is-off { background: #fff; border-color: var(--bq-line); }
+.bq-mastery-badge.is-off .bq-mastery-sm { color: var(--putnam, #756e65); }
 .bq-code-label {
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em;
   text-transform: uppercase; color: var(--bq-ink-muted);
@@ -179,7 +190,8 @@ html[data-theme="dark"] .ect-nav-menu a { color: var(--bq-accent); }
 
 .ect-nav-menu a[data-act="cycle-dark-mode"],
 .ect-nav-menu a[data-act="hivis"],
-.ect-nav-menu a[data-act="toggle-hud"] {
+.ect-nav-menu a[data-act="toggle-hud"],
+.ect-nav-menu a[data-act="toggle-mastery"] {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .bq-menu-state {
@@ -187,6 +199,9 @@ html[data-theme="dark"] .ect-nav-menu a { color: var(--bq-accent); }
   background: var(--bq-accent); color: var(--bq-surface); letter-spacing: 0.04em;
 }
 .bq-menu-state.is-off { background: var(--bq-line); color: var(--bq-ink-muted); }
+/* CLI submenu: a label with the underlying command shown as a monospace hint */
+.ect-nav-menu a.bq-menu-cli { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.bq-menu-cmd { font-family: ui-monospace, monospace; font-size: 0.82em; color: var(--bq-ink-muted); }
 
 .ect-nav-menu a.hr-menu-danger,
 html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg); }
@@ -264,6 +279,7 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 .bq-pr-uh { color: #8AE234; font-weight: 700; }
 .bq-pr-wd { color: #729FCF; font-weight: 700; }
 .bq-pr-c  { color: #ffffff; }
+.bq-pr-smoff { color: #ef2929; font-weight: 700; }   /* Spell Mastery OFF flag */
 .bq-stderr { color: var(--bq-term-err); }
 .bq-sys { color: var(--bq-term-dim); font-style: italic; }
 .bq-banner { color: var(--bq-term-dir); }

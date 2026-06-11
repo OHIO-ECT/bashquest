@@ -26,10 +26,17 @@
           '<a href="#" data-act="load-progress">Load Quest</a>' +
         '</div>' +
       '</div>' +
-      '<a href="#" data-act="show-quest">Show Quest</a>' +
-      '<a href="#" data-act="show-status">Show Status</a>' +
+      '<div class="bq-menu-sub">' +
+        '<a href="#" data-act="cli-toggle">' +
+          '<span>CLI</span><span class="bq-sub-arrow">&#9666;</span>' +
+        '</a>' +
+        '<div class="bq-submenu" id="bq-cli-menu">' +
+          '<a href="#" class="bq-menu-cli" data-act="show-status"><span>Show Status</span><span class="bq-menu-cmd">status</span></a>' +
+          '<a href="#" class="bq-menu-cli" data-act="show-quest"><span>Show Quest</span><span class="bq-menu-cmd">quest</span></a>' +
+          '<a href="#" class="bq-menu-cli" data-act="download-history"><span>Download History</span><span class="bq-menu-cmd">history</span></a>' +
+        '</div>' +
+      '</div>' +
       '<a href="#" data-act="bestiary">Bestiary</a>' +
-      '<a href="#" data-act="download-history">Download History</a>' +
       '<div class="bq-menu-sub">' +
         '<a href="#" data-act="settings-toggle">' +
           '<span>Settings</span><span class="bq-sub-arrow">&#9666;</span>' +
@@ -46,6 +53,10 @@
           '<a href="#" data-act="toggle-hud">' +
             '<span>Status Panel</span>' +
             '<span class="bq-menu-state" data-role="bq-hud-state">On</span>' +
+          '</a>' +
+          '<a href="#" data-act="toggle-mastery" title="Start limited; earn pipes, redirects, flags, find/tree">' +
+            '<span>Spell Mastery</span>' +
+            '<span class="bq-menu-state" data-role="bq-mastery-menu-state">On</span>' +
           '</a>' +
           '<a href="#" class="hr-menu-danger" data-act="clear-local">Clear All Local Data</a>' +
         '</div>' +
@@ -396,6 +407,20 @@
     bar.addEventListener('pointercancel', function () { dragging = false; });
   }
 
+  // confirm before turning Spell Mastery OFF (it leaves a visible trail)
+  function masteryOffConfirmHtml() {
+    return [
+      '<p>Turning <b>Spell Mastery off</b> drops the challenge: every command, ',
+      'switch, and operator becomes free again.</p>',
+      '<p>But it leaves a trail. A red <b>(SM-Off)</b> flag is added to your ',
+      'terminal prompt, and the change is written into your command <b>history</b> ',
+      '(which faculty can download). You can turn it back on whenever you like.</p>',
+      '<div class="bq-modal-actions">',
+        '<button class="bq-ng-cancel" data-act="modal-close">Cancel</button> ',
+        '<button data-act="mastery-off-go">Turn It Off</button>',
+      '</div>'
+    ].join('');
+  }
   function gettingStartedHtml() {
     return [
       '<p>Bashquest is a dungeon you explore with a real command line. ',
@@ -439,7 +464,8 @@
         '<label>Foes <select id="bq-ng-dmg">', dmgOpts, '</select></label>',
         '<label>HP <select id="bq-ng-hp">', hpOpts, '</select></label>',
       '</div>',
-      '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery"> ',
+      '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery"' +
+        ((NS.game && NS.game.isMastery && NS.game.isMastery()) ? ' checked' : '') + '> ',
         '<b>Spell Mastery</b> - start limited and earn your power: pipes, ',
         'redirection, and command switches must be bought from shops</label>',
       '<h3>Adventure Code</h3>',
@@ -545,7 +571,15 @@
       }
       case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
       case 'enter-totality':  closeModal(); if (NS.game && NS.game.enterTotality) NS.game.enterTotality(); break;   // R44
+      case 'toggle-mastery':                                                  // Settings > Spell Mastery
+        // turning it OFF flags the prompt + history, so confirm first; turning
+        // it back ON is free (just removes the flag).
+        if (NS.game && NS.game.isMastery && NS.game.isMastery()) showModal('Turn Spell Mastery Off?', masteryOffConfirmHtml());
+        else if (NS.game && NS.game.toggleMastery) NS.game.toggleMastery();
+        break;
+      case 'mastery-off-go':  closeModal(); menuOpen(false); if (NS.game && NS.game.toggleMastery) NS.game.toggleMastery(); break;
       case 'saveload-toggle': { var qm = $('bq-saveload-menu'); if (qm) qm.classList.toggle('open'); break; }   // R15 flyout
+      case 'cli-toggle':      { var cm = $('bq-cli-menu'); if (cm) cm.classList.toggle('open'); break; }        // CLI flyout
       case 'save-progress':   menuOpen(false); openSaveQuest(); break;        // R15: Save Quest
       case 'load-progress':   menuOpen(false); showModal('Load Quest', loadQuestHtml()); break;   // R15: Load Quest
       case 'save-csv':        downloadQuestCsv($('bq-save-csv') && $('bq-save-csv').getAttribute('data-code')); break;

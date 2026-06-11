@@ -119,12 +119,21 @@ menu main`.
   archer/griffon got fun names too (Stone Sentinel/Chmod Warden/Socket Archer/
   Daemon Griffon) - the warden + archer keep their FILE names (`warden`,
   `archer`) so the gate/su flow and `.hp-*` persistence are unchanged.
-- **Spell-Mastery (R42/R43, opt-in):** a per-delve mode (`session.gated`,
-  default OFF) where the adventurer starts with the FREE tier (bare commands +
-  `;` + forgiving forms) and BUYS power. Toggled by the New Quest checkbox
-  (`opts.mastery` -> `current.mastery` -> `session.gated` + `$MASTERY` env, set
-  in `game.afterLoad`). **Gating is INTERACTIVE-ONLY** (typed input), never
-  scripts:
+- **Spell-Mastery (R42/R43):** a per-delve mode (`session.gated`) where the
+  adventurer starts with the FREE tier (bare commands + `;` + forgiving forms)
+  and BUYS power. **Defaults ON now** (boot is `newRandom({mastery:true})`).
+  Sources of truth: `current.mastery` -> `session.gated` + `$MASTERY` env (set in
+  `game.afterLoad`). Controls: the New Quest checkbox (defaults to the current
+  state), and a **live toggle** at **Settings > Spell Mastery** (`game.toggleMastery`
+  -> `setMastery`, flips it for the running delve immediately + refreshes the
+  prompt). A read-only header **"SM" badge** (`#bq-mastery-badge`, RED = on /
+  WHITE = off, via `is-off` + tooltip, `game.updateMasteryBadge`) shows the state
+  but is NOT clickable. When OFF, a red `(SM-Off)` flag leads the terminal prompt
+  (`terminal.promptHtml`, `.bq-pr-smoff`). Turning it **OFF** first asks a
+  confirmation modal (`menu.masteryOffConfirmHtml` -> `mastery-off-go`) since it
+  leaves a trail; turning it back ON is free. Every flip is logged in the command
+  history as a `#` comment (`terminal.noteHistory`, shows in `history` + the
+  download). **Gating is INTERACTIVE-ONLY** (typed input), never scripts:
   - **R43 operators** (pipe, `&&`/`||`, redirs, `$()`, glob) are gated by
     `interpreter.gateInteractive(ast)` - an AST-walk run ONLY in `runLine`
     (`ctx.interactive` true via `makeTopCtx`). `runScript` forces
@@ -135,6 +144,12 @@ menu main`.
   - **R42 flags** (grep `-i/-n/-v/-o/-c/-r/-E`, ls `-l/-a/-A/-R/-h`, find
     `-type/-maxdepth/-exec`, sed `-i`) are gated in coreutils `gateFlags(ctx,
     cmd, args)` keyed on `ctx.interactive && session.gated && !state.hasHeighten`.
+  - **R30 map-reveal SPELLS:** bare `find` and `tree` are gated by
+    `coreutils.gateSpell(ctx, cmd)` (same `ctx.interactive && session.gated`
+    guard) UNTIL they are in `session.spells` - they lay the whole dungeon (and
+    hidden `.shrine`/`.deck`/dotfiles) bare, so in mastery you EARN them. Learn
+    via a spellstone or the shop's `Tome of Find`/`Tome of Tree`. Non-mastery and
+    scripts are unaffected (the spellbook is never a hard gate outside mastery).
   - Ownership lives in `session.feats` (R43 keys: pipe/chain/redirect/cmdsub/
     glob) and `session.heightenings` (R42 keys `cmd:flag`), granted by `bq-feat`
     / `bq-heighten` (the shop calls these). `state.hasFeat`/`hasHeighten`
@@ -145,32 +160,39 @@ menu main`.
   The shop runs AS a script (`interactive:false`) so it freely uses pipes/`$()`/
   `sed` that interactive input would have to buy. `sudo` is a real (minimal)
   builtin gated on `session.sudoer` (set by `bq-sudoer`).
-  - **Slots 1-6 are ROTATING stock** (2 weapons, 2 armor, 1 shield, 1 spell
-    scroll) rendered + sold by the hidden `bq-gear` builtin: `bq-gear time`
-    prints the green `Rotating Stock: M:SS` countdown header (TOP, under the
-    greeting); `bq-gear` renders the rows + stashes `session.shopGear`;
-    `bq-gear buy <slot>` buys (equip for gear, `bq-learn` for the scroll). Stock
-    is deterministic per `(NS.game.seed() ^ Math.floor(Date.now()/120000))` via
-    `NS.rng.create`, so re-opening shows the SAME stock for the 2-minute bucket,
-    then it rotates. Draws from the exported `generator.WEAPONS/ARMORS/SHIELDS`.
-  - **The countdown is LIVE.** `bg-gear time` registers `terminal.liveCountdown`
-    (a managed `<span>` whose text re-computes every 500ms) instead of a static
-    write WHEN `ctx.io === NS.terminal.io`. The interval ticks ONLY while a
-    script is blocked on read (`awaitingRead`), and `onSubmit` freezes it the
-    moment the player gives input; the next menu redraw registers a fresh one.
-    Note: because it mutates a span's text in place, a self-test that slices the
-    transcript by character offset can desync - assert on STATIC text
-    (`Non-rotating Stock`) not the timer line.
-  - **Empty Enter at the prompt is a no-op** (`"") ;;` in the shop `case`, with
-    `q|Q` the only leave key), so a stray Enter just redraws the menu.
-  - **NON-ROTATING wares number from 7** (healing, `find` 9999, `sudo` 99999,
-    plus feats + heightenings in mastery), under a green `Non-rotating Stock:`
-    header.
+  - **TWO COLUMNS, all rendered by `bq-gear` (JS).** The shop bash is now just
+    `bq-gear fixed <0|1>` (stash this shop's non-rotating wares) then a loop of
+    `bq-gear menu` + read. `bq-gear menu` draws the whole table side by side:
+    LEFT = the 6 ROTATING slots grouped under bold-cyan **Weapons / Armor /
+    Shield / Spells** sub-headers (gp-sorted within each), under a LIVE
+    `Rotating Stock: M:SS` header; RIGHT = the NON-rotating wares (slots 7+,
+    gp-sorted low->high) under a `Non-Rotating Stock` header. The LEFT cell is a
+    TIGHT row (`ROT_NAME_W` 22, so prices pull in) padded to `SHOP_COL` (44); the
+    RIGHT cell is wider (`FIX_NAME_W` 32). Rotating stock is deterministic per
+    `(NS.game.seed() ^ Math.floor(Date.now()/120000))` (`NS.rng.create`), so
+    re-opening shows the SAME stock for the 2-minute bucket; draws from
+    `generator.WEAPONS/ARMORS/SHIELDS`. The non-rotating wares live in
+    `builtins.fixedWares(mastery)` (healing flask, Crown of Sudo always; the
+    find/tree Tomes at 999 + feats + heightenings only in mastery), sorted by
+    price, each carrying an `action` command line.
+  - **`bq-gear buy <slot>`** buys ANY slot: 1-6 = rotating (equip / `bq-learn`
+    the scroll); 7+ = `fixedWares[slot-7]`, deducting the price then running its
+    `action` via `interpreter.runScriptContent` in the shop ctx. A non-number /
+    out-of-range slot just "shrugs" - so the bash `case` is only `s|S`, `q|Q`,
+    `"")` (Enter redraws), and `*) bq-gear buy "$CH"`.
+  - **The header countdown is LIVE.** `bq-gear menu` registers
+    `terminal.liveCountdown(hdrFn)` where `hdrFn` returns the WHOLE header line
+    (`Rotating Stock: M:SS` padded + `Non-Rotating Stock`), so only `M:SS` ticks.
+    The interval ticks ONLY while a script is blocked on read (`awaitingRead`);
+    input freezes it; the next `bq-gear menu` redraw re-registers it. Because the
+    span mutates in place, a self-test slicing the transcript by char offset can
+    desync - assert on STATIC text (`Non-Rotating Stock`, `+N AC`) not the timer.
+  - **The prompt row** is the `(S)ell / (Q)uit Shop` line, then `Gold: $GOLD gp`
+    on its own line, then a `Select Choice:` prompt. Empty Enter redraws.
   - **Table layout:** `builtins.shopRow(key, name, price)` (exported) formats an
-    aligned, coloured row (bright-yellow typeable slot key, bold Title-Cased
-    name, bright-green price, real ESC bytes). Both `bq-gear` (JS `io.write`) and
-    the baked fixed rows use it; the fixed rows are **single-quoted** bash echos
-    so a label's `$()` / `*` / `?` / `|` stay literal.
+    aligned, coloured row (bright-yellow slot key, bold Title-Cased name,
+    bright-green price, real ESC bytes, 50 visible cols). Both columns use it;
+    blank left cells are `rpad('', 50)` so the right column stays aligned.
   - **Selling** goes through `bq-sell <item>`: a `GEM_VALUE` table (gems vary -
     ruby 50, diamond 60, agate 6...), gear at half its `gp`, potions 8, misc 5;
     the `amulet` is unsellable.
@@ -404,11 +426,17 @@ menu main`.
     room. `meta.sudoRoom`/`sudoExe`/`throneRoom` carry the chosen paths and
     `game.tmInfo()` exposes them (the self-test navigates by them, never by a
     literal path). `enterTotality` rolls a fresh `seed` each time, so the layout
-    changes every delve, and `game.bannerTotality` auto-prints the GOAL + the
-    3-step path to root on entry (the player stays at `~/entrance`, where
-    `./stairs` left them) PLUS a red death warning that points at Save/Load Quest
-    (TM death wipes gear + restarts fresh; a loaded save becomes the restart
-    point) with a save-scumming wink.
+    changes every delve. The standard dirs are also filled with believable
+    command binaries (`/bin /usr/bin /sbin /lib ...`, empty exec files via a
+    `bins()` helper - a `/bin/bash` file is safe because the interpreter resolves
+    the `$SHELL` death-sentinel by NAME before touching any file) and config
+    files (`/etc/*`, `/proc/*`, `/dev/*`, `/var/log/*`), so the system reads like
+    a real Ubuntu box, not empty folders. `game.tmBriefing(write)` is the shared
+    goal+steps+death-warning text: `bannerTotality` prints it on entry (player
+    stays at `~/entrance`), and `printQuest` REPRINTS the whole thing for `quest`
+    so the rules can be re-read any time. The death warning is red and points at
+    Save/Load Quest (TM death wipes gear + restarts fresh; a loaded save becomes
+    the restart point) with a save-scumming wink.
 - [src/rng.js](src/rng.js) + [src/generator.js](src/generator.js) - R18
   procedural dungeons (inspired by Rogue, `w:\tools\reference\rogue`). `rng.js` is a
   seeded mulberry32 (deterministic - same seed => same dungeon, the basis for
@@ -516,10 +544,15 @@ menu main`.
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
 - **Menu rows (top to bottom, NO dividers):** `New Quest`, `Play Bashcrawl
-  Quest`, `Save/Load Quest` (flyout), `Show Quest`, `Show Status`, `Bestiary`,
-  `Download History` (R23: saves the numbered command history as a `.txt` for
-  faculty grading), `Settings` (flyout), `Getting Started`, `Docs`, `About`
-  (user 2026-06-10).
+  Quest`, `Save/Load Quest` (flyout), `CLI` (flyout), `Bestiary`, `Settings`
+  (flyout), `Getting Started`, `Docs`, `About` (user 2026-06-10). `Bestiary`
+  only shows once a foe has been catalogued (`syncBestiaryEntry`, on menu open).
+- **CLI is a flyout submenu** holding the in-game-command actions: `Show Status`
+  (`status`), `Show Quest` (`quest`), `Download History` (`history`, R23: saves
+  the numbered command history as a `.txt` for faculty grading). Each row shows
+  the underlying command as a muted monospace hint (`.bq-menu-cmd`, on a
+  `.bq-menu-cli` flex row). `download-history` still downloads the file; the
+  others run the command via `game.runCommand` (user 2026-06-11).
 - **Save/Load Quest is a flyout submenu** (R15, like Settings, opens LEFT) with
   `Save Quest` / `Load Quest`. **Save Quest** packs the whole run into one
   gzip+base64url quest code and offers it two ways: a **Download CSV** button

@@ -438,8 +438,8 @@
   function lpad(s, n) { s = String(s); while (s.length < n) s = ' ' + s; return s; }
   function capW(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function titleCase(s) { return String(s).split(/[\s-]+/).filter(Boolean).map(capW).join(' '); }
-  function shopRow(key, name, price) {
-    var k = lpad(key, 2), nm = rpad(name, 34);
+  function shopRow(key, name, price, nameW) {
+    var k = lpad(key, 2), nm = rpad(name, nameW || 34);
     var pr = (price != null && price !== '') ? lpad(price + ' gp', 9) : '';
     return '   \x1b[1;33m' + k + '\x1b[0m  \x1b[1m' + nm + '\x1b[0m\x1b[1;32m' + pr + '\x1b[0m';
   }
@@ -453,7 +453,8 @@
     var seed = (NS.game && NS.game.seed) ? (NS.game.seed() >>> 0) : 0;
     var bucket = Math.floor(Date.now() / ROT_MS);
     var rng = NS.rng.create((seed ^ bucket) >>> 0);
-    var ws = rng.shuffle(W.slice()).slice(0, 2), as = rng.shuffle(A.slice()).slice(0, 2), sh = rng.pick(H);
+    var byGp = function (a, b) { return (a.gp || 0) - (b.gp || 0); };   // cheapest first, within each category
+    var ws = rng.shuffle(W.slice()).slice(0, 2).sort(byGp), as = rng.shuffle(A.slice()).slice(0, 2).sort(byGp), sh = rng.pick(H);
     var gear = [];
     ws.forEach(function (w) { gear.push({ kind: 'gear', name: w.n, label: titleCase(w.n) + ' (' + w.d + 'd' + w.s + ')', gp: w.gp, equip: ['weapon', w.n, w.d, w.s, w.b, w.h] }); });
     as.forEach(function (a) { gear.push({ kind: 'gear', name: a.n, label: titleCase(a.n) + ' (+' + a.ac + ' AC)', gp: a.gp, equip: ['armor', a.n, a.ac] }); });
@@ -462,35 +463,104 @@
     gear.push({ kind: 'scroll', name: sp, label: 'Scroll of ' + capW(sp), gp: 40 + rng.range(0, 60), spell: sp });
     return gear;
   }
-  // hidden hook:  bq-gear time  prints the green "Rotating Stock: M:SS" header;
-  //  bq-gear  renders the rotating table;  bq-gear buy <slot>  purchases.
-  function gearB(ctx, args) {
-    if (args[0] === 'time') {
-      var timerText = function () {
-        var left = ROT_MS - (Date.now() % ROT_MS), sec = Math.ceil(left / 1000), mm = Math.floor(sec / 60), ss = sec % 60;
-        return 'Rotating Stock: ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
-      };
-      // a LIVE countdown when this is the real terminal (it ticks while the
-      // shop waits for input); plain green text otherwise (captured/scripts).
-      if (NS.terminal && NS.terminal.liveCountdown && ctx.io === NS.terminal.io) NS.terminal.liveCountdown(timerText);
-      else ctx.io.write('\x1b[1;32m' + timerText() + '\x1b[0m\n');
-      return 0;
+  // The NON-rotating shop wares (slots 7+), defined here in JS (not baked in the
+  // shop bash) so bq-gear can render them in the RIGHT column beside the rotating
+  // stock. Each carries an `action` (a command line bq-gear buy runs in the shop
+  // ctx). The Crown of Sudo is always offered; the rest only in Spell-Mastery.
+  function fixedWares(mastery) {
+    var w = [
+      { label: 'Healing Flask (+8 HP)', price: 12, action: 'bq-take healing-flask 8 0 "You uncork the healing flask and drink. Warmth floods back."' },
+      { label: 'Crown of Sudo', price: 99999, action: 'bq-sudoer; bq-learn sudo' }
+    ];
+    if (mastery) {
+      w.push({ label: 'Tome of Find (map search)', price: 999, action: 'bq-learn find' });
+      w.push({ label: 'Tome of Tree (map view)', price: 999, action: 'bq-learn tree' });
+      [['The Pipe |', 50, 'pipe'], ['Chaining && ||', 40, 'chain'], ['Redirection > >> <', 60, 'redirect'],
+       ['Command Substitution $()', 80, 'cmdsub'], ['Globbing * ?', 30, 'glob']].forEach(function (f) {
+        w.push({ label: 'Feat: ' + f[0], price: f[1], action: 'bq-feat ' + f[2] });
+      });
+      [['ls', 'l', 25], ['ls', 'a', 25], ['grep', 'i', 20], ['grep', 'n', 20], ['find', 'type', 30], ['sed', 'i', 35]].forEach(function (h) {
+        w.push({ label: 'Heighten ' + h[0] + ' -' + h[1], price: h[2], action: 'bq-heighten ' + h[0] + ' ' + h[1] });
+      });
     }
+    w.sort(function (a, b) { return a.price - b.price; });   // non-rotating: cheapest first
+    return w;
+  }
+  // Two-column geometry: a TIGHT rotating cell (short names, prices pulled in) on
+  // the left padded to SHOP_COL, a wider non-rotating cell on the right.
+  var ROT_NAME_W = 22, FIX_NAME_W = 32;
+  var SHOP_COL = 44, ROT_ROW_W = 16 + ROT_NAME_W;   // 16 = lead(3)+key(2)+gap(2)+price(9)
+  // hidden hook for the shop:
+  //   bq-gear fixed <0|1>  stashes the non-rotating wares (mastery flag)
+  //   bq-gear menu         renders the TWO-column table (rotating left + live timer, fixed right)
+  //   bq-gear buy <slot>   buys slot 1-6 (rotating) or 7+ (fixed); shrugs at anything else
+  async function gearB(ctx, args) {
+    if (args[0] === 'fixed') { NS.state.session.shopFixed = fixedWares(args[1] === '1'); return 0; }
     var gear = currentGear();
     NS.state.session.shopGear = gear;
+    var fixed = NS.state.session.shopFixed || [];
+
     if (args[0] === 'buy') {
-      var g = gear[(parseInt(args[1], 10) || 0) - 1];
-      if (!g) return 1;
-      var gold = parseInt(ctx.env.GOLD, 10) || 0;
-      if (gold < g.gp) { ctx.io.write('You cannot afford the ' + g.label + ' (' + g.gp + ' gp; you have ' + gold + ').\n'); return 0; }
-      ctx.env.GOLD = String(gold - g.gp);
-      if (g.kind === 'scroll') { learnB(ctx, [g.spell]); }
-      else { equipB(ctx, g.equip); if (!NS.state.hasItem(g.name)) ctx.env.I = g.name + ',' + (ctx.env.I || ''); }
-      ctx.io.write('Bought the ' + g.label + ' for ' + g.gp + ' gp.  (' + ctx.env.GOLD + ' gp left.)\n');
+      var slot = parseInt(args[1], 10);
+      if (isNaN(slot) || slot < 1) { ctx.io.write('The shopkeeper shrugs.\n'); return 0; }
+      if (slot <= gear.length) {                                    // rotating stock
+        var g = gear[slot - 1];
+        var gold = parseInt(ctx.env.GOLD, 10) || 0;
+        if (gold < g.gp) { ctx.io.write('You cannot afford the ' + g.label + ' (' + g.gp + ' gp; you have ' + gold + ').\n'); return 0; }
+        ctx.env.GOLD = String(gold - g.gp);
+        if (g.kind === 'scroll') { learnB(ctx, [g.spell]); }
+        else { equipB(ctx, g.equip); if (!NS.state.hasItem(g.name)) ctx.env.I = g.name + ',' + (ctx.env.I || ''); }
+        ctx.io.write('Bought the ' + g.label + ' for ' + g.gp + ' gp.  (' + ctx.env.GOLD + ' gp left.)\n');
+        NS.state.emit();
+        return 0;
+      }
+      var fw = fixed[slot - 7];                                     // non-rotating stock
+      if (!fw) { ctx.io.write('The shopkeeper shrugs.\n'); return 0; }
+      var gold2 = parseInt(ctx.env.GOLD, 10) || 0;
+      if (gold2 < fw.price) { ctx.io.write('You cannot afford that (' + fw.price + ' gp; you have ' + gold2 + ').\n'); return 0; }
+      ctx.env.GOLD = String(gold2 - fw.price);
+      await NS.interpreter.runScriptContent(fw.action, ctx, 'shop', []);   // apply the ware in the shop ctx
+      ctx.io.write('Bought for ' + fw.price + ' gp.  (' + ctx.env.GOLD + ' gp left.)\n');
       NS.state.emit();
       return 0;
     }
-    for (var i = 0; i < gear.length; i++) ctx.io.write(shopRow(String(i + 1), gear[i].label, gear[i].gp) + '\n');
+
+    if (args[0] === 'menu') {
+      // header: a LIVE green line carrying BOTH column headers (only M:SS ticks).
+      var hdrFn = function () {
+        var left = ROT_MS - (Date.now() % ROT_MS), sec = Math.ceil(left / 1000), mm = Math.floor(sec / 60), ss = sec % 60;
+        return rpad('Rotating Stock: ' + mm + ':' + (ss < 10 ? '0' : '') + ss, SHOP_COL) + 'Non-Rotating Stock';
+      };
+      if (NS.terminal && NS.terminal.liveCountdown && ctx.io === NS.terminal.io) NS.terminal.liveCountdown(hdrFn);
+      else ctx.io.write('\x1b[1;32m' + hdrFn() + '\x1b[0m\n');
+      // LEFT: rotating stock grouped by category (each already gp-sorted), with a
+      // bold-cyan sub-header per group. RIGHT: non-rotating stock (gp-sorted).
+      var hdrCell = function (t) { return '\x1b[1;36m' + t + '\x1b[0m' + rpad('', Math.max(0, SHOP_COL - t.length)); };
+      var rotCell = function (slot, g) { return shopRow(String(slot), g.label, g.gp, ROT_NAME_W) + rpad('', SHOP_COL - ROT_ROW_W); };
+      var cats = [
+        ['Weapons', function (g) { return g.equip && g.equip[0] === 'weapon'; }],
+        ['Armor', function (g) { return g.equip && g.equip[0] === 'armor'; }],
+        ['Shield', function (g) { return g.equip && g.equip[0] === 'shield'; }],
+        ['Spells', function (g) { return g.kind === 'scroll'; }]
+      ];
+      var leftLines = [];
+      cats.forEach(function (c) {
+        var items = [];
+        for (var k = 0; k < gear.length; k++) if (c[1](gear[k])) items.push({ slot: k + 1, g: gear[k] });
+        if (!items.length) return;
+        if (leftLines.length) leftLines.push(rpad('', SHOP_COL));   // a blank line between categories
+        leftLines.push(hdrCell(c[0]));
+        items.forEach(function (x) { leftLines.push(rotCell(x.slot, x.g)); });
+      });
+      var rightLines = fixed.map(function (fw, i) { return shopRow(String(i + 7), fw.label, fw.price, FIX_NAME_W); });
+      var rows = Math.max(leftLines.length, rightLines.length);
+      for (var i = 0; i < rows; i++) {
+        ctx.io.write((i < leftLines.length ? leftLines[i] : rpad('', SHOP_COL)) + (i < rightLines.length ? rightLines[i] : '') + '\n');
+      }
+      return 0;
+    }
+    // legacy: bare bq-gear renders just the rotating rows
+    for (var j = 0; j < gear.length; j++) ctx.io.write(shopRow(String(j + 1), gear[j].label, gear[j].gp) + '\n');
     return 0;
   }
   // remove an item from the pack and credit `price` gold.

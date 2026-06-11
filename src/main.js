@@ -36,7 +36,8 @@
     NS.hud.init();
 
     // Default adventure: a fresh random dungeon - playable with no network.
-    NS.game.newRandom({});
+    // Spell Mastery defaults ON (the header badge can toggle it live).
+    NS.game.newRandom({ mastery: true });
 
     // R15: a shared `?save=` link restores that exact run over the fresh boot.
     var sm = (location.search || '').match(/[?&]save=([^&#]+)/);
