@@ -77,6 +77,14 @@ menu main`.
   Resolution order: shell function -> builtin -> `./path` script -> coreutil ->
   127. Control flow uses thrown signals `{__ctl:'exit'|'return'|'break'|
   'continue'|'reset'}`. `runLine` (terminal) and `runCaptured` (command sub).
+  **D1 background jobs:** `execList` honours a list item's `&` separator -
+  `startBackground` runs it in a subshell-isolated child ctx (env does NOT leak,
+  bash-faithful) WITHOUT awaiting, so the prompt/script continues at once; a
+  `[N]+ Done` prints on completion. `jobs`/`wait` builtins use the exported
+  `listJobs`/`waitJobs`. Single-tab caveat: a background `read` would fight the
+  foreground for keystrokes - keep background jobs to timers/output, and have
+  game mechanics that must alter the player use a `bq-*` builtin (direct state),
+  not subshell env.
 - [src/builtins.js](src/builtins.js) / [src/coreutils.js](src/coreutils.js) -
   shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
   `history` (R23) reads the terminal's session history; `man` (R4) prints
@@ -144,12 +152,14 @@ menu main`.
   - **R42 flags** (grep `-i/-n/-v/-o/-c/-r/-E`, ls `-l/-a/-A/-R/-h`, find
     `-type/-maxdepth/-exec`, sed `-i`) are gated in coreutils `gateFlags(ctx,
     cmd, args)` keyed on `ctx.interactive && session.gated && !state.hasHeighten`.
-  - **R30 map-reveal SPELLS:** bare `find` and `tree` are gated by
-    `coreutils.gateSpell(ctx, cmd)` (same `ctx.interactive && session.gated`
-    guard) UNTIL they are in `session.spells` - they lay the whole dungeon (and
-    hidden `.shrine`/`.deck`/dotfiles) bare, so in mastery you EARN them. Learn
-    via a spellstone or the shop's `Tome of Find`/`Tome of Tree`. Non-mastery and
-    scripts are unaffected (the spellbook is never a hard gate outside mastery).
+  - **R30/R51 map-reveal SPELLS:** in mastery, an UNLEARNED `find`/`tree` runs an
+    APPRENTICE form (not a refusal): `coreutils.spellApprentice(ctx, cmd)` (same
+    `ctx.interactive && session.gated && !session.spells[cmd]` guard) makes find
+    stop at, and tree mark `[unexplored]`, any dir NOT in `game.discoveredList()`
+    (a `discoveredSet()`), so you see only rooms you have visited - not the whole
+    maze or its hidden `.shrine`/`.deck`/dotfiles - plus a dim `apprenticeNote`.
+    Learning (spellstone / `Tome of Find`/`Tome of Tree`) upgrades to the full
+    whole-map version. Non-mastery + scripts always get the full version.
   - Ownership lives in `session.feats` (R43 keys: pipe/chain/redirect/cmdsub/
     glob) and `session.heightenings` (R42 keys `cmd:flag`), granted by `bq-feat`
     / `bq-heighten` (the shop calls these). `state.hasFeat`/`hasHeighten`

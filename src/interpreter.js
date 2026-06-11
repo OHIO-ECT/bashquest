@@ -36,6 +36,34 @@
     };
   }
 
+  // ── D1: backgrounded jobs (`cmd &`) ─────────────────────────────────────
+  // A backgrounded list item runs in a subshell-isolated child ctx (bash
+  // semantics: its env/exports do NOT leak to the parent) and is NOT awaited, so
+  // the prompt/script continues immediately. Its writes interleave into the
+  // terminal above the prompt; a "[N]+ Done" notice prints on completion. NOTE:
+  // a single-tab REPL has ONE input channel, so a background job that `read`s
+  // would fight the foreground for keystrokes - keep background jobs to timers/
+  // output (`sleep`, echo loops); game mechanics that must alter the player use a
+  // `bq-*` builtin (which touches state directly), not env in a subshell.
+  var bgJobs = [], bgCounter = 0;
+  function startBackground(node, ctx) {
+    var id = ++bgCounter;
+    var job = { id: id, done: false };
+    bgJobs.push(job);
+    ctx.io.write('[' + id + '] started in the background\n');
+    job.promise = Promise.resolve()
+      .then(function () { return exec(node, childCtx(ctx, { env: shallowEnv(ctx.env) })); })
+      .catch(function (e) { if (e && e.__ctl === 'reset') throw e; /* a backgrounded death/error is swallowed */ })
+      .then(function () {
+        job.done = true;
+        var i = bgJobs.indexOf(job); if (i >= 0) bgJobs.splice(i, 1);
+        if (ctx.io && ctx.io.write) ctx.io.write('[' + id + ']+  Done\n');
+      });
+    return job.promise;
+  }
+  function listJobs() { return bgJobs.filter(function (j) { return !j.done; }); }
+  function waitJobs() { return Promise.all(bgJobs.map(function (j) { return j.promise; })); }
+
   // ── dispatch ──────────────────────────────────────────────────────────
   async function exec(node, ctx) {
     if (!node) return 0;
@@ -60,8 +88,14 @@
   async function execList(node, ctx) {
     var status = 0;
     for (var i = 0; i < node.items.length; i++) {
-      status = await execAndOr(node.items[i].node, ctx);
-      ctx.status = status;
+      var item = node.items[i];
+      if (item.sep === '&') {                 // D1: background it, do not await
+        startBackground(item.node, ctx);
+        status = 0; ctx.status = 0;
+      } else {
+        status = await execAndOr(item.node, ctx);
+        ctx.status = status;
+      }
     }
     return status;
   }
@@ -405,6 +439,7 @@
     runCaptured: runCaptured,
     runScriptContent: runScript,
     captureIO: captureIO,
-    exec: exec
+    exec: exec,
+    listJobs: listJobs, waitJobs: waitJobs   // D1: background jobs (`jobs`/`wait` builtins)
   };
 })(window.bashquest = window.bashquest || {});

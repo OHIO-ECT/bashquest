@@ -748,8 +748,21 @@
     return 0;
   }
 
+  // D1: background-job builtins. `jobs` lists running `&` jobs; `wait` blocks
+  // until they all finish.
+  function jobsB(ctx) {
+    var jobs = (NS.interpreter && NS.interpreter.listJobs) ? NS.interpreter.listJobs() : [];
+    jobs.forEach(function (j) { ctx.io.write('[' + j.id + ']+  Running\n'); });
+    return 0;
+  }
+  async function waitB(ctx) {
+    if (NS.interpreter && NS.interpreter.waitJobs) await NS.interpreter.waitJobs();
+    return 0;
+  }
+
   var table = {
     cd: cd, pwd: pwd, export: exportB, unset: unsetB, set: setB, declare: declareB, local: declareB,
+    jobs: jobsB, wait: waitB,
     alias: aliasB, unalias: unaliasB,
     echo: echo, printf: printf, read: readB,
     let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,

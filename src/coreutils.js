@@ -85,19 +85,22 @@
     }
     return false;
   }
-  // R30/R42: in Spell-Mastery mode the two "see the whole map" spells (find,
-  // tree) reveal far too much to wield untrained, so they must be in the
-  // spellbook (learned from a spellstone or a shop Tome) before they run
-  // INTERACTIVELY. Scripts and non-mastery dungeons are unaffected (the
-  // spellbook is never a hard gate outside mastery).
-  function gateSpell(ctx, cmd) {
-    if (!ctx.interactive || !NS.state.session.gated) return false;
-    if ((NS.state.session.spells || {})[cmd]) return false;
-    var Tome = 'Tome of ' + cmd.charAt(0).toUpperCase() + cmd.slice(1);
-    err(ctx, '\x1b[1;33mThe spell  ' + cmd + '  is not yet in your spellbook.\x1b[0m\n' +
-      'It lays the whole dungeon bare, so you must learn it first - find a spellstone,\n' +
-      'or buy the ' + Tome + ' at the shop ( ./shop ).\n');
-    return true;
+  // R30/R42/R51: in Spell-Mastery mode the two "see the whole map" spells (find,
+  // tree) run in an APPRENTICE form until learned (spellstone / shop Tome) - they
+  // reveal only rooms you have ALREADY visited, not the whole unexplored maze (or
+  // its hidden rooms). Scripts and non-mastery dungeons always get the full,
+  // whole-map version (the spellbook is never a hard gate outside mastery).
+  function spellApprentice(ctx, cmd) {
+    return !!(ctx.interactive && NS.state.session.gated && !(NS.state.session.spells || {})[cmd]);
+  }
+  function discoveredSet() {
+    var d = {};
+    ((NS.game && NS.game.discoveredList) ? NS.game.discoveredList() : []).forEach(function (p) { d[p] = true; });
+    return d;
+  }
+  function apprenticeNote(cmd) {
+    return '\x1b[2m(apprentice ' + cmd + ': you see only rooms you have explored - learn the full spell ' +
+      '(a spellstone, or a Tome at  ./shop ) to reveal the rest)\x1b[0m\n';
   }
 
   function inputText(ctx, files) {
@@ -508,8 +511,8 @@
 
   // ── find ────────────────────────────────────────────────────────────────
   function find(ctx, args) {
-    if (gateSpell(ctx, 'find')) return 2;                      // R30/R42: a map-reveal spell, gated in mastery
     if (gateFlags(ctx, 'find', args)) return 2;                // R42
+    var appr = spellApprentice(ctx, 'find'), disc = appr ? discoveredSet() : null;   // R51
     var roots = [], namePat = null, typeFilter = null, i = 0;
     for (; i < args.length; i++) {
       var a = args[i];
@@ -525,45 +528,50 @@
     roots.forEach(function (root) {
       var r = NS.vfs.resolve(root, co());
       if (!r.ok) { err(ctx, 'find: \'' + root + '\': No such file or directory\n'); return; }
-      walk(root, r.node);
+      walk(root, NS.vfs.pathOf(r.parts), r.node);
     });
     function typeOk(node) { if (!typeFilter) return true; if (typeFilter === 'f') return NS.vfs.isFile(node); if (typeFilter === 'd') return NS.vfs.isDir(node); if (typeFilter === 'l') return NS.vfs.isLink(node); return true; }
-    function walk(path, node) {
+    function walk(path, abs, node) {
       var name = U.basename(path);
       if ((!re || re.test(name)) && typeOk(node)) results.push(path);
       if (NS.vfs.isDir(node)) {
         if (!NS.vfs.canAccess(node, 'r')) { err(ctx, "find: '" + path + "': Permission denied\n"); return; }   // R28: don't peek inside locked dirs
+        if (appr && !disc[abs]) return;     // R51 apprentice: do not peer into rooms you have not visited
         var ch = node.children, keys = Object.keys(ch).sort();
-        keys.forEach(function (k) { walk(path === '/' ? '/' + k : path + '/' + k, ch[k]); });
+        keys.forEach(function (k) { walk(path === '/' ? '/' + k : path + '/' + k, abs === '/' ? '/' + k : abs + '/' + k, ch[k]); });
       }
     }
     out(ctx, results.join('\n') + (results.length ? '\n' : ''));
+    if (appr) out(ctx, apprenticeNote('find'));
     return 0;
   }
 
   // ── tree ──────────────────────────────────────────────────────────────
   function tree(ctx, args) {
-    if (gateSpell(ctx, 'tree')) return 2;                      // R30/R42: a map-reveal spell, gated in mastery
+    var appr = spellApprentice(ctx, 'tree'), disc = appr ? discoveredSet() : null;   // R51
     var pf = parseFlags(args), classify = !!(pf.flags.F), all = !!(pf.flags.a);
     var root = pf.rest[0] || '.';
     var r = NS.vfs.resolve(root, co());
     if (!r.ok) { err(ctx, root + ' [error opening dir]\n'); return 1; }
     if (NS.vfs.isDir(r.node) && !NS.vfs.canAccess(r.node, 'r')) { out(ctx, root + '  [error opening dir]\n\n0 directories, 0 files\n'); return 1; }   // R28
     var dirs = 0, files = 0, lines2 = [root];
-    function rec(node, prefix) {
+    function rec(node, prefix, abs) {
       if (!NS.vfs.isDir(node)) return;
       var ks = Object.keys(node.children).filter(function (k) { return all || k.charAt(0) !== '.'; }).sort();
       ks.forEach(function (k, idx) {
-        var child = node.children[k], last = idx === ks.length - 1;
+        var child = node.children[k], last = idx === ks.length - 1, childAbs = abs === '/' ? '/' + k : abs + '/' + k;
         var locked = NS.vfs.isDir(child) && !NS.vfs.canAccess(child, 'r');     // R28
-        var label = k + (classify ? (NS.vfs.isDir(child) ? '/' : NS.vfs.isLink(child) ? '@' : NS.vfs.isExec(child) ? '*' : '') : '') + (locked ? '  [error opening dir]' : '');
+        var unseen = appr && NS.vfs.isDir(child) && !disc[childAbs];           // R51: room you have not visited
+        var tag = locked ? '  [error opening dir]' : (unseen ? '  \x1b[2m[unexplored]\x1b[0m' : '');
+        var label = k + (classify ? (NS.vfs.isDir(child) ? '/' : NS.vfs.isLink(child) ? '@' : NS.vfs.isExec(child) ? '*' : '') : '') + tag;
         lines2.push(prefix + (last ? '└── ' : '├── ') + label);
-        if (NS.vfs.isDir(child)) { dirs++; if (!locked) rec(child, prefix + (last ? '    ' : '│   ')); }
+        if (NS.vfs.isDir(child)) { dirs++; if (!locked && !unseen) rec(child, prefix + (last ? '    ' : '│   '), childAbs); }
         else files++;
       });
     }
-    rec(r.node, '');
+    rec(r.node, '', NS.vfs.pathOf(r.parts));
     out(ctx, lines2.join('\n') + '\n\n' + dirs + ' director' + (dirs === 1 ? 'y' : 'ies') + ', ' + files + ' file' + (files === 1 ? '' : 's') + '\n');
+    if (appr) out(ctx, apprenticeNote('tree'));
     return 0;
   }
 

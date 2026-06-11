@@ -220,6 +220,18 @@
     await T.submit('echo -n abc | sha256sum');
     check('sha256', /ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad/.test(outText()));
 
+    // ── D1: backgrounded jobs (`cmd &`, jobs, wait) ─────────────────────
+    var bBg = outText().length;
+    await T.submit('sleep 1 &');                         // returns at once (does NOT block 1s)
+    check('bg-nonblocking', /started in the background/.test(outText().slice(bBg)));
+    var sJobs = await seg('jobs');                       // the sleep is still running
+    check('bg-jobs', /\[\d+\].*Running/.test(sJobs));
+    await T.submit('wait');                              // block until the job finishes
+    check('bg-wait-done', /\]\+  Done/.test(outText()) && NS.interpreter.listJobs().length === 0);
+    // a backgrounded export does NOT leak (subshell), proving isolation
+    await T.submit('unset BGV'); await T.submit('export BGV=1 &'); await T.submit('wait');
+    check('bg-subshell-isolated', !S.session.env.BGV);
+
     // $SHELL game-over reset
     await T.submit('cd ..');
     await T.submit('export PROBE=zzz');
@@ -797,18 +809,20 @@
     var gSudo2 = await seg('sudo whoami');
     check('sudo-granted', /\broot\b/.test(gSudo2.replace('sudo whoami', '')) && S.session.user === 'adventurer');
     // R30/R42: find + tree are "see the whole map" spells, GATED in mastery until
-    // learned (the bare command is refused interactively); learning unlocks them.
-    // (The script-exempt path is the same ctx.interactive mechanism proven by
-    // `script-not-gated` above.)
+    // learned, the bare command runs in an APPRENTICE form (R51): it shows only
+    // rooms already VISITED (here just the entrance), not the whole map, with a
+    // note. Learning upgrades them to the full, whole-map version. (The
+    // script-exempt path is the same ctx.interactive mechanism proven above.)
     var gFind = await seg('find . -name scroll.txt');
-    check('gate-find-blocked', /not yet in your spellbook/.test(gFind) && !/\.\/scroll\.txt/.test(gFind));
+    check('gate-find-apprentice', /apprentice find/.test(gFind) && /\.\/scroll\.txt/.test(gFind) &&
+      (gFind.match(/scroll\.txt/g) || []).length <= 4);   // entrance's scroll (+ echoed cmd), not every room's
     var gTree = await seg('tree');
-    check('gate-tree-blocked', /not yet in your spellbook/.test(gTree) && !/├──|└──/.test(gTree));
+    check('gate-tree-apprentice', /apprentice tree/.test(gTree) && /unexplored/.test(gTree) && /├──|└──/.test(gTree));
     await T.submit('bq-learn find'); await T.submit('bq-learn tree');
-    var gFind2 = await seg('find . -name scroll.txt');
-    check('gate-find-learned', /\.\/scroll\.txt/.test(gFind2) && !/spellbook/.test(gFind2));
+    var gFind2 = await seg('find . -name scroll.txt');   // full: now finds every room's scroll.txt
+    check('gate-find-learned', /\.\/scroll\.txt/.test(gFind2) && !/apprentice/.test(gFind2) && (gFind2.match(/scroll\.txt/g) || []).length > 5);
     var gTree2 = await seg('tree');
-    check('gate-tree-learned', /├──|└──/.test(gTree2));
+    check('gate-tree-learned', /├──|└──/.test(gTree2) && !/apprentice/.test(gTree2) && !/unexplored/.test(gTree2));
 
     // Spell Mastery header BADGE: reflects the delve's mastery (On here), and a
     // click toggles it LIVE - On gates power, Off frees everything immediately.

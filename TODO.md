@@ -7,14 +7,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R51 | "Apprentice" `tree` + `find`. Instead of FULLY gating them in Spell-Mastery (currently bare `tree`/`find` are refused until a Tome/spellstone is learned - `coreutils.gateSpell`), give an apprentice form that runs but only reveals rooms the player has ALREADY visited (`game.discoveredList()`), pruning unexplored branches + hidden `.shrine`/`.deck`/dotfiles. Teaches the commands without spoiling the maze or the secrets. Could be the FREE tier while unlearned (apprentice output + a "learn the full spell to see further" note), with the Tome upgrading to the real, whole-map version. | M | - |
-| R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
+| R52 | A CHASING monster (an opt-in encounter type). It pursues the player from room to room and AUTO-initiates combat when it catches up, forcing a fight; the player can still RUN AWAY (the existing flee), but the monster follows to the new room and attacks again until it (or the player) is dead, or it is shaken in some way. Leans on D1 (background `&` jobs / timers) for the pursuit tick, plus a `bq-*` builtin to move the foe + force combat (state touched directly, since a background subshell's env is isolated). The player must get a ONE-TIME WARNING about this kind of relentless combat before the first such fight begins. | L | - |
 
 ## Deferred (intentionally not now)
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| D1 | Backgrounded `&` jobs + timers (e.g. elevator auto-closing doors). The single-tab REPL makes timed doors hostile, so doors stay open. Revisit only if a genuinely time-based puzzle is wanted. (Foreground `sleep` already works - a real wait capped at 5s, added with R5 for countdown effects.) | L | - |
+| R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
 | D2 | A full bash here-string / array layer (`IFS`, `arr=(...)`, `${arr[*]}`). The interpreter doesn't parse bare array literals; clean-room content avoids them. Add only if a room needs arrays to teach them. | M | - |
 | D3 | WASM / real-bash backend. Against the no-build-step deployment; the JS interpreter is the chosen path. | L | - |
 
@@ -63,6 +62,21 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R51 apprentice `tree` + `find`. In Spell-Mastery, an UNLEARNED `tree`/`find` no
+  longer refuses - it runs an apprentice form that reveals only rooms you have
+  ALREADY visited (`game.discoveredList()`): undiscovered dirs are pruned (find
+  stops at them; tree marks them `[unexplored]`), and a dim note points to the
+  Tome/spellstone for the full whole-map version. Scripts + non-mastery always
+  get the full version (`coreutils.spellApprentice`/`discoveredSet`).
+  (`gate-find-apprentice` / `gate-tree-apprentice` tests.)
+- D1 backgrounded jobs (`cmd &`): `interpreter.execList` honours the `&`
+  separator - the item runs in a subshell-isolated child ctx (env does NOT leak,
+  bash-faithful) and is NOT awaited, so the prompt/script continues at once; a
+  `[N]+ Done` notice prints on completion. New `jobs` (list running) + `wait`
+  (block until done) builtins, backed by `interpreter.listJobs`/`waitJobs`.
+  Single-tab caveat documented (a background `read` would fight the foreground;
+  game mechanics that alter the player use a `bq-*` builtin, not subshell env).
+  (`bg-nonblocking` / `bg-jobs` / `bg-wait-done` / `bg-subshell-isolated` tests.)
 - Spell Mastery overhaul: now **defaults ON** (boot is `newRandom({mastery:true})`).
   A read-only header **"SM" badge** (red on / white off, tooltip) shows the state;
   the live **toggle** moved to **Settings > Spell Mastery** (`game.toggleMastery`).
