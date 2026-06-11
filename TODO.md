@@ -7,7 +7,9 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R52 | A CHASING monster (an opt-in encounter type). It pursues the player from room to room and AUTO-initiates combat when it catches up, forcing a fight; the player can still RUN AWAY (the existing flee), but the monster follows to the new room and attacks again until it (or the player) is dead, or it is shaken in some way. Leans on D1 (background `&` jobs / timers) for the pursuit tick, plus a `bq-*` builtin to move the foe + force combat (state touched directly, since a background subshell's env is isolated). The player must get a ONE-TIME WARNING about this kind of relentless combat before the first such fight begins. | L | - |
+| R54 | A DEV / cheat mode for the author to test the system. A hidden console (a `bq-cheat`/`iddqd`-style builtin, kept out of completion/help/grimoire like the other `bq-*` hooks) with subcommands: `god` (invuln / clamp HP each tick), `heal`, `hp/maxhp/atk/ac/gold/xp/lvl <n>`, `give <item>` (drop into `$I`), `equip <slot> ...`, `learn <spell>` / `learnall`, `tp <path>` (jump to any room, bypassing the cd-seal), `reveal` (mark every room discovered for the minimap), `win <ending>`, `spawn <monster>`, `noclip` (ignore perms), `sudoer`, `mastery on/off`. Gated behind an explicit enable (a key combo, a URL param like `?dev=1`, or a typed unlock) so players do not stumble into it. Touches `state.session`/`vfs` directly. | M | - |
+| R55 | UNDER-PREPARED warning: when the player `cd`s into a room/area too dangerous for their current stats, print a (NON-blocking) caution. The generator already difficulty-bands rooms by floor depth + monster tier (`pickTier`); derive a per-room (or per-floor-landing) "recommended" Lvl / AC / Atk / HP from that band, stash it on the room (meta or a hidden marker), and on entry (hook `builtins.cd` -> `game.visit`) compare it to the player's `$LVL`/`$AC`/`$ATK`/`$MAXHP`. If they fall short by enough, warn in yellow->red ("This deep the dark bites hard - suggested Lvl X / AC Y / Atk +Z; you are Lvl A / AC B / Atk +C. Press on, or fall back to rest and gear up."). Always a warning, never a block; show it once per room (or once when a danger BAND increases). | M | - |
+| R53 | COMMAND-PUZZLE encounters: monsters/challenges defeated by USING the right command(s), not (only) by combat. Generalise the hand-authored one-offs (vault cp/rm/mv, forge mv, gate `ln -s`, relay base64/sha256, tome grep/find/tree) into a reusable, procedurally-placeable family that each teach a tool: e.g. a foe whose weakness you must `grep` from a scroll then name; a sealed horror you `chmod`/`chown` into harmlessness; a hydra you must `sort`/`uniq`/`wc` to count its heads; a corrupted guardian you `sed`-rewrite; a lock you `cut`/`tr`/`rev` a key out of; a beast you `kill <pid>` from a `ps`-style list. Each: a scroll teaching the command, a `bq-*` check that verifies the player did it, a reward. Wire a few into the generator (like the trial/relay) so they recur. | L | - |
 
 ## Deferred (intentionally not now)
 
@@ -62,6 +64,16 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R52 chasing "stalker" - an OPT-IN relentless hunter. A generated `den` (dead
+  end, floor 2+) holds a sleeping `prowler`; running it WARNS + confirms (y/N),
+  then wakes it (`session.stalker`) and launches a background `&` pursuit loop
+  (D1): `while bq-stalk active; do sleep 4; bq-stalk hunt; done &`. Each tick the
+  `bq-stalk` builtin moves the prowler file into the player's room (the chase) or,
+  if they held still, strikes on its own; running `./prowler` where it has caught
+  you is a JS d20 fight (`bq-stalk fight`) - flee and the hunt resumes, slay it
+  for a carcass + XP. All HP changes go through `NS.state.session.env` directly
+  (the bg loop's subshell env is isolated). Cleared on death/reset.
+  (`stalker-generated`/`-warns`/`-wakes`/`-bites`/`-chases`/`-slain` tests.)
 - R51 apprentice `tree` + `find`. In Spell-Mastery, an UNLEARNED `tree`/`find` no
   longer refuses - it runs an apprentice form that reveals only rooms you have
   ALREADY visited (`game.discoveredList()`): undiscovered dirs are pruned (find

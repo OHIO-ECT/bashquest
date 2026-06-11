@@ -62,6 +62,7 @@
     heightenings: {},    // R42: owned command power-flags, keyed "cmd:flag"
     sudoer: false,       // R41: bought  sudo  at the shop (run one command as root)
     totality: false,     // R44: Totality Mode is active (unseals `cd /` + the wider Ubuntu world)
+    stalker: null,       // R52: the awoken chasing hunter ({active,name,ac,max,cur,th,dmg,xp,room,fighting,script})
     listeners: []
   };
 
@@ -83,6 +84,7 @@
     session.heightenings = {};
     session.sudoer = false;
     session.totality = false;       // R44: re-applied per dungeon by game.afterLoad
+    session.stalker = null;         // R52: the hunt does not survive a death/reset
     session.generation++;
     // history is deliberately preserved across a reset (it lives in the terminal too)
     emit();

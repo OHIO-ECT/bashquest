@@ -748,6 +748,97 @@
     return 0;
   }
 
+  // ── R52: the chasing "stalker" (an opt-in relentless hunter) ─────────────
+  // State lives in session.stalker; the pursuit ticks from a background `&` loop
+  // (D1). ALL player-HP changes go through NS.state.session.env directly - the
+  // bg loop runs in a subshell, so its ctx.env is an isolated copy that would NOT
+  // persist. `bq-stalk`: active|wake|hunt|fight (the `prowler` lair file calls it).
+  function stkRint(n) { return Math.floor(Math.random() * n); }
+  function stkSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function stalkerDeath(ctx, st, msg) {
+    ctx.io.write('\n\x1b[1;31m' + msg + '\x1b[0m\n');
+    NS.state.session.stalker = null;
+    if (NS.game && NS.game.reset) NS.game.reset();     // game-over: reseed + restart
+  }
+  function stalkerKill(ctx, st) {
+    ctx.io.write('\x1b[1;33mThe ' + st.name + ' folds into the dark and does not rise. The hunt is over.\x1b[0m\n');
+    xpB(ctx, [String(st.xp || 50)]);                   // R39 XP for the kill
+    NS.vfs.writeFile(st.room + '/carcass', 'Here lies the ' + st.name + ' (stalker). The hunt ended by your hand.\n', { exec: false });
+    NS.vfs.rm(st.room + '/prowler', { force: true });
+    NS.state.session.stalker = null;
+    NS.state.emit();
+  }
+  async function stalkerFight(ctx, st) {
+    var E = NS.state.session.env;
+    var GRN = '\x1b[1;32m', RED = '\x1b[1;31m', CYN = '\x1b[36m', DIM = '\x1b[2m', YEL = '\x1b[1;33m', RST = '\x1b[0m';
+    st.fighting = true;
+    ctx.io.write(DIM + 'You round on the ' + st.name + ' (stalker). Steel meets shadow.' + RST + '\n');
+    var auto = false;
+    while (NS.state.session.stalker && st.active) {
+      var hp = parseInt(E.HP, 10) || 0, maxhp = parseInt(E.MAXHP, 10) || hp;
+      var atk = (parseInt(E.ATK, 10) || 0) + (parseInt(E.WHIT, 10) || 0), ac = parseInt(E.AC, 10) || 10;
+      ctx.io.write(DIM + 'AC ' + RST + (parseInt(E.AC, 10) || 10) + DIM + ', HP ' + RST + GRN + hp + '/' + maxhp + RST + DIM + '     -     ' + st.name + ' AC ' + st.ac + ', HP ' + RST + RED + st.cur + '/' + st.max + RST + '\n');
+      var swing;
+      if (auto) { ctx.io.write('  ' + DIM + '(auto-attacking...)' + RST + '\n'); await stkSleep(400); swing = ''; }
+      else { ctx.io.write('Attack ' + st.name + '   ' + GRN + '[Enter]' + RST + ' = ' + (E.WEAPON || 'unarmed') + ', ' + CYN + 'auto' + RST + ', ' + RED + 'run' + RST + ': '); swing = await ctx.io.readLine(); }
+      if (/^(run|r|flee)$/i.test(String(swing))) { st.fighting = false; ctx.io.write(YEL + 'You break away into the dark. The ' + st.name + ' will keep coming.' + RST + '\n'); return 0; }
+      if (/^(auto|a)$/i.test(String(swing))) { auto = true; ctx.io.write(YEL + 'You commit - trading blows until one of you falls.' + RST + '\n'); }
+      var wd = parseInt(E.WDICE, 10) || 1, ws = parseInt(E.WSIDES, 10) || 3, wb = parseInt(E.WBONUS, 10) || 0;
+      var roll = stkRint(20) + 1, total = roll + atk;
+      if (total >= st.ac) {
+        var hit = 0; for (var d = 0; d < wd; d++) hit += stkRint(ws) + 1; hit += wb;
+        st.cur -= hit; NS.state.emit();
+        ctx.io.write('You roll ' + CYN + 'd20=' + roll + RST + ' +' + atk + ' = ' + total + ' vs AC ' + st.ac + '  ' + GRN + '->  HIT for ' + hit + '!' + RST + '\n');
+      } else { ctx.io.write('You roll ' + CYN + 'd20=' + roll + RST + ' +' + atk + ' = ' + total + ' vs AC ' + st.ac + '  ' + DIM + '->  miss.' + RST + '\n'); }
+      if (st.cur <= 0) { ctx.io.write('\n'); stalkerKill(ctx, st); return 0; }
+      var mroll = stkRint(20) + 1, mtotal = mroll + st.th;
+      if (mtotal >= ac) {
+        var wound = stkRint(st.dmg) + 1, nhp = (parseInt(E.HP, 10) || 0) - wound;
+        ctx.io.write('The ' + st.name + ' rolls ' + CYN + 'd20=' + mroll + RST + ' +' + st.th + ' = ' + mtotal + ' vs your AC ' + ac + '  ' + RED + '->  HIT for ' + wound + '!' + RST + '\n');
+        if (nhp <= 0) { E.HP = String(nhp); st.fighting = false; stalkerDeath(ctx, st, 'The ' + st.name + ' tears you down. The dark claims you...'); return 0; }
+        E.HP = String(nhp); NS.state.emit();
+      } else { ctx.io.write('The ' + st.name + ' rolls ' + CYN + 'd20=' + mroll + RST + ' +' + st.th + ' = ' + mtotal + ' vs your AC ' + ac + '  ' + DIM + '->  miss.' + RST + '\n'); }
+    }
+    st.fighting = false;
+    return 0;
+  }
+  async function stalkerB(ctx, args) {
+    var sub = args[0], S = NS.state.session, E = S.env;
+    if (sub === 'active' || sub === 'alive') { return (S.stalker && S.stalker.active) ? 0 : 1; }
+    if (sub === 'wake') {
+      var here = NS.vfs.readFile(S.cwd + '/prowler', { cwd: S.cwd });
+      S.stalker = {
+        active: true, name: args[1] || 'Stalker', type: 'stalker',
+        ac: parseInt(args[2], 10) || 13, max: parseInt(args[3], 10) || 20, cur: parseInt(args[3], 10) || 20,
+        th: parseInt(args[4], 10) || 3, dmg: parseInt(args[5], 10) || 5, xp: parseInt(args[6], 10) || 60,
+        room: S.cwd, fighting: false, script: here.ok ? here.content : ''
+      };
+      if (NS.terminal && NS.terminal.noteHistory) NS.terminal.noteHistory('woke a hunter - the chase has begun');
+      NS.state.emit();
+      return 0;
+    }
+    if (!S.stalker || !S.stalker.active) return 1;
+    var st = S.stalker;
+    if (sub === 'hunt') {
+      if (st.fighting) return 0;                     // paused during a face-to-face fight
+      if (st.room !== S.cwd) {                       // it pads into the room behind you
+        NS.vfs.rm(st.room + '/prowler', { force: true });
+        NS.vfs.writeFile(S.cwd + '/prowler', st.script, { exec: true });
+        st.room = S.cwd;
+        ctx.io.write('\n\x1b[1;31mThe ' + st.name + ' slinks into the room behind you.\x1b[0m  Flee ( \x1b[1;33mcd\x1b[0m ) or face it ( \x1b[1;33m./prowler\x1b[0m ).\n');
+        NS.state.emit();
+        return 0;
+      }
+      var wound = stkRint(st.dmg) + 1, hp = (parseInt(E.HP, 10) || 0) - wound;   // same room, you didn't flee -> it strikes
+      if (hp <= 0) { E.HP = '0'; stalkerDeath(ctx, st, 'The ' + st.name + ' runs you down in the dark. The hunt ends with you.'); return 0; }
+      E.HP = String(hp); NS.state.emit();
+      ctx.io.write('\n\x1b[1;31mThe ' + st.name + ' lunges and rakes you for ' + wound + '!\x1b[0m  HP now ' + hp + '.  Flee ( \x1b[1;33mcd\x1b[0m ) or fight ( \x1b[1;33m./prowler\x1b[0m ).\n');
+      return 0;
+    }
+    if (sub === 'fight') { return stalkerFight(ctx, st); }
+    return 1;
+  }
+
   // D1: background-job builtins. `jobs` lists running `&` jobs; `wait` blocks
   // until they all finish.
   function jobsB(ctx) {
@@ -772,7 +863,7 @@
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

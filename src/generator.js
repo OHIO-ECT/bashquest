@@ -123,7 +123,7 @@
 
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
-    var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false;
+    var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false, stalkerPlaced = false;
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
     var WORDS = ['ironhasp', 'blackgate', 'dustkey', 'grimlock', 'coldvault', 'runeward', 'ashbolt', 'nightlatch'];
     function makeUser() {
@@ -203,6 +203,8 @@
             trialRoom(rp, f, floors); trialPlaced = true;       // R31: a multi-challenge trial
           } else if ((!relayPlaced && f >= 2) || (f >= 2 && rng.chance(0.07))) {
             addRelay(rp, f, floors); relayPlaced = true;        // R13-style spire/relay puzzle
+          } else if ((!stalkerPlaced && f >= 2) || (f >= 2 && rng.chance(0.05))) {
+            addStalkerLair(rp, f, floors); stalkerPlaced = true;   // R52: an opt-in chasing hunter
           } else {
             populate(rp, f, floors);
             if (rng.chance(0.18)) vault(rp, f, floors);
@@ -325,6 +327,19 @@
       for (var i = 0; i < phrase.length; i++) file(deck + '/fragment-' + (i + 1), btoa(phrase[i]) + '\n');
       file(deck + '/scroll.txt', relayDeckScroll());
       exe(deck + '/assemble', relayAssembleScript(target, rng.pick(GEMS)));
+    }
+    // ── R52: a chasing hunter's den (an OPT-IN relentless encounter) ───────
+    // The room holds a sleeping `prowler`. Running it shows a warning + asks to
+    // confirm; on yes it wakes the stalker (session.stalker) and launches a
+    // background `&` pursuit loop (D1) that follows the player room-to-room and
+    // strikes on its own. All the live logic is in the `bq-stalk` builtin.
+    function addStalkerLair(roomPath, floor, total) {
+      file(roomPath + '/scroll.txt', denScroll());
+      var st = {
+        ac: 13, hp: 14 + floor * 3, th: Math.min(7, 2 + Math.floor(floor / 2)),
+        dmg: Math.max(3, Math.round(4 * dmgScale)), xp: 50 + floor * 20
+      };
+      exe(roomPath + '/prowler', stalkerLairScript(st));
     }
 
     // R40: a depth-weighted spawn band (like Rogue's lvl_mons + lev_add). The
@@ -855,6 +870,39 @@
       '    echo -e "Verify yourself:  \\e[1;33msha256sum payload\\e[0m"\n' +
       '    ;;\n' +
       'esac\n';
+  }
+  // ── R52: chasing-hunter den scroll + the `prowler` lair/combat script ───
+  function denScroll() {
+    return 'A reeking DEN, its floor matted with old fur and gnawed bone. Something\n' +
+      'here does not sleep so much as WAIT.\n\n' +
+      'A  prowler*  lies curled in the dark. Wake it and it will HUNT you without\n' +
+      'rest -- padding from room to room after you, striking on its own. You can\n' +
+      'flee, but only its death (or yours) ends the hunt.\n\n' +
+      'Rouse it ONLY if you mean to:  ' + hi('./prowler') + '\n';
+  }
+  function stalkerLairScript(st) {
+    return '#!/bin/bash\n' +
+      '# R52: sleeping stalker. First run = warn + confirm + wake + launch the\n' +
+      '# background pursuit loop; once awake, running it (wherever it has chased\n' +
+      '# you) is the fight. All state + combat live in the bq-stalk builtin.\n' +
+      'if bq-stalk active; then\n' +
+      '  bq-stalk fight\n' +
+      'else\n' +
+      '  echo -e "\\e[1;31mTHE DEN OF A HUNTER.\\e[0m  Wake it and it hunts you without rest:"\n' +
+      '  echo "it pads from room to room after you and strikes ON ITS OWN. You can flee,"\n' +
+      '  echo "but only its death (or yours) ends the hunt -- not a fight you start and"\n' +
+      '  echo "walk away from."\n' +
+      '  echo -ne "  \\e[1;33mWake the hunter and begin the hunt? (y/N)\\e[0m: "\n' +
+      '  read ANS\n' +
+      '  case "$ANS" in\n' +
+      '    y|Y|yes|YES)\n' +
+      '      bq-stalk wake "Prowler" ' + st.ac + ' ' + st.hp + ' ' + st.th + ' ' + st.dmg + ' ' + st.xp + '\n' +
+      '      echo -e "\\e[1;31mIt opens one eye. The hunt begins.\\e[0m  Run, or turn and fight ( \\e[1;33m./prowler\\e[0m )."\n' +
+      '      while bq-stalk active; do sleep 4; bq-stalk hunt; done &\n' +
+      '    ;;\n' +
+      '    *) echo "You step back from the den. It settles. The hunt can wait." ;;\n' +
+      '  esac\n' +
+      'fi\n';
   }
   // R12: a multi-hit pit boss. Its RAGE (bonus damage) climbs each round (a real
   // `let` escalation), but its HP pool is sapped by every relic you carry

@@ -363,6 +363,21 @@ menu main`.
   and the script runs AS the player so file perms can't lock it without also
   locking the script); move it to JS-side state behind a `bq-*` builtin if real
   tamper-resistance is ever wanted.
+- **Chasing stalker (R52):** an OPT-IN relentless hunter, all state in
+  `session.stalker` (cleared on death/reset). The generator plants a `den` (a
+  dead-end room, floor 2+, `addStalkerLair`/`stalkerLairScript`) holding a
+  sleeping `prowler`. Running it WARNS + confirms (y/N), then `bq-stalk wake`
+  inits the foe (capturing the prowler script in `st.script`) and the bash
+  launches a background `&` pursuit loop (D1): `while bq-stalk active; do sleep 4;
+  bq-stalk hunt; done &`. Each `bq-stalk hunt` tick MOVES the prowler file into
+  the player's current room (rewrite at cwd + `rm` at the old room - the chase) or,
+  if they held still, STRIKES on its own; `./prowler` where it has caught you runs
+  `bq-stalk fight` (a JS d20 loop - flee resumes the hunt, slaying it leaves a
+  carcass + XP). Crucially, ALL player-HP changes go through
+  `NS.state.session.env` DIRECTLY, never `ctx.env` - the bg loop runs in a
+  subshell whose env is an isolated copy (the D1 caveat). `st.fighting` pauses the
+  hunt tick during a face-to-face fight so the single input channel never double-
+  reads.
 - **`su` run-as (R46):** `su <user> <executable>` / `su <user> -c "<cmd>"`
   authenticates, runs that ONE command as the user via
   `interpreter.runScriptContent` (shared env, so its `export` persists), then

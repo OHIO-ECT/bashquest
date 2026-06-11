@@ -528,6 +528,40 @@
       check('relay-assembled', /relay blazes|drops/.test(sRasm) && (S.session.env.I || '') !== rInvBefore);
     } else { check('relay-elevator-down', false); check('relay-button-flips', false); check('relay-deck-reached', false); check('relay-assembled', false); }
 
+    // ── R52: chasing "stalker" - an opt-in relentless hunter ────────────
+    var gStalk = NS.generator.generate(55, { depth: 8, branch: 0.6 });
+    var prowler = gStalk.entries.filter(function (e) { return /\/prowler$/.test(e.path) && /bq-stalk wake/.test(e.content || ''); })[0];
+    check('stalker-generated', !!prowler && gStalk.entries.some(function (e) { return /DEN|Wake it and it will HUNT/.test(e.content || ''); }));
+    if (prowler) {
+      var lair = prowler.path.slice(0, prowler.path.lastIndexOf('/'));
+      NS.game.newRandom({ seed: 55, depth: 8, branch: 0.6 });
+      await delay(20);
+      await T.submit('cd ' + lair);
+      await T.submit('export HP=99999'); await T.submit('export MAXHP=99999');
+      // running it WARNS + asks to confirm; 'n' declines (no hunt starts)
+      var dn = T.submit('./prowler'); await delay(30); await T.submit('n'); await dn.catch(function () {});
+      check('stalker-warns', /begin the hunt/i.test(outText()) && !(S.session.stalker && S.session.stalker.active));
+      // 'y' wakes it + launches the background pursuit
+      var wk = T.submit('./prowler'); await delay(30); await T.submit('y'); await wk.catch(function () {});
+      check('stalker-wakes', !!(S.session.stalker && S.session.stalker.active) && S.session.stalker.room === lair);
+      // it strikes ON ITS OWN: a hunt tick bites while you hold still
+      var hpB = parseInt(S.session.env.HP, 10) || 0;
+      await T.submit('bq-stalk hunt');
+      check('stalker-bites', (parseInt(S.session.env.HP, 10) || 0) < hpB && /rakes you for/.test(outText()));
+      // flee: cd away, and the next tick chases the prowler into your new room
+      await T.submit('cd ..');
+      await T.submit('bq-stalk hunt');
+      check('stalker-chases', V.exists(S.session.cwd + '/prowler', {}) && S.session.stalker.room === S.session.cwd && /slinks into the room behind you/.test(outText()));
+      // turn and fight: auto-attack it to death -> a carcass, the hunt over
+      await T.submit('export HP=99999'); await T.submit('export ATK=30');
+      await T.submit('bq-equip weapon greatsword 6 8 5 6');
+      var sRoom = S.session.cwd;
+      var fp = T.submit('./prowler'); await delay(30); await T.submit('auto');
+      for (var sk = 0; sk < 300; sk++) { if (!(S.session.stalker && S.session.stalker.active)) break; await delay(20); }
+      await fp.catch(function () {});
+      check('stalker-slain', !S.session.stalker && V.exists(sRoom + '/carcass', {}) && !V.exists(sRoom + '/prowler', {}));
+    } else { check('stalker-warns', false); check('stalker-wakes', false); check('stalker-bites', false); check('stalker-chases', false); check('stalker-slain', false); }
+
     // ── R30: spellbook (basics known, grimoire lists all, learning adds) ─
     NS.game.newRandom({ seed: 9, preset: 'casual' });
     await delay(20);
