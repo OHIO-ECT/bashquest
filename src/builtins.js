@@ -446,6 +446,27 @@
     return 0;
   }
 
+  // Player-facing: equip a weapon / armor / shield you are ALREADY carrying, so
+  // you can SWAP the active piece (the pickup prompt is no longer the only chance).
+  // The pack stores only the NAME, so we look the stats back up from the gear
+  // tables by name (plus a small map for forged/special gear). Nothing is lost -
+  // the previously-equipped piece stays in your pack; the HUD glow just moves.
+  // `wield`/`wear` are friendly aliases (slot is auto-detected either way).
+  var SPECIAL_GEAR = { 'starforged-blade': ['weapon', 'starforged-blade', '3', '6', '2', '1'] };   // R60 crafted blade
+  function equipItemB(ctx, args) {
+    var name = (args || []).join('-');   // tolerate "equip short bow" AND "equip short-bow"
+    if (!name) { ctx.io.write('Equip what? Name a weapon, armor, or shield from your pack ( \x1b[1;33mstatus\x1b[0m lists them ).\n'); return 0; }
+    if (!NS.state.hasItem(name)) { ctx.io.write('You are not carrying a ' + name + '. ( \x1b[1;33mstatus\x1b[0m shows your pack.)\n'); return 1; }
+    if (SPECIAL_GEAR[name]) return equipB(ctx, SPECIAL_GEAR[name]);
+    var G = NS.generator || {};
+    function look(tabs) { for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return a[i]; } return null; }
+    var w = look([G.WEAPONS, G.TM_WEAPONS]); if (w) return equipB(ctx, ['weapon', w.n, w.d, w.s, w.b, w.h]);
+    var a = look([G.ARMORS, G.TM_ARMORS]); if (a) return equipB(ctx, ['armor', a.n, a.ac]);
+    var s = look([G.SHIELDS, G.TM_SHIELDS]); if (s) return equipB(ctx, ['shield', s.n, s.ac]);
+    ctx.io.write('The ' + name + ' is not a weapon, armor, or shield you can equip.\n');
+    return 1;
+  }
+
   // ── R41 shop economy: rotating gear, varied sell values, potions ───────
   // Gem sell values vary by stone (clean-room thematic, not Rogue's table).
   var GEM_VALUE = { agate: 6, amethyst: 18, carnelian: 10, diamond: 60, emerald: 45, garnet: 14, jade: 22, opal: 25, pearl: 30, peridot: 16, ruby: 50, sapphire: 48, topaz: 20, zircon: 12, gem: 15 };
@@ -1028,6 +1049,7 @@
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, groups: groupsB, su: suB, sudo: sudoB,
     clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB, hint: hintB, steal: stealB,
+    equip: equipItemB, wield: equipItemB, wear: equipItemB,   // swap to a weapon/armor/shield you already carry
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,

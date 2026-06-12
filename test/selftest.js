@@ -430,8 +430,10 @@
     // persistently becoming them. Wrong password -> no loot, still yourself.
     var suBad = T.submit('su ' + gate.user + ' ./strongbox'); await delay(30); await T.submit('nope'); await suBad;
     check('su-bad-pw', S.session.user === 'adventurer' && !S.hasItem(gate.reward));
+    var xpBox = parseInt(S.session.env.XP, 10) || 0;        // strongbox grants XP for the su/perms flow
     var suRun = T.submit('su ' + gate.user + ' ./strongbox'); await delay(30); await T.submit(gate.pw); await suRun;
-    check('su-runas-loot', S.hasItem(gate.reward) && !V.exists(gate.room + '/strongbox', {}));
+    check('su-runas-loot', S.hasItem(gate.reward) && !V.exists(gate.room + '/strongbox', {}) &&
+      (parseInt(S.session.env.XP, 10) || 0) > xpBox);
     check('su-reverts', S.session.user === 'adventurer');   // ran AS them, did not BECOME them
     // plain `su <user>` still persistently becomes them (whoami confirms)
     var suP = T.submit('su ' + gate.user); await delay(30); await T.submit(gate.pw); await suP;
@@ -1608,6 +1610,10 @@
     check('r89-rm-carcass-stops', NS.game.respawnTick(true) === 0);
     NS.game.newRandom({ seed: 12, preset: 'normal' }); await delay(20);   // off by default
     check('r89-off-default', NS.game.respawnInfo().on === false);
+    // the respawn's sealed strongbox grants floor-scaled XP when the Infiltrator cracks it
+    var rfLocked = null;
+    for (var rf = 1; rf <= 50 && !rfLocked; rf++) { var fol = NS.generator.respawnFoe(5, 9, rf, { dmgScale: 1 }); if (fol.locked) rfLocked = fol.locked; }
+    check('xp-respawn-strongbox', !!rfLocked && /bq-xp \d+/.test(rfLocked.content));
 
     // ── R93: Infiltrator class (steal sealed loot past its lock) ──────────
     check('r93-class-listed', !!(NS.game.CLASSES && NS.game.CLASSES.infiltrator) && NS.game.classUnlocked('infiltrator'));
@@ -1684,6 +1690,20 @@
     V.writeFile(aroom + '/plate', '#!/bin/bash\nif grep --quiet ",plate," <<< ",$I,"; then\n  echo "You already carry plate."\nelse\n  echo "You find a suit of plate."\n  export I="plate,$I"\nfi\n', { exec: true });
     var plateOut = await seg('./plate');
     check('gear-halfplate-vs-plate', /You find a suit of plate/.test(plateOut) && !/already carry/.test(plateOut) && S.hasItem('plate'));
+
+    // player-facing `equip`/`wield`/`wear`: swap to gear you ALREADY carry
+    NS.game.newRandom({ seed: 7, preset: 'normal' }); await delay(20);
+    await T.submit('export I=mace,short-bow,plate,ruby'); await T.submit('export WEAPON=mace');
+    await T.submit('equip short-bow');
+    check('equip-swaps-weapon', S.session.env.WEAPON === 'short-bow' && S.session.env.WSIDES === '6');
+    await T.submit('wield mace');
+    check('wield-alias', S.session.env.WEAPON === 'mace' && S.session.env.WSIDES === '4');
+    await T.submit('wear plate');
+    check('wear-armor', S.session.env.ARMOR === 'plate' && (parseInt(S.session.env.AARM, 10) || 0) === 8);
+    var notMine = await seg('equip large-shield');     // not in the pack
+    check('equip-not-carried', /not carrying/i.test(notMine));
+    var notGear = await seg('equip ruby');             // carried, but not equippable
+    check('equip-not-gear', /not a weapon/i.test(notGear));
 
     // ── `ll` uses -a whenever -a is available (user follow-up) ────────────
     NS.game.newRandom({ seed: 4, preset: 'normal', mastery: true }); await delay(20);

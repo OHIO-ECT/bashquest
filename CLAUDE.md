@@ -371,21 +371,37 @@ menu main`.
     `WEAPONS`/`ARMORS`/`SHIELDS` tables carry dice/AC/`gp` price (price is for
     R41 shops). The starter `sword` calls `bq-equip weapon sword 1 6 0 2` so the
     HUD reflects it (the `statue` still hard-codes its own `BON=ATK+2`).
+    **Player-facing `equip`/`wield`/`wear <name>` (builtins `equipItemB`):** the
+    pickup prompt used to be the ONLY chance to equip, so two carried weapons
+    couldn't be swapped. This visible builtin equips a piece you ALREADY hold:
+    it looks the stats back up by name from `WEAPONS`/`ARMORS`/`SHIELDS` (+ a tiny
+    `SPECIAL_GEAR` map for the forged `starforged-blade`) and calls `equipB`.
+    `hasItem` is whole-field exact, so `equip bow` won't match `short-bow`; the
+    arg is `args.join('-')` so `equip short bow` also works. Nothing is lost (the
+    old piece stays in `$I`, the HUD glow just moves); a name not in the pack or
+    not gear is refused. The pickup "stow" messages now point at it. NOTE: the
+    starting dagger/leather are equipped-ONLY (not in `$I`), so they cannot be
+    re-equipped once you swap away - intentional (starter gear is disposable).
   - **R39 XP/level:** env `XP` (0) + `LVL` (1). The hidden `bq-xp <n>` builtin
     (called by monster/warden victory blocks) adds XP; every 1000 = a level
     (max 99), each level +10 `MAXHP` (and heals it) and +1 `ATK`; one big award
     can cross several levels. Reset to 0/1 each delve via `freshEnv`. **Combat XP
     scales with the foe's tier** (deeper = more, via the roster `st.xp`).
   - **Non-combat XP scales with FLOOR (`generator.scaleXp(base, floor)`):** the
-    USE/SOLVE rewards - puzzles (`puzzleReward`, base 35), crafting/smelt (30),
-    relay solve (35), spellstone learn (20), magic scroll use (15) - now multiply
-    by `1 + (floor-1)*0.5` (floor 1 = base, +50%/floor deeper), so a deep solve is
-    worth more and keeps pace with the steepening level curve. Pure arithmetic (no
-    rng), so seeds are byte-identical. Loot pickups (gold/gems) still grant NO XP
-    (material reward only). Puzzles set the floor via a `puzzleFloor` closure var
-    in `addPuzzle` (read by `puzzleReward`) so the 10 puzzle fns need no new args;
-    the others thread `floor` directly. GOLD rewards stay FLAT (the puzzle's 30
-    keeps `r53-chmod-solves` valid).
+    USE/SOLVE/UNLOCK rewards - puzzles (`puzzleReward`, base 35), crafting/smelt
+    (30), relay solve (35), spellstone learn (20), magic scroll use (15), the
+    warden `strongbox` (25, for the su/permission flow) and the R89 respawn
+    `strongbox` (20, for the Infiltrator steal) - multiply by `1 + (floor-1)*0.5`
+    (floor 1 = base, +50%/floor deeper), so a deep reward is worth more and keeps
+    pace with the steepening level curve. Pure arithmetic (no rng), so seeds are
+    byte-identical. Loot PICKUPS (gold/gems/treasure) still grant NO XP (material
+    reward only) - XP is for the technique, not the pickup; the strongboxes earn
+    it because opening them is a distinct learned action (su, or steal) AFTER the
+    fight. Puzzles set the floor via a `puzzleFloor` closure var in `addPuzzle`
+    (read by `puzzleReward`) so the 10 puzzle fns need no new args; the others
+    thread `floor` directly. GOLD rewards stay FLAT (the puzzle's 30 keeps
+    `r53-chmod-solves` valid). (The warden strongbox's `grep` "already took"
+    check was also comma-anchored, same whole-field fix as the gear pickups.)
   - **R49 survivability:** new PCs start LESS squishy. `freshEnv` equips a
     starting **dagger** (`WEAPON/WDICE/WSIDES/WBONUS/WHIT` = dagger 1d6+1) and
     **leather** (`ARMOR`=leather, `AARM`=2, base `AC`=12) - EQUIPPED ONLY, not

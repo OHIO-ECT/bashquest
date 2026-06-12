@@ -82,6 +82,21 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Gear + XP polish (user 2026-06-12, from a string of questions):
+  - `equip`/`wield`/`wear <name>` builtin (`builtins.equipItemB`): swap to a
+    weapon/armor/shield you ALREADY carry (the pickup prompt was the only chance
+    before). Looks stats up by name from the gear tables + a `SPECIAL_GEAR` map
+    (starforged-blade); old piece stays in `$I`, HUD glow moves. Pickup "stow"
+    messages now point at it.
+  - Gear "already carry" check is FIELD-bounded (`grep ",name," <<< ",$I,"`) so
+    carrying `half-plate` no longer blocks `./plate` (and `shield`/`large-shield`,
+    `plate`/`mithril-plate`). Same fix on the warden strongbox's check.
+  - Non-combat XP SCALES with floor (`generator.scaleXp(base, floor)` =
+    `base * (1 + (floor-1)*0.5)`): puzzles/relay (35), crafting (30), spellstone
+    (20), magic scroll (15), warden strongbox (25, su/perms flow), respawn
+    strongbox (20, Infiltrator steal). Pure arithmetic, no rng shift. Loot
+    pickups (gold/gems) still grant NO XP. Combat already scaled by foe tier.
+  - The mirror-lock pass-word pool widened 6 -> 36 words.
 - R83 CHEAP MISSING COMMANDS (coreutils.js): `stat` (long inscription via
   `vfs.modeOf`/`ownerOf`/`groupOf`/`lsMode`), `who` (the session user on tty1),
   `which` (resolves a name against the builtin+coreutil tables, prints

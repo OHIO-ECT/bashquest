@@ -168,7 +168,7 @@
     function lockGate(roomPath, floor, total) {
       var g = makeUser(), rew = rng.pick(GEMS);
       exe(roomPath + '/warden', wardenScript(g.user, floor, total, dmgScale));
-      exeOwned(roomPath + '/strongbox', strongboxScript(rew, g.user), g.user, 0x1C0);   // 0700: only the guard may run it
+      exeOwned(roomPath + '/strongbox', strongboxScript(rew, g.user, floor), g.user, 0x1C0);   // 0700: only the guard may run it
       if (!gatePlaced) { gateInfo = { room: roomPath, user: g.user, pw: g.pw, reward: rew }; gatePlaced = true; }
     }
 
@@ -947,7 +947,7 @@
     if (rng.chance(0.25)) {
       var gem = rng.pick(GEMS);
       foe.locked = { name: 'strongbox', gem: gem,
-        content: '#!/bin/bash\necho "You crack the sealed strongbox: a glittering ' + gem + '!"\nexport I="' + gem + ',$I"\nrm -f "$0"\n' };
+        content: '#!/bin/bash\necho "You crack the sealed strongbox: a glittering ' + gem + '!"\nexport I="' + gem + ',$I"\nbq-xp ' + scaleXp(20, floorIdx) + '\nrm -f "$0"\n' };   // reward the steal (scales with floor)
     }
     return foe;
   }
@@ -1043,7 +1043,7 @@
       '  else\n' +
       '    echo -n "You already wield the $WEAPON. Equip the ' + nm + ' instead? (y/n) "\n' +
       '    read A\n' +
-      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + ' in your pack."; fi\n' +
+      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + ' in your pack. (Wield it later:  equip ' + w.n + ')"; fi\n' +
       '  fi\n' +
       'fi\n' +
       'rm -f "$0"\n';                            // R35
@@ -1063,7 +1063,7 @@
       '  else\n' +
       '    echo -n "You already wear the $ARMOR. Switch to the ' + nm + '? (y/n) "\n' +
       '    read A\n' +
-      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '."; fi\n' +
+      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '. (Wear it later:  equip ' + a.n + ')"; fi\n' +
       '  fi\n' +
       'fi\n' +
       'rm -f "$0"\n';
@@ -1082,7 +1082,7 @@
       '  else\n' +
       '    echo -n "You already bear the $SHIELD. Take up the ' + nm + ' instead? (y/n) "\n' +
       '    read A\n' +
-      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '."; fi\n' +
+      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '. (Bear it later:  equip ' + s.n + ')"; fi\n' +
       '  fi\n' +
       'fi\n' +
       'rm -f "$0"\n';
@@ -1356,13 +1356,14 @@
       '  WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n  if [ "$MROLL" = "20" ]; then\n    WOUND=$(( WOUND * 2 )); let HP=HP-WOUND; export HP\n    echo -e "  ' + RED + 'CRITICAL! The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(natural 20, rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  elif [ "$MROLL" = "1" ]; then\n    echo -e "  ' + DIM + 'The ' + name + ' fumbles and misses   (natural 1)' + RST + '"\n  elif [ "$MTOTAL" -ge $AC ]; then\n    let HP=HP-WOUND\n    export HP\n    echo -e "  ' + RED + 'The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(d20=$MROLL +' + th + ' = $MTOTAL vs AC $AC, rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "  ' + DIM + 'The ' + name + ' misses   (d20=$MROLL +' + th + ' = $MTOTAL vs AC $AC)' + RST + '"\n  fi\n' +
       '  fight\n}\nfight\n';
   }
-  function strongboxScript(reward, guard) {
+  function strongboxScript(reward, guard, floor) {
     return '#!/bin/bash\n' +
-      'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
+      'if grep --quiet ",' + reward + ',' + '" <<< ",$I,"; then\n' +   // whole-field match (R-fix)
       '  echo "The strongbox is bare -- you already took the ' + reward + '."\n' +
       'else\n' +
       '  echo "The strongbox knows the hand of ' + guard + ' and clicks open: a ' + reward + '!"\n' +
       '  export I="' + reward + ',$I"\n' +
+      '  bq-xp ' + scaleXp(25, floor) + '\n' +   // reward learning the su/permission flow (scales with floor)
       'fi\n' +
       'rm -f "$0"\n';                            // R35: the emptied strongbox is gone
   }
