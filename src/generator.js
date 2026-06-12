@@ -798,7 +798,7 @@
       '  case "$SWING" in\n' +
       '    run|RUN|Run|r|R|flee|Flee)\n' +
       '      AOO=$(( RANDOM % 20 + 1 ))\n' +
-      '      if [ "$(( AOO + ' + st.th + ' ))" -ge AC ]; then\n' +
+      '      if [ "$(( AOO + ' + st.th + ' ))" -ge $AC ]; then\n' +
       '        WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
       '        let HP=HP-WOUND\n' +
       '        export HP\n' +
@@ -835,7 +835,7 @@
       '  fi\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n' +
       '  MTOTAL=$(( MROLL + ' + st.th + ' ))\n' +
-      '  if [ "$MTOTAL" -ge AC ]; then\n' +
+      '  if [ "$MTOTAL" -ge $AC ]; then\n' +
       '    WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
       '    let HP=HP-WOUND\n' +
       '    export HP\n' +
@@ -1267,7 +1267,7 @@
       '  case "$SWING" in\n' +
       '    run|RUN|Run|r|R|flee|Flee)\n' +
       '      AOO=$(( RANDOM % 20 + 1 ))\n' +
-      '      if [ "$(( AOO + ' + th + ' ))" -ge AC ]; then\n        WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n        let HP=HP-WOUND\n        export HP\n        echo -e "' + RED + 'You flee -- the ' + name + ' rakes you for $WOUND!' + RST + '  HP now $HP."\n        if [ "$HP" -le 0 ]; then gameover; return; fi\n      else\n        echo -e "' + DIM + 'You break from the arena; its claw just misses.' + RST + '"\n      fi\n' +
+      '      if [ "$(( AOO + ' + th + ' ))" -ge $AC ]; then\n        WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n        let HP=HP-WOUND\n        export HP\n        echo -e "' + RED + 'You flee -- the ' + name + ' rakes you for $WOUND!' + RST + '  HP now $HP."\n        if [ "$HP" -le 0 ]; then gameover; return; fi\n      else\n        echo -e "' + DIM + 'You break from the arena; its claw just misses.' + RST + '"\n      fi\n' +
       '      echo -n "$MHP" > "$HPF"\n      echo -e "' + YEL + 'You retreat up the rift. The ' + name + ' still rages below.' + RST + '"\n      return\n    ;;\n' +
       '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
       '  esac\n' +
@@ -1278,7 +1278,7 @@
       '    rm -f pitboss\n    bq-victory boss\n    return\n  fi\n' +
       '  RAGE=$(( RAGE + 1 ))\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n  MTOTAL=$(( MROLL + ' + th + ' ))\n' +
-      '  if [ "$MTOTAL" -ge AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '  ' + DIM + '(rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  if [ "$MTOTAL" -ge $AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '  ' + DIM + '(rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
       '  fight\n}\nfight\n';
   }
   function strongboxScript(reward, guard) {
@@ -1570,7 +1570,7 @@
       '  case "$SWING" in\n' +
       '    run|RUN|Run|r|R|flee|Flee)\n' +
       '      AOO=$(( RANDOM % 20 + 1 ))\n' +
-      '      if [ "$(( AOO + ' + th + ' ))" -ge AC ]; then\n        WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n        let HP=HP-WOUND\n        export HP\n        echo -e "' + RED + 'You turn to flee -- ' + name + ' rakes you for $WOUND!' + RST + '  HP now $HP."\n        if [ "$HP" -le 0 ]; then gameover; return; fi\n      else\n        echo -e "' + DIM + 'You scramble back; its claw just misses.' + RST + '"\n      fi\n' +
+      '      if [ "$(( AOO + ' + th + ' ))" -ge $AC ]; then\n        WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n        let HP=HP-WOUND\n        export HP\n        echo -e "' + RED + 'You turn to flee -- ' + name + ' rakes you for $WOUND!' + RST + '  HP now $HP."\n        if [ "$HP" -le 0 ]; then gameover; return; fi\n      else\n        echo -e "' + DIM + 'You scramble back; its claw just misses.' + RST + '"\n      fi\n' +
       '      echo -n "$MHP" > "$HPF"\n      echo -e "' + YEL + 'You retreat from the throne. ' + name + ' still coils over the Sword.' + RST + '"\n      return\n    ;;\n' +
       '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
       '  esac\n' +
@@ -1583,7 +1583,7 @@
       '    rm -f sudozar\n    bq-victory totality\n    return\n  fi\n' +
       '  RAGE=$(( RAGE + 1 ))\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n  MTOTAL=$(( MROLL + ' + th + ' ))\n' +
-      '  if [ "$MTOTAL" -ge AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  if [ "$MTOTAL" -ge $AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
       '  fight\n}\nfight\n';
   }
 

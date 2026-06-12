@@ -27,6 +27,17 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Fixes (cleanups noticed while building)
 
+- ~~F10: every d20 foe ALWAYS hit, ignoring the player's AC.~~ DONE (user-reported
+  2026-06-12: "Chmod Warden rolls d20=3 +2 = 5 vs your AC 12 -> HIT for 2!"). The
+  foe-attack and flee Attack-of-Opportunity checks compared `$MTOTAL` against the
+  literal word `AC` instead of the variable `$AC` (`[ "$MTOTAL" -ge AC ]`), so the
+  interpreter read `AC` as 0 and `MTOTAL >= 0` was always true. Fixed all 7 sites:
+  `generator.js` `d20Body` (foe attack + flee AoO), the pit-boss and Sudozar
+  bodies, and the hand-authored `statue` (2). The PLAYER's attack was never
+  affected (it compares against the foe's AC, a literal number baked in). The
+  stalker's JS combat already read `$AC` correctly; the archer is a no-AC ranged
+  duel. (`combat-foe-respects-ac`: at AC 99 every foe roll falls short, so it
+  always misses and we take zero damage.)
 - ~~F9: `chmod -x file` silently no-oped.~~ DONE - `chmod` ran its args through
   `parseFlags`, which ate the symbolic `-x` mode as a FLAG, leaving fewer than
   two operands (silent return 0). Exposed by the R53 chmod puzzle (whose checker

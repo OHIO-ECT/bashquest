@@ -582,6 +582,9 @@
     current.mastery = !!on;
     NS.state.session.gated = !!on;
     NS.state.session.env.MASTERY = on ? '1' : '';
+    // Keep `ll` mastery-aware on a LIVE flip too: SM-Off reveals dotfiles
+    // (ls -alh), SM-On is the free ls -lh (-a stays an earned heightening).
+    NS.state.session.aliases.ll = on ? 'ls -lh' : 'ls -alh';
     updateMasteryBadge();
     NS.state.emit();
     if (NS.terminal) {

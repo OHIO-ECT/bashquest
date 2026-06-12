@@ -39,7 +39,7 @@ fight() {
   case "$SWING" in
     run|RUN|Run|r|R|flee|Flee)
       AOO=$(( RANDOM % 20 + 1 ))
-      if [ "$(( AOO + 3 ))" -ge AC ]; then
+      if [ "$(( AOO + 3 ))" -ge $AC ]; then
         let HP=HP-5
         export HP
         echo -e "\e[1;31mYou turn to flee -- the guardian's fist catches you for 5!\e[0m  HP now $HP."
@@ -88,7 +88,7 @@ RUB
   fi
   MROLL=$(( RANDOM % 20 + 1 ))
   MTOTAL=$(( MROLL + 3 ))
-  if [ "$MTOTAL" -ge AC ]; then
+  if [ "$MTOTAL" -ge $AC ]; then
     let HP=HP-5
     export HP
     echo -e "The Stone Sentinel rolls \e[36md20=$MROLL\e[0m +3 = $MTOTAL vs your AC $AC  \e[1;31m->  HIT for 5!\e[0m"

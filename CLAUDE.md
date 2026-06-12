@@ -881,7 +881,9 @@ menu main`.
 - **Mastery-aware `ll` alias** (user 2026-06-12): `defaultAliases` seeds
   `ll = ls -lh`, but `afterLoad` resets it per delve to `ls -alh` outside Spell
   Mastery (classic, reveals dotfiles) and `ls -lh` in mastery (free, since `-a`
-  stays an earned heightening). Boot is mastery-on so `ll = ls -lh` there.
+  stays an earned heightening). **`setMastery` (the live Settings/badge toggle)
+  updates it on the spot too**, so SM-Off always shows dotfiles via `ll`. Boot is
+  mastery-on so `ll = ls -lh` there. (`ll-sm-on`/`-off`/`-back` tests.)
 
 ## Theme architecture
 

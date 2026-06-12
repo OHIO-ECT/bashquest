@@ -98,6 +98,7 @@
     // mid-test (the fight stays winnable; this only removes RNG flakiness).
     await T.submit('cd chamber');
     await T.submit('export HP=999');
+    await T.submit('export AC=99');                  // foe-hit fix: a foe needs MTOTAL >= $AC; at AC 99 it can NEVER reach us
     var sfStart = outText().length;
     var sf = T.submit('./statue'); await delay(40);
     for (var k = 0; k < 40; k++) {
@@ -110,6 +111,11 @@
     // R36: combat is d20-vs-AC with HP attrition; each round shows a HP summary
     var sfText = outText().slice(sfStart);
     check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /AC \d+, HP \d+\/\d+, Atk \+\d/.test(sfText) && /Stone Sentinel AC \d+, HP \d+\/\d+, Atk \+\d/.test(sfText));
+    // the foe respects $AC: at AC 99 every foe roll (max d20+th) falls short, so
+    // it always MISSES and we take zero damage (regression for the `-ge AC` ->
+    // `-ge $AC` fix - a foe used to always hit).
+    check('combat-foe-respects-ac', S.session.env.HP === '999' && /->  miss\./.test(sfText));
+    await T.submit('export AC=12');                  // restore the default AC for later assertions
 
     if (V.exists('/entrance/cellar/armoury/chamber/treasure', {})) {
       await T.submit('./treasure');
@@ -851,6 +857,13 @@
     // -a (reveal hidden) stays earned. Nothing bought yet, so these must work.
     var mLl = await seg('ll'); var mLsl = await seg('ls -l');
     check('ll-free-in-mastery', !/heightening for/.test(mLl) && /scroll|shop/.test(mLl) && !/heightening for/.test(mLsl));
+    // ll is mastery-aware on a LIVE toggle too: SM-Off -> ls -alh (reveals
+    // dotfiles), SM-On -> ls -lh. (Restore mastery ON for the rest of the block.)
+    check('ll-sm-on', S.session.aliases.ll === 'ls -lh');
+    NS.game.toggleMastery();
+    check('ll-sm-off', !S.session.gated && S.session.aliases.ll === 'ls -alh');
+    NS.game.toggleMastery();
+    check('ll-sm-back', S.session.gated && S.session.aliases.ll === 'ls -lh');
     await T.submit('export GOLD=50');                     // afford a flask below
     var bShop = outText().length;
     var shopP2 = T.submit('./shop'); await delay(20);
