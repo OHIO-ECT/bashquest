@@ -483,7 +483,17 @@
         '  rm -f horror\n  rm -f "$0"\nfi\n');
     }
     function puzzleRev(roomPath) {
-      var secret = rng.pick(['emberlight', 'saltward', 'glasskey', 'duskrune', 'ironlatch', 'palecandle']);
+      // A wide pool so the pass-word rarely repeats between delves (the solution
+      // is always  rev keystone , never recall). Single lowercase tokens - they
+      // are stored reversed in the keystone and typed back verbatim at the lock.
+      var secret = rng.pick([
+        'emberlight', 'saltward', 'glasskey', 'duskrune', 'ironlatch', 'palecandle',
+        'moonhollow', 'ashkeeper', 'grimward', 'stormglass', 'nightforge', 'cinderveil',
+        'frostbind', 'hollowmark', 'ravenstone', 'thorngate', 'wyrmcandle', 'gloomlatch',
+        'silverhush', 'dawnshard', 'mossgrave', 'runeshadow', 'blackthorn', 'emberwane',
+        'shadewick', 'boneharrow', 'starlatch', 'mirefrost', 'dimkeeper', 'oakenrune',
+        'hexbriar', 'paleglass', 'lanternfen', 'coldhearth', 'witchbind', 'gravelight'
+      ]);
       file(roomPath + '/keystone', secret.split('').reverse().join('') + '\n');
       file(roomPath + '/scroll.txt', 'A MIRROR-LOCK seals the alcove here. Its keystone bears the pass-word -\n' +
         'but carved BACKWARD, as mirrors write.\n\n' +
