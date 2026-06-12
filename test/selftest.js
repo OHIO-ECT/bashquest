@@ -1367,8 +1367,12 @@
       NS.game.clearAfflictions();
       var cold = await seg('./smelt');
       check('r60-cold', /BOTH reagents/.test(cold));
-      await T.submit('mv iron-shard crucible/');
-      await T.submit('mv dragon-ember crucible/');
+      // reagents are now scattered 1-2 rooms back; gather them via relative paths
+      var land60 = cRoom.slice(0, cRoom.lastIndexOf('/')), gran60 = land60.slice(0, land60.lastIndexOf('/'));
+      check('r60-reagents-scattered', !V.exists(cRoom + '/iron-shard', {}) && !V.exists(cRoom + '/dragon-ember', {}) &&
+        V.exists(land60 + '/iron-shard', {}) && V.exists(gran60 + '/dragon-ember', {}));
+      await T.submit('mv ../iron-shard crucible/');
+      await T.submit('mv ../../dragon-ember crucible/');
       var hot = await seg('./smelt');
       check('r60-forges', /STARFORGED BLADE/.test(hot) && S.session.env.WEAPON === 'starforged-blade' && S.hasItem('starforged-blade'));
     } else { check('r60-cold', false); check('r60-forges', false); }
@@ -1622,6 +1626,23 @@
     V.chown(sroom2 + '/box2', 'crypt', {}); V.chmod(sroom2 + '/box2', parseInt('700', 8), {});
     var noSteal = await seg('steal box2');
     check('r93-needs-class', /Infiltrator/.test(noSteal) && !S.session.infiltrator);
+
+    // gear "already carry" check must be FIELD-bounded (comma-anchored), so e.g.
+    // carrying half-plate does NOT block picking up plate (user-reported bug).
+    var sawGear = false, gearOk = true;
+    for (var gc = 1; gc <= 12; gc++) {
+      NS.generator.generate(gc, { preset: 'hard', depth: 9, dmgScale: 1, encScale: 1, lootScale: 1.5, branch: 0.4, gameMode: 'guru' }).entries.forEach(function (e) {
+        if (e.content && /You already carry/.test(e.content)) { sawGear = true; if (!/grep --quiet ",[^"]+," <<< ",\$I,"/.test(e.content)) gearOk = false; }
+      });
+    }
+    check('gear-field-bounded-grep', sawGear && gearOk);
+    // and exercise it live: carrying half-plate, plate must still be takeable
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);
+    var aroom = S.session.cwd;
+    await T.submit('export I=half-plate'); await T.submit('export ARMOR=half-plate');
+    V.writeFile(aroom + '/plate', '#!/bin/bash\nif grep --quiet ",plate," <<< ",$I,"; then\n  echo "You already carry plate."\nelse\n  echo "You find a suit of plate."\n  export I="plate,$I"\nfi\n', { exec: true });
+    var plateOut = await seg('./plate');
+    check('gear-halfplate-vs-plate', /You find a suit of plate/.test(plateOut) && !/already carry/.test(plateOut) && S.hasItem('plate'));
 
     // ── `ll` uses -a whenever -a is available (user follow-up) ────────────
     NS.game.newRandom({ seed: 4, preset: 'normal', mastery: true }); await delay(20);

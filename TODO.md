@@ -133,8 +133,10 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   scans `meta.floorOf` for DISCOVERED rooms holding a `carcass`; after a couple
   ticks + an `encScale`-scaled roll it consumes the body and plants a fresh
   `generator.respawnFoe` (tier centred on the room's floor, the same monsterScript
-  every foe uses, so it re-haunts). `rm carcass` stops that room. 1-in-4 also
-  drops an owner-SEALED (`crypt` 0700) strongbox only the Infiltrator can crack.
+  every foe uses, so it re-haunts). `rm carcass` stops that room. FOR AN
+  INFILTRATOR ONLY, 1-in-4 also drops an owner-SEALED (`crypt` 0700) strongbox
+  they can `steal` (gated in `spawnInRoom`; never drops for other classes, where
+  it would be unopenable, unsellable dead content).
 - R93 INFILTRATOR CLASS (game.js CLASSES/applyClass + builtins `steal`): a New
   Quest class - `session.infiltrator`, +15 gold, +2 hints, knows find/grep
   (and grep:i in mastery). Signature move `steal <thing>`: on a sealed FILE you

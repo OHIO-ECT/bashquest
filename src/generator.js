@@ -517,16 +517,25 @@
     }
 
     // ── R60: a crafting station - combine reagents in the crucible ──────────
+    // The crucible + smelt stay in this dead-end, but the two reagents are NOT
+    // here - they are SCATTERED in nearby chambers the player passed (iron-shard
+    // one room back, dragon-ember two rooms back), so the forge becomes a small
+    // fetch quest teaching relative paths + cross-room `mv`. Placement is
+    // deterministic (string ops, no rng) so seeded dungeons reproduce exactly.
     function addCrafting(roomPath, floor, total) {
-      file(roomPath + '/scroll.txt', 'A FORGE-SHRINE, cold but expectant. A stone CRUCIBLE squats at its heart,\n' +
-        'and two reagents lie where the last smith dropped them.\n\n' +
-        'Place BOTH within and fire it:\n' +
-        '    ' + hi('mv iron-shard crucible/') + '\n' +
-        '    ' + hi('mv dragon-ember crucible/') + '\n' +
-        '    ' + hi('./smelt') + '\n');
+      function up(p, n) { var parts = p.split('/'); return parts.slice(0, Math.max(2, parts.length - n)).join('/'); }
+      var ironRoom = up(roomPath, 1);          // one room back (this floor's landing)
+      var emberRoom = up(roomPath, 2);         // two rooms back
+      file(roomPath + '/scroll.txt', 'A FORGE-SHRINE, cold but expectant. A stone CRUCIBLE squats at its heart -\n' +
+        'but its reagents are GONE, scattered through the chambers you passed.\n\n' +
+        'Hunt them down and carry BOTH into the crucible, then fire it:\n' +
+        '    ' + hi('mv ../iron-shard crucible/') + '       (it lies one room back)\n' +
+        '    ' + hi('mv ../../dragon-ember crucible/') + '    (it lies two rooms back)\n' +
+        '    ' + hi('./smelt') + '\n\n' +
+        'Lost? ' + hi('ls ..') + ' and ' + hi('ls ../..') + ' show what waits in those rooms.\n');
       dir(roomPath + '/crucible');
-      file(roomPath + '/iron-shard', 'A shard of star-iron, cold and impossibly heavy.\n');
-      file(roomPath + '/dragon-ember', 'An ember that never cools, pulsing like a small heart.\n');
+      file(ironRoom + '/iron-shard', 'A shard of star-iron, cold and impossibly heavy. (For the forge-shrine deeper in.)\n');
+      file(emberRoom + '/dragon-ember', 'An ember that never cools, pulsing like a small heart. (For the forge-shrine deeper in.)\n');
       exe(roomPath + '/smelt', '#!/bin/bash\n' +
         'if [ -f crucible/iron-shard ] && [ -f crucible/dragon-ember ]; then\n' +
         '  echo "The crucible roars to life. Star-iron drinks the ember\'s fire..."\n' +
@@ -538,8 +547,8 @@
 
         '  rm -f crucible/iron-shard\n  rm -f crucible/dragon-ember\n  rm -f "$0"\n' +
         'else\n' +
-        '  echo "The crucible sits cold. It wants BOTH reagents placed within:"\n' +
-        '  echo -e "  ' + hi('mv iron-shard crucible/') + '   and   ' + hi('mv dragon-ember crucible/') + ' , then ' + hi('./smelt') + '"\n' +
+        '  echo "The crucible sits cold. It wants BOTH reagents placed within - and they are not here yet."\n' +
+        '  echo -e "  Fetch them from the nearby chambers:  ' + hi('mv ../iron-shard crucible/') + '   and   ' + hi('mv ../../dragon-ember crucible/') + ' , then ' + hi('./smelt') + '"\n' +
         'fi\n');
     }
     function addSpellstone(roomPath) {
@@ -1005,7 +1014,7 @@
     var nm = w.n.replace(/-/g, ' ');
     var eq = 'bq-equip weapon ' + w.n + ' ' + w.d + ' ' + w.s + ' ' + w.b + ' ' + w.h;
     return '#!/bin/bash\n' +
-      'if grep --quiet "' + w.n + '" <<< "$I"; then\n' +
+      'if grep --quiet ",' + w.n + ',' + '" <<< ",$I,"; then\n' +   // whole-field match: "sword" must NOT match "short-sword"
       '  echo "You already carry a ' + nm + '."\n' +
       'else\n' +
       '  echo "You find a well-balanced ' + nm + '  (' + w.d + 'd' + w.s + ' damage)."\n' +
@@ -1025,7 +1034,7 @@
     var nm = a.n.replace(/-/g, ' ');
     var eq = 'bq-equip armor ' + a.n + ' ' + a.ac;
     return '#!/bin/bash\n' +
-      'if grep --quiet "' + a.n + '" <<< "$I"; then\n' +
+      'if grep --quiet ",' + a.n + ',' + '" <<< ",$I,"; then\n' +   // whole-field match: "plate" must NOT match "half-plate"
       '  echo "You already carry ' + nm + '."\n' +
       'else\n' +
       '  echo "You find a suit of ' + nm + '  (+' + a.ac + ' AC)."\n' +
@@ -1044,7 +1053,7 @@
     var nm = s.n.replace(/-/g, ' ');
     var eq = 'bq-equip shield ' + s.n + ' ' + s.ac;
     return '#!/bin/bash\n' +
-      'if grep --quiet "' + s.n + '" <<< "$I"; then\n' +
+      'if grep --quiet ",' + s.n + ',' + '" <<< ",$I,"; then\n' +   // whole-field match (comma-bounded)
       '  echo "You already carry a ' + nm + '."\n' +
       'else\n' +
       '  echo "You find a ' + nm + '  (+' + s.ac + ' AC)."\n' +

@@ -321,8 +321,10 @@
   // still holds a carcass) eventually breeds a FRESH foe scaled to that room's
   // FLOOR (generator.respawnFoe over meta.floorOf). `rm carcass` clears the
   // marker, so razing the body stops that room respawning. A loot tap for short
-  // games; 1-in-4 respawns also guard an owner-SEALED strongbox only the
-  // Infiltrator can crack (R93). Off by default; never in starter/Totality.
+  // games; FOR AN INFILTRATOR ONLY, 1-in-4 respawns also guard an owner-SEALED
+  // strongbox they can `steal` (R93) - it never drops for other classes (it
+  // would be dead, unopenable, unsellable content). Off by default; never in
+  // starter/Totality.
   var respawnTimer = null;
   function stopRespawn() { if (respawnTimer) { clearInterval(respawnTimer); respawnTimer = null; } }
   function startRespawn() {
@@ -343,7 +345,9 @@
     var foe = NS.generator.respawnFoe(floorIdx, o.depth || 7, seed, { dmgScale: o.dmgScale || 1 });
     NS.vfs.rm(room + '/carcass', { force: true });                // the body is dragged off
     NS.vfs.writeFile(room + '/' + foe.fname, foe.script, { exec: true });
-    if (foe.locked) {
+    // A sealed strongbox ONLY drops for an Infiltrator - for anyone else it is
+    // dead content (cannot be opened, su'd into, or sold). The thief's perk.
+    if (foe.locked && NS.state.session.infiltrator) {
       var lp = room + '/' + foe.locked.name;
       NS.vfs.writeFile(lp, foe.locked.content, { exec: true });
       NS.vfs.chown(lp, 'crypt', {});                              // sealed to an unknowable owner: only the Infiltrator steals it (R93)

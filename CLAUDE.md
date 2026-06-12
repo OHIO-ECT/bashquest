@@ -571,9 +571,12 @@ menu main`.
     `generator.respawnFoe(floorIdx, depth, seed, {dmgScale})` (tier centred on the
     room's floor, the SAME `monsterScript` every foe uses, so it drops a carcass
     and re-haunts). `rm carcass` clears the mark -> that room stops respawning.
-    1-in-4 respawns also write an owner-SEALED strongbox (`chown crypt`, `chmod
-    0700`) that ONLY R93's `steal` opens. Engine (re)starts at the end of
-    `afterLoad`, stops at its top (across the load churn); never in starter/TM.
+    ONLY when the player is an Infiltrator (`session.infiltrator`), 1-in-4
+    respawns also write an owner-SEALED strongbox (`chown crypt`, `chmod 0700`)
+    that ONLY R93's `steal` opens - it is gated in `spawnInRoom`, never dropping
+    for other classes (it would be unopenable, unsellable dead content). Engine
+    (re)starts at the end of `afterLoad`, stops at its top (across the load
+    churn); never in starter/TM.
   - **R91 starting-gold stipend:** a per-preset `startGold` in `share.LEVELS`
     (Casual 60 -> Extreme 0; Custom 20), surfaced by `share.decode`, carried on
     `current.startGold`, folded into `applyUnlocks` (so it inherits the same
@@ -762,10 +765,15 @@ menu main`.
   pipe/redirect, so they are Spell-Mastery safe and sit in the BASE pool (only
   `puzzleSed` is mastery-excluded). Wrong answers
   sting (-3 HP with a death check). **R60 crafting:** `addCrafting` (same
-  chain, chance 0.05, guaranteed once) plants a `crucible` DIR + two reagent
-  files + `./smelt`: `mv` both reagents into the crucible and smelt forges the
-  `starforged-blade` (3d6+2, +1 hit; bq-equip + `$I`). The `crucible` dir is
-  excluded from the structural counts (see above).
+  chain, chance 0.05, guaranteed once) plants a `crucible` DIR + `./smelt` in a
+  dead-end, but SCATTERS the two reagents in nearby chambers the player passed -
+  `iron-shard` one room back (`up(roomPath,1)`, the landing), `dragon-ember` two
+  rooms back (`up(roomPath,2)`) - a small fetch quest teaching relative paths +
+  cross-room `mv` (the scroll teaches `mv ../iron-shard crucible/` and
+  `mv ../../dragon-ember crucible/`). Placement is DETERMINISTIC (string ops, no
+  rng draw), so seeded dungeons still reproduce byte-for-byte. Bringing BOTH into
+  the crucible then `./smelt` forges the `starforged-blade` (3d6+2, +1 hit;
+  bq-equip + `$I`). The `crucible` dir is excluded from the structural counts.
 - [src/share.js](src/share.js) - R19/R20: the difficulty ladder
   (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
   the adventure-code codec. Each preset also carries `encScale`/`lootScale`/
