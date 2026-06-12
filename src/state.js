@@ -70,6 +70,8 @@
     hints: null,         // R66: hint budget {used,budget,seen} (set per delve)
     dangerFloor: 0,      // R55: deepest floor we have already warned about being under-prepared for
     tutorial: null,      // R67: guided-tutorial step machine ({step}) when active
+    disarmedTraps: {},   // R59: trap rooms already disarmed this run (path -> true)
+    assignment: null,    // R64: active faculty assignment {title, req[]} - SURVIVES death
     listeners: []
   };
 
@@ -90,6 +92,9 @@
     session.hints = { used: 0, budget: 5, seen: {} };   // R66: hint budget, fresh each delve
     session.dangerFloor = 0;        // R55: under-prepared warnings, fresh each delve
     session.tutorial = null;        // R67: not in a tutorial after a reset
+    session.disarmedTraps = {};     // R59: the reseed restores trap files, so traps re-arm
+    // NOTE: session.assignment is deliberately NOT cleared here (R64) - a death
+    // mid-assignment keeps the assignment; game.newRandom/startStarter clear it.
     session.bestiary = {};          // R32: foes met, fresh each delve
     session.gated = false;          // R42/R43: re-applied per dungeon by game.afterLoad
     session.feats = {};

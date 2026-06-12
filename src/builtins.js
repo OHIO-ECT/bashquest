@@ -696,9 +696,28 @@
         NS.state.emit();
         throw { __ctl: 'reset' };
       }
+      // R58: a survived poison keeps gnawing - a short timed affliction.
+      if (fx.harmful && fx.hp < 0 && NS.game && NS.game.afflict) {
+        NS.game.afflict('poison', 3, 2, { label: 'Poison gnaws at you', everyMs: 4000 });
+        ctx.io.write('\x1b[2mThe venom lingers in your blood...\x1b[0m\n');
+      }
+      // R58: a healing draught purges a lingering poison (never a room trap).
+      if (fx.hp > 0 && NS.game && NS.game.cureAffliction) NS.game.cureAffliction('poison');
     }
     NS.state.emit();
     return 0;
+  }
+  // R58 hidden hook: a timed affliction from script content (poison ticks).
+  function afflictB(ctx, args) {
+    var kind = args[0], ticks = parseInt(args[1], 10) || 3, dmg = parseInt(args[2], 10) || 2;
+    if (!kind || !NS.game || !NS.game.afflict) return 1;
+    NS.game.afflict(kind, ticks, dmg, { label: kind === 'poison' ? 'Poison gnaws at you' : 'The ' + kind + ' burns you', everyMs: 4000 });
+    return 0;
+  }
+  // R58 hidden hook: a magic scroll's effect (mapping / teleport / identify).
+  function scrollB(ctx, args) {
+    if (!NS.game || !NS.game.castScroll) return 1;
+    return NS.game.castScroll(args[0], ctx);
   }
 
   // ── conditionals: [  test  [[ ]] ────────────────────────────────────
@@ -943,7 +962,8 @@
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
+    'bq-afflict': afflictB, 'bq-scroll': scrollB
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

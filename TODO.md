@@ -5,26 +5,26 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Remaining (ranked S -> L; best pick first)
 
+The backlog is CLEAR - every ranked feature has shipped. New ideas go here.
+
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R69 | MULTIPLE SAVE SLOTS for Save/Load Quest: named slots (localStorage), not just the single paste/CSV. A small "Manage Saves" panel. | S | - |
-| R57 | CLASSES / archetypes (Warrior / Rogue / Scribe): a New Quest pick that changes starting spells, stats, and a signature command/perk. Big replayability for one config screen. | M | - |
-| R58 | STATUS EFFECTS + SCROLLS: generalise bless/curse/potions into scrolls (teleport, mapping, identify) and TIMED effects (poison/burn ticking via D1 background jobs). | M | D1 |
-| R59 | TRAPS: a room that wounds you each turn until you disarm it with the right command (`chmod -x tripwire`, `rm tripwire`, `mv rune ...`). Pairs with R55 (under-prepared warning). | M | - |
-| R60 | CRAFTING station: generalise the hand-authored forge (`mv blade anvil`) into a reusable "combine items" mechanic the generator can place. | M | - |
-| R64 | FACULTY ASSIGNMENT mode: a fixed seed + a CHECKLIST of commands/concepts the student must demonstrate, producing a graded report (pass/fail per item + the coverage list). The flagship classroom feature; extends Download History (R23) + R65. | L | R65 |
-| R53 | COMMAND-PUZZLE encounters: monsters/challenges defeated by USING the right command(s), not (only) by combat. Generalise the hand-authored one-offs (vault cp/rm/mv, forge mv, gate `ln -s`, relay base64/sha256, tome grep/find/tree) into a reusable, procedurally-placeable family that each teach a tool: e.g. a foe whose weakness you must `grep` from a scroll then name; a sealed horror you `chmod`/`chown` into harmlessness; a hydra you must `sort`/`uniq`/`wc` to count its heads; a corrupted guardian you `sed`-rewrite; a lock you `cut`/`tr`/`rev` a key out of; a beast you `kill <pid>` from a `ps`-style list. Each: a scroll teaching the command, a `bq-*` check that verifies the player did it, a reward. Wire a few into the generator (like the trial/relay) so they recur. | L | - |
 
 ## Deferred (intentionally not now)
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`), and (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000). REMAINING OPTIONS to pick from if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (d) SOFTEN death - a "downed" state that returns to the entrance with HP restored but KEEPS inventory/gold/XP (or a revive item / per-floor checkpoint) instead of the current full `$SHELL` wipe; (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. (d) is the highest-impact remaining lever for "die OFTEN" | M | - |
+| R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`); (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000); (d) SOFTENED death is now the opt-in "Merciful" Death Rule on New Quest (keep pack/gold/XP/spells, HP restored). REMAINING OPTIONS if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. | M | - |
 | D2 | A full bash here-string / array layer (`IFS`, `arr=(...)`, `${arr[*]}`). The interpreter doesn't parse bare array literals; clean-room content avoids them. Add only if a room needs arrays to teach them. | M | - |
 | D3 | WASM / real-bash backend. Against the no-build-step deployment; the JS interpreter is the chosen path. | L | - |
 
 ## Fixes (cleanups noticed while building)
 
+- ~~F9: `chmod -x file` silently no-oped.~~ DONE - `chmod` ran its args through
+  `parseFlags`, which ate the symbolic `-x` mode as a FLAG, leaving fewer than
+  two operands (silent return 0). Exposed by the R53 chmod puzzle (whose checker
+  is `[ -x horror ]`) and load-bearing for R59 trap disarms. chmod now treats
+  its first arg as the mode, always. (`r53-chmod-solves` covers it.)
 - ~~F8: a bought "Healing Flask" healed INSTANTLY and never entered the
   backpack.~~ DONE - the shop healing ware now runs `bq-take healing-flask 8 0
   "..."` instead of `let HP=HP+8`, so it goes INTO `$I` (effect stashed in
@@ -68,6 +68,59 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R53 command-puzzle encounters: a procedurally-placed family of five
+  room-puzzles beaten by USING the right command (generator `addPuzzle`,
+  guaranteed once on a floor-2+ dead end + chance extras): grep a beast's
+  weakness from `lore`; count a hydra's head-KINDS (`sort heads | uniq | wc -l`
+  - `uniq` added to coreutils for it); `chmod -x` a sealed horror then
+  `./banish`; `rev` a mirrored keystone for a lock; `sed -i` a corrupted litany
+  (excluded in Spell-Mastery where -i is shop-gated). Each: teaching scroll +
+  checker script + 35 XP / 30 gold; wrong answers sting. (`r53-*` tests.) (L)
+- R57 classes: a New Quest pick (Adventurer/Warrior/Rogue/Scribe) applied in
+  afterLoad so a death-reset re-applies it - Warrior +5 HP/+1 ATK/mace, Rogue
+  +1 AC/+25 gold/+3 hints/knows find, Scribe knows grep+sed+tree+wc (and in
+  mastery the pipe feat + grep:i). Shown in `status`; rides Save/Load.
+  (`r57-*` tests.) (M)
+- R58 status effects + scrolls: a JS affliction tick engine (poison counts down
+  anywhere; survived harmful potions add it via `bq-afflict`; a healing draught
+  cures it) and scattered one-shot magic scrolls - `scroll-of-mapping` (reveal
+  this floor), `scroll-of-passage` (teleport to a random reachable room),
+  `scroll-of-seeing` (identify pocketed potions) via the hidden `bq-scroll` ->
+  `game.castScroll`. Afflictions show in `status`. (`r58-*` tests.) (M)
+- R59 traps: `populate` stamps `meta.trapOf[room]` (floor 2+, chance) + plants
+  the mechanism file (`tripwire`/`glyph`/`rune-snare`, exec; prodding it bites).
+  Entering the room arms a room-bound affliction (5s ticks, dmg scales with
+  floor + dmgScale) that checks the VFS every tick - `rm <file>` or `chmod -x
+  <file>` disarms it (`session.disarmedTraps`), fleeing silences it (re-arms on
+  re-entry), death goes through the normal reset. (`r59-*` tests.) (M)
+- R60 crafting station: generator `addCrafting` (floor-2+ dead end, guaranteed
+  once) - a `crucible` dir + `iron-shard` + `dragon-ember` + `./smelt`; `mv`
+  both reagents in and smelt forges the `starforged-blade` (3d6+2, +1 hit,
+  bq-equip + pack). The `crucible` dir joins the structural-test exclusions.
+  (`r60-*` tests.) (M)
+- R64 faculty assignment mode: an assignment code (`BQA1.` + gzip+base64url of
+  {title, adventure code, required commands}) built in the new `Assignment`
+  menu modal (faculty: title + difficulty + a checkbox grid incl. pipe/redirect
+  concepts; students: paste + Start). Starting one launches that exact dungeon
+  (fair, mastery off) and records `session.assignment` (+ a history watermark
+  so grading counts only commands typed AFTER the start; survives death, rides
+  Save/Load, cleared by any other new dungeon). Progress in `status`; the
+  Download History artifact appends the graded [PASS] report - the hand-in.
+  (`r64-*` tests.) (L)
+- R69 multiple save slots: named slots in localStorage (`game.saveSlot/
+  loadSlot/deleteSlot/listSlots`), each a full R15 quest code + timestamp +
+  adventure code; managed from Save/Load Quest > Manage Saves (save current
+  run / load / delete per row). Cleared by Clear All Local Data.
+  (`r69-*` tests.) (S)
+- Death Rules on New Quest (user 2026-06-11/12): a collapsed popdown with three
+  options - Classic (today's full-wipe rules), Merciful (R49d, NOW THE DEFAULT:
+  wake at the entrance with HP restored KEEPING pack/gold/XP/spells/feats -
+  restored from a rolling last-healthy snapshot so the gameover `unset I` can't
+  erase it), Hardcore (death discards the dungeon and rolls a fresh one, same
+  settings). `current.deathMode`, branch in `game.reset`; rides Save/Load; the
+  starter + Totality Mode stay classic. Class is a matching popdown.
+  (`death-default-merciful`/`death-merciful`/`death-classic-wipes`/
+  `death-hardcore` tests.) (M)
 - R56 more coreutils to teach: `tr` (swap/strip/squeeze chars, ranges + classes),
   `rev`, `tac`, `nl`, `fold`, `paste`, `comm`, a bounded `awk` (`-F`, `pattern
   { action }`/`/regex/`/`NR<op>n`/`BEGIN`/`END`, `print` of `$0`/`$N`/`NR`/`NF`/

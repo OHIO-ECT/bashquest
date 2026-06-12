@@ -26,6 +26,7 @@
         '<div class="bq-submenu" id="bq-saveload-menu">' +
           '<a href="#" data-act="save-progress">Save Quest</a>' +
           '<a href="#" data-act="load-progress">Load Quest</a>' +
+          '<a href="#" data-act="manage-saves">Manage Saves</a>' +
         '</div>' +
       '</div>' +
       '<div class="bq-menu-sub">' +
@@ -71,6 +72,7 @@
           '<a href="#" class="hr-menu-danger" data-act="clear-local">Clear All Local Data</a>' +
         '</div>' +
       '</div>' +
+      '<a href="#" data-act="assignment" title="Faculty: build an assignment code. Students: start one.">Assignment</a>' +
       '<a href="#" data-act="getting-started">Getting Started</a>' +
       '<a href="#" data-act="docs">Docs</a>' +
       '<a href="#" data-act="trophies">Trophies</a>' +
@@ -173,6 +175,14 @@
     }
     var hin = (NS.game && NS.game.hintsInfo) ? NS.game.hintsInfo() : null;
     if (hin) lines.push('# Hints used: ' + hin.used + (hin.budget ? ' / ' + hin.budget : ''));
+    // R64: the graded assignment report - the hand-in artifact.
+    var rep = (NS.game && NS.game.assignmentReport) ? NS.game.assignmentReport() : null;
+    if (rep) {
+      lines.push('');
+      lines.push('# ASSIGNMENT: ' + rep.title);
+      rep.items.forEach(function (it) { lines.push('# [' + (it.ok ? 'PASS' : '    ') + '] ' + it.cmd); });
+      lines.push('# Result: ' + rep.done + ' / ' + rep.total + ' demonstrated' + (rep.done >= rep.total && rep.total > 0 ? ' - COMPLETE' : ''));
+    }
     return lines.join('\n') + '\n';
   }
   function downloadHistory() {
@@ -508,6 +518,25 @@
       '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery" checked> ',
         '<b>Spell Mastery</b> - start limited and earn your power: pipes, ',
         'redirection, and command switches must be bought from shops</label>',
+      // R57: class pick - a popdown like Death Rules (Adventurer default)
+      '<h3 class="bq-ng-death-h"><a href="#" data-act="ng-class-toggle">Class &#9662;</a></h3>',
+      '<div class="bq-ng-death" id="bq-ng-class" hidden>',
+      Object.keys(NS.game.CLASSES || {}).map(function (k) {
+        var c = NS.game.CLASSES[k];
+        return '<label class="bq-ng-row"><input type="radio" name="bq-ng-cls" value="' + k + '"' +
+          (k === 'adventurer' ? ' checked' : '') + '> <b>' + c.name + '</b> - ' + c.desc + '</label>';
+      }).join(''),
+      '</div>',
+      // Death rules: a popdown, collapsed by default (Merciful is the default rule)
+      '<h3 class="bq-ng-death-h"><a href="#" data-act="ng-death-toggle">Death Rules &#9662;</a></h3>',
+      '<div class="bq-ng-death" id="bq-ng-death" hidden>',
+        '<label class="bq-ng-row"><input type="radio" name="bq-ng-death" value="classic"> ',
+          '<b>Classic</b> - death wipes your pack, gold, and XP; the delve restarts at the entrance</label>',
+        '<label class="bq-ng-row"><input type="radio" name="bq-ng-death" value="merciful" checked> ',
+          '<b>Merciful</b> - you wake at the entrance with HP restored, KEEPING your pack, gold, XP, and learned spells (the default)</label>',
+        '<label class="bq-ng-row"><input type="radio" name="bq-ng-death" value="hardcore"> ',
+          '<b>Hardcore</b> - death discards the whole dungeon and rolls a fresh one; the run is truly over</label>',
+      '</div>',
       '<h3>Adventure Code</h3>',
       '<p>Have a code from another adventurer? Enter it to delve the very ',
       'same dungeon. (A code overrides the difficulty above; your current ',
@@ -524,18 +553,23 @@
   function beginNewGame() {
     var codeEl = $('bq-ng-code'), err = $('bq-ng-err');
     var mastery = !!($('bq-ng-mastery') && $('bq-ng-mastery').checked);   // R42/R43
+    var clsSel = document.querySelector('input[name="bq-ng-cls"]:checked');         // R57
+    var cls = clsSel ? clsSel.value : 'adventurer';
+    var deathSel = document.querySelector('input[name="bq-ng-death"]:checked');     // death rules
+    var deathMode = deathSel ? deathSel.value : 'merciful';
     var code = codeEl ? codeEl.value.trim() : '';
     if (code) {
       var dec = NS.share.decode(code);
       if (!dec) { if (err) err.hidden = false; if (codeEl) codeEl.focus(); return; }
       dec.mastery = mastery;        // the code rebuilds the maze; mastery rides on the session
       dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
+      dec.cls = cls; dec.deathMode = deathMode;
       closeModal();
       if (NS.game) NS.game.newRandom(dec);
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, cls: cls, deathMode: deathMode };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
@@ -562,6 +596,102 @@
     if (!NS.game || !NS.game.newRandom) return;
     var mastery = !!(NS.game.isMastery && NS.game.isMastery());   // follow the current Spell Mastery setting
     NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery, fair: true });   // R63: fair race, no perks
+  }
+
+  // ── R69: Manage Saves - named slots in localStorage ──────────────────────
+  function manageSavesHtml(note) {
+    var esc = NS.util.escapeHtml;
+    var slots = (NS.game && NS.game.listSlots) ? NS.game.listSlots() : [];
+    var rows = slots.map(function (s) {
+      return '<tr><td class="bq-best-name">' + esc(s.name) + '</td>' +
+        '<td>' + esc(s.when) + '</td>' +
+        '<td class="bq-slot-adv">' + esc(s.adv || s.diff || '-') + '</td>' +
+        '<td><button data-act="slot-load" data-slot="' + esc(s.name) + '">Load</button> ' +
+        '<button class="bq-slot-del" data-act="slot-del" data-slot="' + esc(s.name) + '">Delete</button></td></tr>';
+    }).join('');
+    return [
+      '<p>Save the current run into a named slot (kept in this browser), or load a slot back.</p>',
+      '<div class="bq-slot-new"><input id="bq-slot-name" type="text" maxlength="24" placeholder="Slot name (e.g. before-the-boss)" spellcheck="false"> ',
+      '<button data-act="slot-save">Save Current Run</button></div>',
+      note ? '<p class="bq-slot-note">' + esc(note) + '</p>' : '',
+      slots.length
+        ? '<table class="bq-bestiary"><thead><tr><th>Slot</th><th>Saved</th><th>Adventure</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
+        : '<p>No slots yet.</p>',
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'
+    ].join('');
+  }
+
+  // ── R64: faculty assignment mode ──────────────────────────────────────────
+  // An assignment code packs {title, adventure code, required commands} via
+  // gzip+base64url with a BQA1. prefix. Faculty build one; students paste it,
+  // play that exact dungeon, and hand in Download History (now graded).
+  function buildAssignment(opts) {
+    opts = opts || {};
+    var lv = NS.share.level(opts.preset || 'normal') || NS.share.level('normal');
+    var seed = (opts.seed != null) ? (opts.seed >>> 0) : (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
+    var advCode = NS.share.encode({ seed: seed, preset: lv.key, depth: lv.depth, dmgScale: lv.dmgScale, hp: lv.hp });
+    return NS.util.gzipB64(JSON.stringify({ v: 1, t: opts.title || '', c: advCode, r: opts.req || [] }))
+      .then(function (c) { return 'BQA1.' + c; });
+  }
+  function parseAssignment(code) {
+    code = String(code || '').trim();
+    if (code.indexOf('BQA1.') !== 0) return Promise.resolve(null);
+    return NS.util.gunzipB64(code.slice(5)).then(function (json) {
+      var o = JSON.parse(json);
+      return (o && o.c && NS.share.decode(o.c)) ? o : null;
+    }).catch(function () { return null; });
+  }
+  function assignmentHtml() {
+    var cmds = (NS.game && NS.game.commandCoverage) ? NS.game.commandCoverage() : { used: [], unused: [] };
+    var all = cmds.used.concat(cmds.unused).sort().concat(['pipe', 'redirect']);
+    var boxes = all.map(function (c) {
+      return '<label class="bq-asg-cmd"><input type="checkbox" name="bq-asg-req" value="' + c + '"> ' + c + '</label>';
+    }).join('');
+    var presets = NS.share.LEVELS.map(function (lv) {
+      return '<option value="' + lv.key + '"' + (lv.key === 'normal' ? ' selected' : '') + '>' + lv.name + '</option>';
+    }).join('');
+    return [
+      '<h3>Start an Assignment (students)</h3>',
+      '<p>Paste the assignment code from your instructor. It starts the exact dungeon ',
+      'everyone in class plays, and tracks the commands you must demonstrate ',
+      '(see <code>status</code>); hand in the file from Download History.</p>',
+      '<input id="bq-asg-code" type="text" class="bq-ng-code" placeholder="BQA1.XXXX..." spellcheck="false" autocomplete="off">',
+      '<p id="bq-asg-err" class="bq-ng-err" hidden>That assignment code is not valid - check it and try again.</p>',
+      '<div class="bq-modal-actions"><button data-act="asg-start">Start Assignment</button></div>',
+      '<h3>Create an Assignment (faculty)</h3>',
+      '<p>Name it, pick a difficulty, tick the commands students must demonstrate, ',
+      'and share the generated code with the class.</p>',
+      '<label>Title <input id="bq-asg-title" type="text" maxlength="48" placeholder="Lab 3: pipes and grep" spellcheck="false"></label> ',
+      '<label>Difficulty <select id="bq-asg-preset">', presets, '</select></label>',
+      '<div class="bq-asg-grid">', boxes, '</div>',
+      '<div class="bq-modal-actions"><button data-act="asg-create">Create Assignment Code</button></div>',
+      '<div id="bq-asg-out" hidden><span class="bq-code-wrap">',
+        '<input id="bq-asg-out-field" class="bq-code-field" type="text" readonly spellcheck="false" aria-label="Assignment code">',
+        '<button id="bq-asg-out-copy" class="bq-code-copy" title="Copy assignment code" aria-label="Copy assignment code">' + COPY_SVG + '</button>',
+      '</span></div>',
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'
+    ].join('');
+  }
+  function doStartAssignment() {
+    var f = $('bq-asg-code'), err = $('bq-asg-err');
+    parseAssignment(f ? f.value : '').then(function (a) {
+      if (!a) { if (err) err.hidden = false; if (f) f.focus(); return; }
+      closeModal();
+      if (NS.game && NS.game.startAssignment) NS.game.startAssignment(a);
+    });
+  }
+  function doCreateAssignment() {
+    var title = ($('bq-asg-title') && $('bq-asg-title').value) || '';
+    var preset = ($('bq-asg-preset') && $('bq-asg-preset').value) || 'normal';
+    var req = [];
+    var checks = document.querySelectorAll('input[name="bq-asg-req"]:checked');
+    for (var i = 0; i < checks.length; i++) req.push(checks[i].value);
+    buildAssignment({ title: title, preset: preset, req: req }).then(function (code) {
+      var out = $('bq-asg-out'), fld = $('bq-asg-out-field');
+      if (fld) fld.value = code;
+      if (out) out.hidden = false;
+      wireCopy($('bq-asg-out-copy'), fld);
+    });
   }
 
   // ── R63: Trophies - endings won, badges earned, and unlocked perks ───────
@@ -642,7 +772,7 @@
     ].join('');
   }
 
-  function dispatch(act) {
+  function dispatch(act, el) {
     switch (act) {
       case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
       case 'ng-begin':        beginNewGame(); break;
@@ -671,6 +801,34 @@
       case 'cli-toggle':      toggleFlyout('bq-cli-menu'); break;        // CLI flyout (mutually exclusive)
       case 'save-progress':   menuOpen(false); openSaveQuest(); break;        // R15: Save Quest
       case 'load-progress':   menuOpen(false); showModal('Load Quest', loadQuestHtml()); break;   // R15: Load Quest
+      case 'manage-saves':    menuOpen(false); showModal('Manage Saves', manageSavesHtml()); break;   // R69
+      case 'slot-save': {                                                     // R69: save into a named slot
+        var snEl = $('bq-slot-name'), sn = snEl ? snEl.value.trim() : '';
+        if (!sn) { if (snEl) snEl.focus(); break; }
+        NS.game.saveSlot(sn).then(function (r) {
+          showModal('Manage Saves', manageSavesHtml(r && r.ok ? 'Saved to slot "' + sn + '".' : 'Could not save that slot.'));
+        });
+        break;
+      }
+      case 'slot-load': {                                                     // R69: load a named slot
+        var ln = el && el.getAttribute('data-slot');
+        if (!ln) break;
+        closeModal(); menuOpen(false);
+        NS.game.loadSlot(ln).then(function (r) {
+          if (!r || !r.ok) NS.terminal.sys('\n(That save slot could not be loaded.)');
+        });
+        break;
+      }
+      case 'slot-del': {                                                      // R69: delete a named slot
+        var dn = el && el.getAttribute('data-slot');
+        if (dn) { NS.game.deleteSlot(dn); showModal('Manage Saves', manageSavesHtml('Deleted slot "' + dn + '".')); }
+        break;
+      }
+      case 'assignment':      menuOpen(false); showModal('Assignment', assignmentHtml()); break;   // R64
+      case 'asg-start':       doStartAssignment(); break;
+      case 'asg-create':      doCreateAssignment(); break;
+      case 'ng-death-toggle': { var dd = $('bq-ng-death'); if (dd) dd.hidden = !dd.hidden; break; }   // death-rules popdown
+      case 'ng-class-toggle': { var cc = $('bq-ng-class'); if (cc) cc.hidden = !cc.hidden; break; }   // R57 class popdown
       case 'save-csv':        downloadQuestCsv($('bq-save-csv') && $('bq-save-csv').getAttribute('data-code')); break;
       case 'load-csv-pick':   { var fi = $('bq-load-file'); if (fi) fi.click(); break; }
       case 'load-go':         doLoadQuest(); break;
@@ -692,6 +850,7 @@
         menuOpen(false);
         NS.theme.clearLocal();
         if (NS.game && NS.game.clearTrophies) NS.game.clearTrophies();   // R63
+        if (NS.game && NS.game.clearSlots) NS.game.clearSlots();         // R69
         location.reload();
         break;
       default: break;
@@ -715,7 +874,7 @@
         var act = a.getAttribute('data-act');
         if (act !== 'cycle-dark-mode' && act !== 'hivis') e.preventDefault();
         else e.preventDefault();
-        dispatch(act);
+        dispatch(act, a);
         return;
       }
       // click outside the menu closes it
@@ -749,5 +908,6 @@
     makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily };
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
+    buildAssignment: buildAssignment, parseAssignment: parseAssignment };   // R64 (exported for tests)
 })(window.bashquest = window.bashquest || {});

@@ -500,6 +500,15 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-win-summary { display: inline-flex; flex-direction: column; gap: 3px; text-align: left; margin: 14px auto 4px; padding: 10px 16px; background: var(--bq-line-soft); border: 1px solid var(--bq-line); border-radius: 8px; min-width: 230px; }
 .bq-win-summary .bq-stat { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
 .bq-win-summary .bq-stat-k { flex: 0 0 auto; }
+/* R69 Manage Saves + R64 Assignment modal bits */
+.bq-slot-new { display: flex; gap: 8px; margin: 8px 0; }
+.bq-slot-new input { flex: 1 1 auto; min-width: 0; }
+.bq-slot-note { font-size: 0.82rem; color: var(--bq-ink-muted); }
+.bq-slot-adv { font-family: ui-monospace, monospace; font-size: 0.8em; }
+.bq-slot-del { color: #a83224; }
+.bq-asg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 10px; margin: 8px 0; }
+.bq-asg-cmd { font-family: ui-monospace, monospace; font-size: 0.85em; white-space: nowrap; }
+.bq-ng-death-h a { text-decoration: none; color: inherit; }
 /* R62: achievement badges under the win summary */
 .bq-win-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px auto 2px; max-width: 320px; }
 .bq-badge { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; color: #024230; background: var(--bq-sycamore, #E7ECC3); border: 1px solid var(--bq-cutler, #00694E); }

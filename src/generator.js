@@ -143,7 +143,9 @@
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
     var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false, stalkerPlaced = false;
+    var puzzlePlaced = false, forgePlaced = false;   // R53 command-puzzle + R60 crafting (each guaranteed once, floor 2+)
     var floorOf = {};   // R55: room path -> its floor number, for the under-prepared warning
+    var trapOf = {};    // R59: room path -> {file, dmg, label} (read by game.onEnter)
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
     var WORDS = ['ironhasp', 'blackgate', 'dustkey', 'grimlock', 'coldvault', 'runeward', 'ashbolt', 'nightlatch'];
     function makeUser() {
@@ -226,6 +228,10 @@
             addRelay(rp, f, floors); relayPlaced = true;        // R13-style spire/relay puzzle
           } else if ((!stalkerPlaced && f >= 2) || (f >= 2 && rng.chance(0.05))) {
             addStalkerLair(rp, f, floors); stalkerPlaced = true;   // R52: an opt-in chasing hunter
+          } else if ((!puzzlePlaced && f >= 2) || (f >= 2 && rng.chance(0.08))) {
+            addPuzzle(rp, f, floors); puzzlePlaced = true;         // R53: a command-puzzle encounter
+          } else if ((!forgePlaced && f >= 2) || (f >= 2 && rng.chance(0.05))) {
+            addCrafting(rp, f, floors); forgePlaced = true;        // R60: a crafting station
           } else {
             populate(rp, f, floors);
             if (rng.chance(0.18)) vault(rp, f, floors);
@@ -244,7 +250,7 @@
 
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec }
+      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec, trapOf: trapOf }
     };
 
     // ── floor width: rooms per floor. branch 0 = a single stairwell (linear);
@@ -272,6 +278,162 @@
       if (rng.chance(0.12 * lootScale)) addWeapon(roomPath);
       if (rng.chance(0.10 * lootScale)) addArmor(roomPath);
       if (rng.chance(0.14)) addSpellstone(roomPath);     // R30: learn a new spell
+      if (rng.chance(0.10 * lootScale)) addMagicScroll(roomPath);   // R58: mapping/passage/seeing
+      if (i >= 2 && rng.chance(0.07 * encScale)) addTrap(roomPath, i, total);   // R59
+    }
+    // R58: a one-shot magic scroll (its effect lives in the bq-scroll builtin).
+    function addMagicScroll(roomPath) {
+      var kind = rng.pick(['mapping', 'passage', 'seeing']);
+      exe(roomPath + '/scroll-of-' + kind, magicScrollScript(kind));
+    }
+    // R59: an armed trap - the room wounds you every few seconds (game.onEnter
+    // + the JS affliction engine) until its mechanism is rm'd or chmod -x'd.
+    function addTrap(roomPath, i, total) {
+      if (trapOf[roomPath]) return;
+      var k = rng.pick([
+        { file: 'tripwire', label: 'The tripwire sears you' },
+        { file: 'glyph', label: 'The glyph scorches you' },
+        { file: 'rune-snare', label: 'The rune-snare bites you' }
+      ]);
+      trapOf[roomPath] = { file: k.file, dmg: Math.max(1, Math.round((1 + i * 0.4) * dmgScale)), label: k.label };
+      exe(roomPath + '/' + k.file, trapFileScript(k.file));
+    }
+
+    // ── R53: command-puzzle encounters ───────────────────────────────────────
+    // Foes/challenges beaten by USING the right command, not (only) combat.
+    // Each plants a teaching scroll, a mechanism script that CHECKS the player
+    // did it, and a reward (gold + XP). One is guaranteed on a floor-2+ dead
+    // end; more appear by chance. The sed puzzle is left out of Spell-Mastery
+    // delves (its -i switch is shop-gated there).
+    function addPuzzle(roomPath, floor, total) {
+      var pool = [puzzleGrep, puzzleHydra, puzzleChmod, puzzleRev];
+      if (!opts.mastery) pool.push(puzzleSed);
+      rng.pick(pool)(roomPath, floor, total);
+    }
+    function puzzleReward(deed) {
+      return '  bq-xp 35\n' +
+        '  let GOLD=GOLD+30\n' +
+        '  export GOLD\n' +
+        '  echo "Its hoard clatters down: 30 gold. (Total: $GOLD gp.)  ' + deed + '"\n';
+    }
+    function puzzleSting(who) {
+      return '  echo "Wrong. The ' + who + ' stings you!"\n' +
+        '  let HP=HP-3\n  export HP\n  echo "HP is now $HP."\n' +
+        '  if [ "$HP" -le 0 ]; then echo "The dark claims you..."; unset I; unset HP; $SHELL; fi\n';
+    }
+    function puzzleGrep(roomPath) {
+      var word = rng.pick(['moonlight', 'salt', 'cold-iron', 'birdsong', 'embers', 'silver']);
+      var fluff = rng.shuffle(['It remembers the old wars and mutters their names.', 'It hoards dead words the way dragons hoard gold.',
+        'Its laughter is the sound of pages tearing.', 'It was a librarian once, they say, before the dark.',
+        'It cannot abide an unanswered question.', 'Many delvers fed it; few fed it the right word.',
+        'It coils tighter when it lies.', 'The stones beneath it are scratched with tallies.']).slice(0, 6);
+      fluff.splice(rng.int(fluff.length), 0, 'Its bane, plainly written: weakness: ' + word);
+      file(roomPath + '/lore', fluff.join('\n') + '\n');
+      file(roomPath + '/scroll.txt', 'A RIDDLE-WISP bars the way, a question mark of pale fire.\n\n' +
+        'Its bane is buried somewhere in the  lore  - too long to read line by line.\n' +
+        'Sift it the adventurer\'s way:  ' + hi('grep weakness lore') + '\n\n' +
+        'Then answer it:  ' + hi('./riddle-wisp') + '\n');
+      exe(roomPath + '/riddle-wisp', '#!/bin/bash\n' +
+        'echo "The Riddle-Wisp coils: \'Name my bane, little spark, or feed me.\'"\n' +
+        'echo -n "Your answer: "\nread ANS\n' +
+        'if [ "$ANS" = "' + word + '" ]; then\n' +
+        '  echo -e "' + hi('The wisp shrieks apart into harmless motes!') + '"\n' +
+        puzzleReward('(grep is mightier than the sword.)') +
+        '  rm -f "$0"\nelse\n' + puzzleSting('wisp') + 'fi\n');
+    }
+    function puzzleHydra(roomPath) {
+      var kinds = rng.shuffle(['hissing', 'gnashing', 'weeping', 'burning', 'frost', 'venom', 'shrieking', 'stone']).slice(0, 3 + rng.int(3));
+      var heads = [];
+      kinds.forEach(function (k) { var n = rng.range(2, 5); for (var z = 0; z < n; z++) heads.push(k + '-head'); });
+      file(roomPath + '/heads', rng.shuffle(heads).join('\n') + '\n');
+      file(roomPath + '/scroll.txt', 'A TALLY-HYDRA fills the room, heads beyond easy counting.\n\n' +
+        'It demands to know how many KINDS of head it wears. The  heads  file\n' +
+        'lists every one - count the kinds the adventurer\'s way:\n\n' +
+        '    ' + hi('sort heads | uniq | wc -l') + '\n\n' +
+        'Then face it:  ' + hi('./tally-hydra') + '\n' +
+        '(In Spell Mastery the Pipe must be bought - or count by eye with ' + hi('sort heads') + ' .)\n');
+      exe(roomPath + '/tally-hydra', '#!/bin/bash\n' +
+        'echo "The Tally-Hydra\'s heads speak in chorus: \'HOW MANY KINDS ARE WE?\'"\n' +
+        'echo -n "Your answer: "\nread ANS\n' +
+        'if [ "$ANS" = "' + kinds.length + '" ]; then\n' +
+        '  echo -e "' + hi('The hydra nods all its heads at once, and unknots itself into mist!') + '"\n' +
+        puzzleReward('(sort | uniq | wc -l: the counting charm.)') +
+        '  rm -f "$0"\nelse\n' + puzzleSting('hydra') + 'fi\n');
+    }
+    function puzzleChmod(roomPath) {
+      file(roomPath + '/scroll.txt', 'A SEALED HORROR writhes in the corner, all hooks and hunger. Steel will\n' +
+        'not bite it - its power is the EXECUTE BIT itself.\n\n' +
+        'Strip it:  ' + hi('chmod -x horror') + '   then banish it:  ' + hi('./banish') + '\n\n' +
+        '(Touching the horror while it has power - ' + hi('./horror') + ' - is unwise.)\n');
+      exe(roomPath + '/horror', '#!/bin/bash\n' +
+        'echo "The horror lashes out as you touch it!"\n' +
+        'let HP=HP-4\nexport HP\necho "HP is now $HP."\n' +
+        'if [ "$HP" -le 0 ]; then echo "The dark claims you..."; unset I; unset HP; $SHELL; fi\n');
+      exe(roomPath + '/banish', '#!/bin/bash\n' +
+        'if [ -x horror ]; then\n' +
+        '  echo "Power still crackles through the horror. Strip it first:  chmod -x horror"\n' +
+        'else\n' +
+        '  echo -e "' + hi('Unbound, the horror collapses into harmless dust.') + '"\n' +
+        puzzleReward('(chmod -x: the binding charm.)') +
+        '  rm -f horror\n  rm -f "$0"\nfi\n');
+    }
+    function puzzleRev(roomPath) {
+      var secret = rng.pick(['emberlight', 'saltward', 'glasskey', 'duskrune', 'ironlatch', 'palecandle']);
+      file(roomPath + '/keystone', secret.split('').reverse().join('') + '\n');
+      file(roomPath + '/scroll.txt', 'A MIRROR-LOCK seals the alcove here. Its keystone bears the pass-word -\n' +
+        'but carved BACKWARD, as mirrors write.\n\n' +
+        'Read it the right way round:  ' + hi('rev keystone') + '\n' +
+        'Then speak it:  ' + hi('./mirror-lock') + '\n');
+      exe(roomPath + '/mirror-lock', '#!/bin/bash\n' +
+        'echo "The mirror-lock asks, in a voice like sliding glass: \'The word?\'"\n' +
+        'echo -n "Your answer: "\nread ANS\n' +
+        'if [ "$ANS" = "' + secret + '" ]; then\n' +
+        '  echo -e "' + hi('The lock turns itself inside out and falls open!') + '"\n' +
+        puzzleReward('(rev: the mirror charm.)') +
+        '  rm -f "$0"\nelse\n  echo "The lock stays shut. (Mirrors lie unless rev\'d.)"\nfi\n');
+    }
+    function puzzleSed(roomPath) {
+      file(roomPath + '/litany', 'Blessed be the lamplight and the long stair.\n' +
+        'Blessed be the blighted hush between the stones.\n' +
+        'Blessed be the rope, the chalk, the spare candle.\n' +
+        'Blessed be the blighted names of those who fell.\n' +
+        'Blessed be the way back up.\n');
+      file(roomPath + '/scroll.txt', 'A CORRUPTED GUARDIAN kneels at a lectern, reciting a litany that has\n' +
+        'rotted in its mouth - the word  blighted  where  blessed  things should be.\n\n' +
+        'Cleanse the text itself:  ' + hi("sed -i 's/blighted/gentle/' litany") + '\n' +
+        'Then bid it recite:  ' + hi('./recite') + '\n');
+      exe(roomPath + '/recite', '#!/bin/bash\n' +
+        'if grep -q blighted litany; then\n' +
+        '  echo "The guardian\'s tongue stumbles on the corrupt verses. Cleanse the litany first."\n' +
+        'else\n' +
+        '  echo -e "' + hi('The guardian recites clean and true, bows, and dissolves into light.') + '"\n' +
+        puzzleReward('(sed -i: the transmuting charm.)') +
+        '  rm -f "$0"\nfi\n');
+    }
+
+    // ── R60: a crafting station - combine reagents in the crucible ──────────
+    function addCrafting(roomPath, floor, total) {
+      file(roomPath + '/scroll.txt', 'A FORGE-SHRINE, cold but expectant. A stone CRUCIBLE squats at its heart,\n' +
+        'and two reagents lie where the last smith dropped them.\n\n' +
+        'Place BOTH within and fire it:\n' +
+        '    ' + hi('mv iron-shard crucible/') + '\n' +
+        '    ' + hi('mv dragon-ember crucible/') + '\n' +
+        '    ' + hi('./smelt') + '\n');
+      dir(roomPath + '/crucible');
+      file(roomPath + '/iron-shard', 'A shard of star-iron, cold and impossibly heavy.\n');
+      file(roomPath + '/dragon-ember', 'An ember that never cools, pulsing like a small heart.\n');
+      exe(roomPath + '/smelt', '#!/bin/bash\n' +
+        'if [ -f crucible/iron-shard ] && [ -f crucible/dragon-ember ]; then\n' +
+        '  echo "The crucible roars to life. Star-iron drinks the ember\'s fire..."\n' +
+        '  echo -e "' + hi('A STARFORGED BLADE rises from the crucible! (3d6+2, +1 to hit)') + '"\n' +
+        '  bq-equip weapon starforged-blade 3 6 2 1\n' +
+        '  export I="starforged-blade,$I"\n' +
+        '  bq-xp 30\n' +
+        '  rm -f crucible/iron-shard\n  rm -f crucible/dragon-ember\n  rm -f "$0"\n' +
+        'else\n' +
+        '  echo "The crucible sits cold. It wants BOTH reagents placed within:"\n' +
+        '  echo -e "  ' + hi('mv iron-shard crucible/') + '   and   ' + hi('mv dragon-ember crucible/') + ' , then ' + hi('./smelt') + '"\n' +
+        'fi\n');
     }
     function addSpellstone(roomPath) {
       var SPELLS = ['grep', 'find', 'sed', 'cut', 'chmod', 'su', 'ln', 'base64', 'sha256sum', 'sort', 'wc', 'tree', 'tail', 'head'];
@@ -628,7 +790,10 @@
       if (harm) {
         drink += '    if [ "$HP" -le 0 ]; then\n' +
           '      echo "The poison stops your heart. The dark claims you..."\n' +
-          '      unset I\n      unset HP\n      $SHELL\n    fi\n';
+          '      unset I\n      unset HP\n      $SHELL\n    fi\n' +
+          // R58: a survived poison keeps gnawing - a short timed affliction.
+          '    bq-afflict poison 3 2\n' +
+          '    echo -e "\\e[2mThe venom lingers in your blood...\\e[0m"\n';
       }
     }
     drink += '    rm -f "$0"\n';                 // R35: a drunk potion is consumed
@@ -647,6 +812,28 @@
       '  ;;\n' +
       '  *)\n    echo "You leave the ' + color + ' potion untouched."\n  ;;\n' +
       'esac\n';
+  }
+  // R59: the trap's MECHANISM file. Running it directly is unwise (it bites);
+  // the actual per-tick wounding lives in game.js (the affliction engine reads
+  // meta.trapOf). Disarm = rm it or chmod -x it - the tick checks the VFS.
+  function trapFileScript(fname) {
+    return '#!/bin/bash\n' +
+      'echo "You prod the ' + fname + '. It flares angrily!"\n' +
+      'let HP=HP-2\nexport HP\necho "HP is now $HP."\n' +
+      'echo -e "Disarm it instead:  \\e[1;33mrm ' + fname + '\\e[0m  or  \\e[1;33mchmod -x ' + fname + '\\e[0m"\n' +
+      'if [ "$HP" -le 0 ]; then echo "The trap stops your heart. The dark claims you..."; unset I; unset HP; $SHELL; fi\n';
+  }
+  // R58: a one-shot magic scroll. Consumed on reading (rm FIRST - the passage
+  // scroll changes the cwd, after which "$0" would resolve in the wrong room).
+  function magicScrollScript(kind) {
+    var fx = { mapping: 'Sigils blaze and a map sears itself into your mind.',
+               passage: 'The world folds like parchment.',
+               seeing: 'Your eyes prickle; hidden natures bare themselves.' }[kind];
+    var verb = kind === 'passage' ? 'teleport' : kind === 'seeing' ? 'identify' : 'mapping';
+    return '#!/bin/bash\n' +
+      'echo "You unfurl the scroll-of-' + kind + '. ' + fx + '"\n' +
+      'rm -f "$0"\n' +
+      'bq-scroll ' + verb + '\n';
   }
   function treasureScript(flavor, item) {
     return '#!/bin/bash\n' +

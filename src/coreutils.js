@@ -310,7 +310,9 @@
   }
   function unlinkB(ctx, args) { var p = args[0]; if (!p) return 1; var r = NS.vfs.rm(p, { cwd: cwd(), force: true }); return r.ok ? 0 : 1; }
   function chmod(ctx, args) {
-    var pf = parseFlags(args), r = pf.rest;
+    // F9: do NOT parseFlags here - a symbolic mode like `-x` would be eaten as
+    // a flag and `chmod -x file` silently no-oped. The first arg IS the mode.
+    var r = args.filter(function (a) { return a !== '--'; });
     if (r.length < 2) { return 0; }
     var mode = r[0], files = r.slice(1);
     if (/^[0-7]{3}$/.test(mode)) {                       // R24: octal mode -> real owner/other rwx
@@ -516,6 +518,20 @@
     ls.sort(); if (f.r) ls.reverse();
     out(ctx, ls.join('\n') + (ls.length ? '\n' : '')); return 0;
   }
+  // R53/R56: uniq - collapse ADJACENT duplicate lines (sort first, as on a real
+  // box). -c prefixes counts, -d shows only repeated lines, -u only singletons.
+  function uniqC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags, ls = lines(inputText(ctx, pf.rest).text);
+    var groups = [];
+    ls.forEach(function (l) {
+      if (groups.length && groups[groups.length - 1].line === l) groups[groups.length - 1].n++;
+      else groups.push({ line: l, n: 1 });
+    });
+    if (f.d) groups = groups.filter(function (g) { return g.n > 1; });
+    if (f.u) groups = groups.filter(function (g) { return g.n === 1; });
+    var res = groups.map(function (g) { return f.c ? padL(g.n, 7) + ' ' + g.line : g.line; });
+    out(ctx, res.join('\n') + (res.length ? '\n' : '')); return 0;
+  }
 
   // ── find ────────────────────────────────────────────────────────────────
   function find(ctx, args) {
@@ -699,6 +715,8 @@
                "awk '{print $2}' prints the second whitespace field of each line; awk -F: '{print $1}' splits on colons; awk '/rune/{print $1}' acts only on matching lines; awk 'END{print NR}' counts them. A whole language, here in miniature."],
     xargs:    ['turn input into arguments',
                'xargs takes the words it reads and hands them as arguments to a command: ls | xargs echo says them all on one line, and find ... | xargs rm removes each. -n1 runs the command once per word.'],
+    uniq:     ['collapse repeated lines',
+               'uniq drops ADJACENT duplicate lines, so sort first: sort heads | uniq shows each kind once, and sort heads | uniq -c counts them. -d keeps only the repeated lines, -u only the unrepeated.'],
     diff:     ['compare two texts line by line',
                'diff old new shows how to turn the first file into the second: < lines belong to the first, > to the second, with a / d / c marking adds, deletes, and changes. diff -u prints the unified @@ format patches use.'],
     base64:   ['encode or decode a cipher',
@@ -1106,7 +1124,8 @@
     head: headTail(true), tail: headTail(false), wc: wc, sort: sortC,
     find: find, tree: tree, base64: base64C, sha256sum: sha256sum,
     sleep: sleepC, man: man, file: fileC, chgrp: chgrpC,
-    rev: revC, tac: tacC, nl: nlC, fold: foldC, paste: pasteC, comm: commC, tr: trC, awk: awkC, xargs: xargsC, diff: diffC   // R56
+    rev: revC, tac: tacC, nl: nlC, fold: foldC, paste: pasteC, comm: commC, tr: trC, awk: awkC, xargs: xargsC, diff: diffC,   // R56
+    uniq: uniqC   // R53/R56
   };
 
   NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };

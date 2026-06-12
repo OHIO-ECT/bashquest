@@ -93,7 +93,7 @@ menu main`.
   shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
   `history` (R23) reads the terminal's session history; `man` (R4) prints
   in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. **R56 text tools:**
-  `tr`/`rev`/`tac`/`nl`/`fold`/`paste`/`comm` (string utilities), a bounded `awk`
+  `tr`/`rev`/`tac`/`nl`/`fold`/`paste`/`comm`/`uniq` (string utilities), a bounded `awk`
   (optional `-F`, `pattern { action }` / `/regex/` / `NR<op>n` / `BEGIN`/`END`,
   `print` of `$0`/`$N`/`NR`/`NF`/strings), `xargs` (builds + runs a command
   from stdin words via `interpreter.runScriptContent`), and `diff` (LCS over the
@@ -488,6 +488,58 @@ menu main`.
     advances when the right first-word is used (the command also runs for real).
     `skip` ends it. A one-time `localStorage['bashquest.tutorialSeen']` flag drives
     a non-blocking boot pointer (main.js); the `Tutorial` menu entry always works.
+  - **R69 save slots (`game.listSlots`/`saveSlot`/`loadSlot`/`deleteSlot`):**
+    named slots in `localStorage['bashquest.saveSlots']`, each holding a full
+    R15 quest code + a timestamp + the adventure code. The Save/Load flyout's
+    `Manage Saves` opens the panel (`menu.manageSavesHtml`; the click delegate
+    now passes the clicked element so rows can carry `data-slot`). Cleared by
+    Clear All Local Data (`game.clearSlots`).
+  - **R57 classes (`game.CLASSES`/`applyClass`):** Adventurer (default) /
+    Warrior (+5 HP, +1 ATK, mace 2d4+1) / Rogue (+1 AC, +25 gold, +3 hints,
+    knows find) / Scribe (knows grep/sed/tree/wc; in mastery also the pipe
+    feat and grep:i). Picked on New Quest (`opts.cls` -> `current.cls`), applied in
+    afterLoad AFTER the spell seed and hints init (so a death-reset re-applies
+    it), shown as `$CLASS` in `status`, persisted by Save/Load.
+  - **Death rules (`current.deathMode`: classic | merciful | hardcore):** picked
+    on New Quest, branch in `game.reset()`. MERCIFUL (R49d) restores the last
+    healthy snapshot - `snapVitals()` runs on every emit while HP > 0 (so the
+    gameover block's `unset I` can't erase it) capturing env vitals + spells/
+    potions/feats/heightenings/groups/sudoer; after the reseed+afterLoad the
+    snapshot is written back and HP = MAXHP. HARDCORE rolls a WHOLE new dungeon
+    via `current.optsUsed` (same settings, fresh seed; statsBegin makes it a
+    new run). Starter/TM fall back to classic. Persisted by Save/Load.
+  - **R58/R59 afflictions (game.js engine + `bq-afflict`/`bq-scroll` builtins):**
+    a JS setInterval tick engine. POISON: a survived harmful potion adds
+    `afflict('poison', 3, 2)` (both the in-room drink branch via `bq-afflict`
+    and the pocketed `drink` path); a healing draught cures it
+    (`game.cureAffliction('poison')` - never the trap). TRAPS (R59): the
+    generator stamps `meta.trapOf[room] = {file,dmg,label}` and plants the
+    mechanism file (exec; running it bites); `game.onEnter` -> `checkTrap` arms
+    a room-bound affliction (5s ticks) that checks the VFS each tick - the trap
+    dies when the file is `rm`'d or `chmod -x`'d (sets `session.disarmedTraps`),
+    and leaving the room silences it (it re-arms on re-entry). Ticks write
+    straight to the terminal; HP <= 0 (after the god-mode clamp in emit) calls
+    `reset()`. Afflictions show in `status` and are cleared by every load
+    (`afterLoad`) - they do NOT ride Save/Load.
+  - **R58 magic scrolls:** `populate` scatters `scroll-of-mapping|passage|seeing`
+    (exec, self-rm FIRST - passage changes the cwd, after which `$0` would
+    resolve wrong). `bq-scroll` -> `game.castScroll`: mapping reveals the
+    current floor's rooms (via `meta.floorOf`), passage teleports to a random
+    reachable room (and runs `onEnter` there - a trap can be waiting), seeing
+    reveals every pocketed potion's effect.
+  - **R64 assignment mode (`game.startAssignment`/`assignmentReport`,
+    `menu.buildAssignment`/`parseAssignment`):** an assignment code =
+    `'BQA1.' + gzipB64(JSON {t: title, c: adventure code, r: required[]})`. The
+    `Assignment` menu modal has a student section (paste -> `startAssignment`:
+    decodes the adventure code, starts it `fair` + mastery OFF, then records
+    `session.assignment = {title, req, from}` where `from` is the history length
+    - grading counts ONLY commands typed after the start) and a faculty section
+    (title + preset + a checkbox grid of the coverage commands plus the `pipe`/
+    `redirect` concept tokens -> a copyable code). Progress shows in `status`;
+    `menu.buildHistoryText` appends the graded `[PASS]` report (the hand-in).
+    `session.assignment` SURVIVES the death-reset (state.reset leaves it; the
+    reseed keeps the same dungeon) and rides Save/Load; any other new dungeon
+    clears it.
   - **R15 Save/Load (`game.saveState`/`loadState`):** `saveState()` serializes
     the WHOLE run - the mutated `vfs.getRoot()` tree PLUS env + session (spells,
     groups, feats, potions, bestiary, credentials, totality) PLUS cwd + the
@@ -573,7 +625,22 @@ menu main`.
   ASCII `relayPhrase(rng)`, and the fragments are `btoa(line)` - so the whole
   thing stays deterministic per seed. Solving it grants a gem. The `foyer` and
   `.deck` sub-rooms are excluded from the self-test's branch/fork structural
-  counts (alongside `vault|cache|strongroom|rift|arena|.shrine`).
+  counts (alongside `vault|cache|strongroom|rift|arena|.shrine|crucible`).
+  **R53 command-puzzle encounters:** `addPuzzle` (in the dead-end chain after
+  the stalker; guaranteed once on a floor-2+ dead end, more by chance 0.08)
+  picks from a pool of five room-puzzles, each = a teaching scroll + a checker
+  script + a reward (`puzzleReward`: 35 XP + 30 gold): `puzzleGrep` (grep the
+  beast's weakness out of `lore`, answer at a read prompt), `puzzleHydra`
+  (count the KINDS of head: `sort heads | uniq | wc -l` - `uniq` was added to
+  coreutils for this), `puzzleChmod` (`chmod -x horror` then `./banish`, the
+  checker is `[ -x horror ]`), `puzzleRev` (`rev keystone` -> speak the word to
+  `./mirror-lock`), and `puzzleSed` (`sed -i` cleanses a corrupted litany;
+  EXCLUDED from Spell-Mastery delves where -i is shop-gated). Wrong answers
+  sting (-3 HP with a death check). **R60 crafting:** `addCrafting` (same
+  chain, chance 0.05, guaranteed once) plants a `crucible` DIR + two reagent
+  files + `./smelt`: `mv` both reagents into the crucible and smelt forges the
+  `starforged-blade` (3d6+2, +1 hit; bq-equip + `$I`). The `crucible` dir is
+  excluded from the structural counts (see above).
 - [src/share.js](src/share.js) - R19/R20: the difficulty ladder
   (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
   the adventure-code codec. Each preset also carries `encScale`/`lootScale`/
@@ -655,10 +722,11 @@ menu main`.
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
 - **Menu rows (top to bottom, NO dividers):** `New Quest`, `Tutorial`,
-  `Daily Challenge`, `Play Bashcrawl Quest`, `Save/Load Quest` (flyout),
-  `CLI` (flyout), `Bestiary`, `Settings` (flyout), `Getting Started`, `Docs`,
-  `Trophies`, `About`. `Tutorial` sits directly below `New Quest`, and `Trophies`
-  directly above `About` (user 2026-06-11).
+  `Daily Challenge`, `Play Bashcrawl Quest`, `Save/Load Quest` (flyout: Save
+  Quest / Load Quest / Manage Saves), `CLI` (flyout), `Bestiary`, `Settings`
+  (flyout), `Assignment` (R64, directly below Settings - user 2026-06-12),
+  `Getting Started`, `Docs`, `Trophies`, `About`. `Tutorial` sits directly
+  below `New Quest`, and `Trophies` directly above `About` (user 2026-06-11).
   `Bestiary` only shows once a foe has been catalogued
   (`syncBestiaryEntry`, on menu open). `Trophies` (R63) and `Tutorial` (R67) are
   always shown. The Settings flyout holds Dark Mode, High Visibility, **Colorblind
@@ -725,7 +793,13 @@ menu main`.
   entry (user 2026-06-10).
 - **`New Quest` opens the R20 setup screen** (difficulty ladder + adventure-code
   entry), it does NOT start a dungeon directly; boot stays frictionless (no
-  modal). The current dungeon's code shows in its banner and in `status`.
+  modal). The current dungeon's code shows in its banner and in `status`. The
+  screen also carries TWO collapsed popdowns (toggle links, same pattern):
+  **Class** (R57, Adventurer checked) and **Death Rules** - Classic (full
+  wipe), **Merciful CHECKED (the DEFAULT death rule everywhere `newRandom`
+  runs, incl. boot - user 2026-06-12)**: keep pack/gold/XP/spells with HP
+  restored (R49d), and Hardcore (death rolls a whole fresh dungeon, same
+  settings). The starter and Totality Mode stay classic.
 
 ## Theme architecture
 

@@ -79,11 +79,21 @@
 
   // ── R62 + R70: a single state listener: damage tracking + sound triggers ──
   var sfxArmed = false, prevHp = null, prevGold = null, prevItems = null, prevLvl = null;
+  var lastVitals = null;   // R49d "merciful" death: the last healthy snapshot
   function sfx(k) { if (NS.theme && NS.theme.playSound) NS.theme.playSound(k); }
+  // Snapshot everything a merciful death restores. Taken on every state change
+  // while HP > 0, so when the killing blow lands (and the gameover block's
+  // `unset I` fires) the LAST healthy moment is already in hand.
+  function snapVitals() {
+    var S = NS.state.session, e = S.env, env = {};
+    ['I', 'GOLD', 'XP', 'LVL', 'ATK', 'MAXHP', 'AC', 'WEAPON', 'WDICE', 'WSIDES', 'WBONUS', 'WHIT', 'ARMOR', 'AARM', 'SHIELD', 'ASHD'].forEach(function (k) { env[k] = e[k] != null ? e[k] : ''; });
+    lastVitals = { env: env, spells: cloneMap(S.spells || {}), potions: cloneMap(S.potions || {}), feats: cloneMap(S.feats || {}), heightenings: cloneMap(S.heightenings || {}), groups: cloneMap(S.groups || {}), sudoer: !!S.sudoer };
+  }
   function armStats() {
     var e = NS.state.session.env;
     prevHp = parseInt(e.HP, 10); prevGold = parseInt(e.GOLD, 10) || 0;
     prevItems = (e.I || '').split(',').filter(Boolean).length; prevLvl = parseInt(e.LVL, 10) || 1;
+    snapVitals();
     sfxArmed = true;
   }
   function statsListener() {
@@ -98,6 +108,7 @@
     }
     if (prevGold != null && gold > prevGold) sfx('loot');
     else if (prevItems != null && items > prevItems) sfx('loot');
+    if (!isNaN(hp) && hp > 0) snapVitals();   // R49d: only healthy moments are restore points
     if (!isNaN(hp)) prevHp = hp;
     prevGold = gold; prevItems = items; prevLvl = lvl;
   }
@@ -140,6 +151,199 @@
     var bonus = (t.total >= 1 ? 25 : 0) + won * 15;
     if (bonus) e.GOLD = String((parseInt(e.GOLD, 10) || 0) + bonus);
     if (won >= 4) e.TITLE = 'Champion'; else delete e.TITLE;
+  }
+
+  // ── R69: named save slots (persisted in localStorage) ────────────────────
+  // Each slot holds a full R15 quest code; the Manage Saves panel (menu) lists,
+  // saves, loads, and deletes them. Cleared by Clear All Local Data.
+  var SLOTS_KEY = 'bashquest.saveSlots';
+  function readSlots() { try { var raw = localStorage.getItem(SLOTS_KEY); if (raw) return JSON.parse(raw) || {}; } catch (e) {} return {}; }
+  function writeSlots(s) { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(s)); } catch (e) {} }
+  function listSlots() {
+    var s = readSlots();
+    return Object.keys(s).sort().map(function (k) { return { name: k, when: s[k].when || '', adv: s[k].adv || '', diff: s[k].diff || '' }; });
+  }
+  function saveSlot(name) {
+    name = String(name || '').trim().slice(0, 24);
+    if (!name) return Promise.resolve({ ok: false, error: 'name' });
+    return saveState().then(function (code) {
+      var s = readSlots();
+      var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+      s[name] = { code: code, when: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()), adv: current.code || '', diff: current.diffName || '' };
+      writeSlots(s);
+      return { ok: true };
+    });
+  }
+  function loadSlot(name) {
+    var s = readSlots();
+    return s[name] ? loadState(s[name].code) : Promise.resolve({ ok: false, error: 'missing' });
+  }
+  function deleteSlot(name) { var s = readSlots(); delete s[name]; writeSlots(s); }
+  function clearSlots() { try { localStorage.removeItem(SLOTS_KEY); } catch (e) {} }
+
+  // ── R57: classes - a New Quest pick that shapes the start ────────────────
+  // Applied in afterLoad AFTER the fresh env / spell seed, so a death-reset
+  // re-applies it. Stats live in env; spells/feats in the session.
+  var CLASSES = {
+    adventurer: { name: 'Adventurer', desc: 'the classic balance - dagger, leather, and your wits' },
+    warrior:    { name: 'Warrior',    desc: 'starts tougher: +5 HP, +1 to hit, swinging a mace (2d4+1)' },
+    rogue:      { name: 'Rogue',      desc: 'starts slipperier: +1 AC, +25 gold, +3 hints, knows  find' },
+    scribe:     { name: 'Scribe',     desc: 'starts learned: knows grep, sed, tree, wc (in Spell Mastery, also the Pipe and grep -i)' }
+  };
+  function applyClass() {
+    var key = current.cls || 'adventurer', S = NS.state.session, e = S.env;
+    e.CLASS = (CLASSES[key] || CLASSES.adventurer).name;
+    if (key === 'warrior') {
+      e.MAXHP = String((parseInt(e.MAXHP, 10) || 10) + 5);
+      e.HP = String((parseInt(e.HP, 10) || 10) + 5);
+      e.ATK = String((parseInt(e.ATK, 10) || 0) + 1);
+      e.WEAPON = 'mace'; e.WDICE = '2'; e.WSIDES = '4'; e.WBONUS = '1'; e.WHIT = '0';
+    } else if (key === 'rogue') {
+      e.AC = String((parseInt(e.AC, 10) || 12) + 1);
+      e.GOLD = String((parseInt(e.GOLD, 10) || 0) + 25);
+      if (S.hints) S.hints.budget = (S.hints.budget || 0) + 3;
+      if (S.spells) S.spells.find = true;
+    } else if (key === 'scribe') {
+      if (S.spells) { S.spells.grep = true; S.spells.sed = true; S.spells.tree = true; S.spells.wc = true; }
+      if (S.gated) { S.feats.pipe = true; S.heightenings['grep:i'] = true; }
+    }
+  }
+
+  // ── R58/R59: afflictions - timed effects (poison) + room traps (burn) ────
+  // A tiny JS tick engine: poison counts down a few ticks anywhere; a trap
+  // ticks ONLY while you stand in its room and ends the moment its mechanism
+  // is disarmed (rm <file> or chmod -x <file> - checked against the VFS) or
+  // you flee the room (it re-arms via onEnter). All HP changes go through the
+  // session env + emit (so god mode still clamps).
+  var afflictions = {};   // kind -> {timer, left, dmg, room, label, trap}
+  function afflict(kind, ticks, dmg, opts) {
+    opts = opts || {};
+    clearAffliction(kind);
+    var a = { left: ticks, dmg: dmg, room: opts.room || null, label: opts.label || kind, trap: opts.trap || null };
+    a.timer = setInterval(function () { tickAffliction(kind); }, opts.everyMs || 4000);
+    afflictions[kind] = a;
+  }
+  function clearAffliction(kind) { var a = afflictions[kind]; if (a) { clearInterval(a.timer); delete afflictions[kind]; } }
+  function clearAfflictions() { for (var k in afflictions) clearAffliction(k); }
+  function afflictionList() {
+    return Object.keys(afflictions).map(function (k) { var a = afflictions[k]; return { kind: k, left: a.left, dmg: a.dmg, room: a.room, label: a.label }; });
+  }
+  function tickAffliction(kind) {
+    var a = afflictions[kind]; if (!a) return;
+    var S = NS.state.session, e = S.env;
+    if (a.room) {
+      if (S.cwd !== a.room) { clearAffliction(kind); return; }     // fled: trap re-arms via onEnter
+      if (a.trap) {                                                 // disarm check against the live VFS
+        var r = NS.vfs.resolve(a.room + '/' + a.trap.file, { followFinal: false });
+        if (!r.ok || !NS.vfs.isExec(r.node)) {
+          S.disarmedTraps[a.room] = true;
+          clearAffliction(kind);
+          if (NS.terminal) NS.terminal.write('\x1b[1;32mThe ' + a.trap.file + ' goes dark. The trap is disarmed!\x1b[0m\n');
+          NS.state.emit();
+          return;
+        }
+      }
+    }
+    var hp = parseInt(e.HP, 10);
+    if (isNaN(hp)) { clearAffliction(kind); return; }
+    e.HP = String(hp - a.dmg);
+    if (NS.terminal) NS.terminal.write('\x1b[1;31m' + a.label + '!\x1b[0m\x1b[2m  -' + a.dmg + ' HP  (now ' + Math.max(0, hp - a.dmg) + ')\x1b[0m\n');
+    NS.state.emit();                                                // god mode clamps here
+    if ((parseInt(e.HP, 10) || 0) <= 0) {
+      clearAfflictions();
+      reset('\x1b[1;31mThe ' + a.label.toLowerCase() + ' finishes you. The dark claims you...\x1b[0m', false);
+      return;
+    }
+    if (!a.room) {                                                  // a timed effect runs its course
+      a.left--;
+      if (a.left <= 0) { clearAffliction(kind); if (NS.terminal) NS.terminal.write('\x1b[2mThe ' + a.label.toLowerCase() + ' runs its course.\x1b[0m\n'); }
+    }
+  }
+  // R59: called from onEnter - arm this room's trap unless already disarmed.
+  function checkTrap(path, ctx) {
+    var m = current.meta; if (!m || !m.trapOf) return;
+    var t = m.trapOf[path]; if (!t) return;
+    var S = NS.state.session;
+    if (S.disarmedTraps[path] || afflictions.trap) return;
+    var write = (ctx && ctx.io) ? function (s) { ctx.io.write(s); } : (NS.terminal ? NS.terminal.write : null);
+    if (!write) return;
+    write('\n\x1b[1;31mA TRAP! A ' + t.file + ' arms itself as you enter - it will wound you every few seconds while you stand here.\x1b[0m\n');
+    write('\x1b[2mDisarm it - ' + '\x1b[0m' + cmd('rm ' + t.file) + '\x1b[2m  or  \x1b[0m' + cmd('chmod -x ' + t.file) + '\x1b[2m - or flee back the way you came.\x1b[0m\n');
+    afflict('trap', 9999, t.dmg, { room: path, label: t.label, everyMs: 5000, trap: t });
+  }
+  // R58: the bq-scroll effects.
+  function castScroll(kind, ctx) {
+    var S = NS.state.session, w = function (s) { ctx.io.write(s + '\n'); };
+    if (kind === 'mapping') {
+      var m = current.meta, revealed = [];
+      if (m && m.floorOf) {
+        var f = m.floorOf[S.cwd] || 1;
+        for (var p in m.floorOf) if (m.floorOf[p] === f && !discovered[p]) { visit(p); revealed.push(p.slice(p.lastIndexOf('/') + 1)); }
+      }
+      if (revealed.length) w('This floor sears itself onto your map: ' + revealed.join(', ') + '.  (See the MAP panel.)');
+      else w('The sigils flare and fade - this floor holds no secrets from you.');
+      return 0;
+    }
+    if (kind === 'teleport') {
+      var mm = current.meta, cands = [];
+      if (mm && mm.floorOf) for (var pp in mm.floorOf) {
+        var r = NS.vfs.resolve(pp, {});
+        if (r.ok && NS.vfs.isDir(r.node) && NS.vfs.canAccess(r.node, 'x') && pp !== S.cwd) cands.push(pp);
+      }
+      if (!cands.length) { w('The scroll crackles, but this place refuses passage.'); return 0; }
+      var dest = cands[Math.floor(Math.random() * cands.length)];
+      NS.state.setCwd(dest); visit(dest);
+      w('The world folds. When it unfolds, you stand somewhere else entirely:  ' + NS.util.tildeDisplay(dest));
+      w('( ' + '\x1b[1;33mls\x1b[0m' + '  to look around, ' + '\x1b[1;33mpwd\x1b[0m' + '  to get your bearings.)');
+      onEnter(dest, ctx);                                           // traps + danger apply where you land
+      return 0;
+    }
+    if (kind === 'identify') {
+      var pots = S.potions || {}, keys = Object.keys(pots);
+      if (!keys.length) { w('Your pack holds nothing unidentified.'); return 0; }
+      keys.forEach(function (k) {
+        var fx = pots[k];
+        var what = fx.hp > 0 ? 'restores ' + fx.hp + ' HP' : fx.hp < 0 ? 'POISON (' + fx.hp + ' HP' + (fx.harmful ? ', can kill' : '') + ')' : 'no lasting draught';
+        w('  ' + k + ':  ' + what);
+      });
+      return 0;
+    }
+    ctx.io.writeErr('bq-scroll: unknown scroll\n');
+    return 1;
+  }
+
+  // ── R64: faculty assignment mode ──────────────────────────────────────────
+  // An assignment = an adventure code + a checklist of commands/concepts the
+  // student must demonstrate. session.assignment SURVIVES the death-reset (the
+  // student keeps working); starting any other dungeon clears it. Grading reads
+  // the session history (R65 machinery + the pipe/redirect concepts).
+  function startAssignment(a) {
+    if (!a || !a.c) return false;
+    var dec = NS.share.decode(a.c);
+    if (!dec) return false;
+    dec.fair = true; dec.mastery = false;     // a level playing field, no gating in the way
+    newRandom(dec);
+    // grade only what the student types FROM HERE ON (history is session-wide)
+    var from = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory().length : 0;
+    NS.state.session.assignment = { title: a.t || 'Assignment', req: (a.r || []).slice(), from: from };
+    NS.terminal.sys('\x1b[1mASSIGNMENT: ' + (a.t || 'Untitled') + '\x1b[0m');
+    NS.terminal.sys('Demonstrate: ' + (a.r || []).join(', ') + '.');
+    NS.terminal.sys('Progress shows in  ' + cmd('status') + ' ; hand in the file from the menu\'s  Download History .\n');
+    return true;
+  }
+  function assignmentReport() {
+    var asg = NS.state.session.assignment; if (!asg) return null;
+    var hist = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [];
+    var from = Math.min(asg.from || 0, hist.length);
+    var used = usedCommandSet(from);
+    var win = hist.slice(from);
+    function shown(tok) {
+      if (tok === 'pipe') return win.some(function (l) { return l.charAt(0) !== '#' && l.indexOf('|') >= 0; });
+      if (tok === 'redirect') return win.some(function (l) { return l.charAt(0) !== '#' && l.indexOf('>') >= 0; });
+      return !!used[tok];
+    }
+    var items = (asg.req || []).map(function (t) { return { cmd: t, ok: shown(t) }; });
+    return { title: asg.title, items: items, done: items.filter(function (i) { return i.ok; }).length, total: items.length };
   }
 
   // ── R67: guided tutorial ─────────────────────────────────────────────────
@@ -316,6 +520,7 @@
 
   function afterLoad(message, clearScreen) {
     sfxArmed = false;           // R70: no sound during the load's own env churn
+    clearAfflictions();         // R58/R59: no poison/trap ticks survive a load
     resetSession();
     // R44: in Totality Mode the safe home is the nested ~/entrance, not /entrance,
     // and the cd-seal stays lifted - so a TM death-reset restarts INSIDE the
@@ -347,6 +552,7 @@
     // R66: the hint budget scales with the dungeon's depth (deeper = more help).
     NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
+    applyClass();                        // R57: the chosen class shapes the fresh start
     applyUnlocks();                      // R63: apply persisted unlockable perks
     updateCodeBox();
     updateMasteryBadge();
@@ -363,7 +569,34 @@
   function reset(message, clearScreen) {
     statDeath();                                                  // R62: count the death
     var msg = deathReport() + (message ? '\n' + message : '');    // run summary on the death banner
+    var mode = current.deathMode || 'classic';
+    // Hardcore: the run is OVER - the whole dungeon is discarded and a fresh
+    // one (same settings, new seed) is rolled. Starter/TM fall back to classic.
+    if (mode === 'hardcore' && current.random && current.optsUsed) {
+      var o = current.optsUsed, fresh = {};
+      for (var k in o) fresh[k] = o[k];
+      delete fresh.seed;                                          // a NEW maze
+      newRandom(fresh);
+      NS.terminal.sys('\n' + msg);
+      NS.terminal.sys('\x1b[1;31mHARDCORE:\x1b[0m the catacombs collapse behind you. A NEW dungeon has been rolled.');
+      return;
+    }
     NS.vfs.reseed();
+    if (mode === 'merciful' && lastVitals) {
+      // R49(d): a "downed" state - back to the entrance, HP restored, but the
+      // pack/gold/XP/spells from the last healthy moment are KEPT.
+      var v = lastVitals;
+      afterLoad(msg + '\n\x1b[33mMERCIFUL RULES: you wake at the entrance with your gear, gold, and learning intact.\x1b[0m', !!clearScreen);
+      var S = NS.state.session, e = S.env;
+      for (var ek in v.env) e[ek] = v.env[ek];
+      e.HP = e.MAXHP;                                             // restored, not punished
+      S.spells = cloneMap(v.spells); S.potions = cloneMap(v.potions);
+      S.feats = cloneMap(v.feats); S.heightenings = cloneMap(v.heightenings);
+      S.groups = cloneMap(v.groups); S.sudoer = v.sudoer;
+      NS.state.emit();
+      if (NS.hud) NS.hud.render();
+      return;
+    }
     afterLoad(msg, !!clearScreen);
   }
   // Play Original Quest: the hand-authored starter dungeon (fetched in the
@@ -375,8 +608,9 @@
         ' - try again in a moment.');
       return;
     }
-    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false, cls: 'adventurer', deathMode: 'classic' };
     NS.vfs.seed(starterEntries);
+    NS.state.session.assignment = null;   // R64: the starter is not an assignment
     statsBegin();                 // R62: a fresh run
     afterLoad(null, true);
   }
@@ -406,8 +640,13 @@
       code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp,
       users: gen.meta.users || null,  // R24: credential store for this dungeon's gates
       mastery: !!opts.mastery,        // R42/R43: Spell-Mastery mode for this delve
-      fair: !!opts.fair               // R63: a reproducible start (code/daily) skips unlock perks
+      fair: !!opts.fair,              // R63: a reproducible start (code/daily) skips unlock perks
+      cls: opts.cls || 'adventurer',  // R57: the chosen class
+      deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
+      // hardcore death re-rolls with these same settings (a fresh seed):
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful' }
     };
+    NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     statsBegin();                     // R62: a fresh run
     afterLoad(null, true);
   }
@@ -419,12 +658,15 @@
   // cd-seal lifts (session.totality), so `cd /` and the wider system open up.
   function enterTotality() {
     var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
+    var keepCls = current.cls || 'adventurer';   // R57: NG+ keeps the class
     var gen = NS.generator.totality(seed, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
     NS.vfs.seed(gen.entries);
+    clearAfflictions();                          // R58/R59: a clean crossing
     current = {
       random: false, totality: true, seed: seed, meta: gen.meta, code: null,
       diffName: 'Totality', hp: 0, users: gen.meta.users || null, mastery: false,
-      homeRoom: gen.meta.homeRoom, homeDir: gen.meta.home, rootpw: gen.meta.rootpw
+      homeRoom: gen.meta.homeRoom, homeDir: gen.meta.home, rootpw: gen.meta.rootpw,
+      cls: keepCls, deathMode: 'classic'
     };
     var s = NS.state.session;
     s.totality = true;
@@ -458,6 +700,7 @@
     var arm = e.ARMOR ? '  (' + tc(e.ARMOR) + (e.SHIELD ? ' + ' + tc(e.SHIELD) : '') + ')' : (e.SHIELD ? '  (' + tc(e.SHIELD) + ')' : '');
     ctx.io.write('\x1b[1m-- Adventurer --\x1b[0m\n');
     ctx.io.write('  Name:      ' + (e.USER || 'adventurer') + (e.TITLE ? '  \x1b[1;33mthe ' + e.TITLE + '\x1b[0m' : '') + '\n');   // R63 title
+    ctx.io.write('  Class:     ' + (e.CLASS || 'Adventurer') + '\n');   // R57
     ctx.io.write('  Level:     ' + (parseInt(e.LVL, 10) || 1) + '   (' + (parseInt(e.XP, 10) || 0) + ' XP)\n');   // R39
     ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '\n');
     ctx.io.write('  Attack:    +' + atk + ' to hit' + wpn + '\n');   // R36/R37/R39
@@ -472,7 +715,16 @@
     // R66: hints leaned on this delve.
     var hin = hintsInfo();
     ctx.io.write('  Hints:     ' + hin.used + (hin.budget ? ' / ' + hin.budget : '') + ' used\n');
-    if (current.random) ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
+    // R58/R59: anything gnawing at you right now.
+    var affl = afflictionList();
+    if (affl.length) ctx.io.write('  Afflicted: \x1b[1;31m' + affl.map(function (a) { return a.room ? a.label + ' (this room - disarm or flee!)' : a.label + ' (' + a.left + ' tick' + (a.left === 1 ? '' : 's') + ' left)'; }).join('; ') + '\x1b[0m\n');
+    // R64: assignment progress.
+    var rep = assignmentReport();
+    if (rep) ctx.io.write('  Assignment: ' + rep.title + ' - ' + rep.done + ' / ' + rep.total + ' demonstrated' + (rep.done < rep.total ? '   (missing: ' + rep.items.filter(function (i) { return !i.ok; }).map(function (i) { return i.cmd; }).join(' ') + ')' : '   \x1b[1;32mCOMPLETE\x1b[0m') + '\n');
+    if (current.random) {
+      ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
+      if ((current.deathMode || 'classic') !== 'classic') ctx.io.write('  Death:     ' + current.deathMode + '\n');
+    }
     return 0;
   }
   function printQuest(ctx) {
@@ -571,6 +823,8 @@
       potions: s.potions || {}, bestiary: s.bestiary || {},
       gated: !!s.gated, feats: s.feats || {}, heightenings: s.heightenings || {}, sudoer: !!s.sudoer,
       hints: s.hints || { used: 0, budget: 5, seen: {} }, dangerFloor: s.dangerFloor || 0,   // R66 + R55
+      cls: current.cls || 'adventurer', deathMode: current.deathMode || 'classic',           // R57 + death rules
+      assignment: s.assignment || null,                                                      // R64
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
     };
@@ -628,6 +882,13 @@
       s.potions = save.potions || {}; s.bestiary = save.bestiary || {};
       s.gated = !!save.gated; s.feats = save.feats || {}; s.heightenings = save.heightenings || {}; s.sudoer = !!save.sudoer;
       s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
+      s.assignment = save.assignment || null;                         // R64: the assignment rides the save
+      current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
+      current.deathMode = save.deathMode || 'classic';
+      if (current.random && current.code) {                           // hardcore re-roll settings after a load
+        var du = NS.share.decode(current.code);
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, cls: current.cls, deathMode: current.deathMode };
+      }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
       // 3) Restore the discovered-rooms minimap.
@@ -661,6 +922,7 @@
   // band (generator `meta.floorRec`/`floorOf`). If they fall meaningfully short,
   // print a NON-blocking caution - once per deepening band, never a block.
   function onEnter(path, ctx) {
+    checkTrap(path, ctx);                                    // R59: arm this room's trap first
     var m = current.meta;
     if (!m || !m.floorOf || !m.floorRec) return;            // TM / starter: no bands
     var f = m.floorOf[path]; if (!f) return;                 // sub-rooms (vault/rift/...) skip
@@ -706,16 +968,17 @@
   var COVERAGE_CMDS = ['ls', 'cd', 'pwd', 'cat', 'echo', 'printf', 'cp', 'mv', 'rm', 'mkdir', 'touch', 'ln',
     'chmod', 'chown', 'chgrp', 'grep', 'sed', 'cut', 'find', 'tree', 'sort', 'wc', 'head', 'tail',
     'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups',
-    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff'];   // R56
+    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff', 'uniq'];   // R56 + R53
   function coverageChecklist() {                 // only the commands this build actually has
     var have = {};
     if (NS.builtins) for (var k in NS.builtins.table) have[k] = true;
     if (NS.coreutils) for (var k2 in NS.coreutils.table) have[k2] = true;
     return COVERAGE_CMDS.filter(function (c) { return have[c]; });
   }
-  function usedCommandSet() {
+  function usedCommandSet(fromIdx) {
     var used = {};
     var h = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [];
+    if (fromIdx) h = h.slice(fromIdx);   // R64: grade an assignment from ITS OWN start
     h.forEach(function (line) {
       if (!line || line.charAt(0) === '#') return;                    // skip note markers
       line.split(/[|&;\n]+/).forEach(function (seg) {                 // each command segment
@@ -764,7 +1027,13 @@
     runStats: function () { return runStats; },
     recordVictory: recordVictory, trophies: trophies, applyUnlocks: applyUnlocks,   // R63: unlockables
     unlockPerks: unlockPerks, clearTrophies: clearTrophies,
-    startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive   // R67
+    startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive,   // R67
+    listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
+    CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
+    deathMode: function () { return current.deathMode || 'classic'; },              // death rules
+    afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
+    castScroll: castScroll,                                                          // R58
+    startAssignment: startAssignment, assignmentReport: assignmentReport             // R64
   };
 
   // R62/R70: one state listener drives damage-tracking + sound triggers.

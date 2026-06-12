@@ -258,7 +258,7 @@
     function maxFanout(entries) {
       var kids = {};
       entries.forEach(function (e) {
-        if (e.type === 'dir' && !/\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck)$/.test(e.path)) {   // R31 trial + R12/R21 endgame sub-rooms excluded
+        if (e.type === 'dir' && !/\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck|crucible)$/.test(e.path)) {   // R31 trial + R12/R21 endgame sub-rooms excluded
           var parent = e.path.slice(0, e.path.lastIndexOf('/')) || '/';
           kids[parent] = (kids[parent] || 0) + 1;
         }
@@ -273,11 +273,11 @@
     // accumulates more (non-vault) branch rooms than the shallow half.
     function halfCounts(seed) {
       var g = NS.generator.generate(seed, { depth: 12, branch: 0.8 }), maxD = 0;
-      var endgame = /\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck)$/;   // sub-rooms, not maze rooms
+      var endgame = /\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck|crucible)$/;   // sub-rooms, not maze rooms
       g.entries.forEach(function (e) { if (e.type === 'dir' && !endgame.test(e.path)) { var d = e.path.split('/').length - 2; if (d > maxD) maxD = d; } });
       var shallow = 0, deep = 0, mid = maxD / 2;
       g.entries.forEach(function (e) {
-        if (e.type !== 'dir' || /\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck)$/.test(e.path)) return;   // R31 trial + R12/R21 endgame excluded
+        if (e.type !== 'dir' || /\/(vault|cache|strongroom|rift|arena|\.shrine|foyer|\.deck|crucible)$/.test(e.path)) return;   // R31 trial + R12/R21 endgame excluded
         var d = e.path.split('/').length - 2;
         if (d <= 0) return;
         if (d <= mid) shallow++; else deep++;
@@ -1187,6 +1187,158 @@
     await T.submit('cat scroll.txt'); check('r67-complete', S.session.tutorial === null);
     NS.game.startTutorial(); await delay(20);
     await T.submit('skip');          check('r67-skip', S.session.tutorial === null);
+
+    // ── R53 / R57 / R58 / R59 / R60 / R64 / R69 / death-rules batch ─────────
+    var hardLv = NS.share.level('hard');
+    function hardCfg(sd) { return { seed: sd, preset: 'hard', depth: hardLv.depth, dmgScale: hardLv.dmgScale, hp: hardLv.hp, encScale: hardLv.encScale, lootScale: hardLv.lootScale, branch: hardLv.branch }; }
+
+    // R69: named save slots round-trip through localStorage.
+    NS.game.clearSlots();
+    NS.game.newRandom({ seed: 31, preset: 'normal' }); await delay(20);
+    await T.submit('export GOLD=123');
+    var sres = await NS.game.saveSlot('checkpoint-1');
+    check('r69-save', !!(sres && sres.ok) && NS.game.listSlots().length === 1 && NS.game.listSlots()[0].name === 'checkpoint-1');
+    NS.game.newRandom({ seed: 32, preset: 'casual' }); await delay(20);          // disrupt
+    var lres = await NS.game.loadSlot('checkpoint-1');
+    check('r69-load', !!(lres && lres.ok) && S.session.env.GOLD === '123' && (NS.game.seed() >>> 0) === 31);
+    NS.game.deleteSlot('checkpoint-1');
+    check('r69-delete', NS.game.listSlots().length === 0);
+
+    // R57: classes shape the fresh start, and re-apply after a death-reset.
+    NS.game.newRandom({ seed: 33, preset: 'normal', cls: 'warrior' }); await delay(20);
+    check('r57-warrior', S.session.env.CLASS === 'Warrior' && S.session.env.WEAPON === 'mace' &&
+      parseInt(S.session.env.MAXHP, 10) === 15 && S.session.env.ATK === '1');
+    check('r57-status', /Class:\s+Warrior/.test(await seg('status')));
+    await T.submit('$SHELL'); await delay(20);                                   // die: class persists
+    check('r57-death-keeps-class', S.session.env.CLASS === 'Warrior' && S.session.env.WEAPON === 'mace');
+    NS.game.newRandom({ seed: 33, preset: 'normal', cls: 'rogue' }); await delay(20);
+    check('r57-rogue', S.session.env.CLASS === 'Rogue' && parseInt(S.session.env.AC, 10) === 13 &&
+      parseInt(S.session.env.GOLD, 10) >= 25 && !!S.session.spells.find && NS.game.hintsInfo().budget >= 10);   // Normal: max(3,7)+3
+
+    // R58: magic scrolls exist in the world, and their effects work.
+    var g58 = null;
+    for (var ms = 1; ms <= 40 && !g58; ms++) { var gg58 = NS.generator.generate(ms, hardCfg(ms)); if (gg58.entries.some(function (e) { return /\/scroll-of-(mapping|passage|seeing)$/.test(e.path); })) g58 = gg58; }
+    check('r58-scrolls-generated', !!g58);
+    NS.game.newRandom({ seed: 33, preset: 'normal' }); await delay(20);
+    var scOut = '';
+    var fakeCtx = { interactive: true, io: { write: function (s) { scOut += s; }, writeErr: function (s) { scOut += s; } } };
+    S.session.potions = { 'blue-potion': { hp: 14, harmful: false, msg: 'x' }, 'red-potion': { hp: -5, harmful: true, msg: 'y' } };
+    NS.game.castScroll('identify', fakeCtx);
+    check('r58-identify', /blue-potion:\s+restores 14 HP/.test(scOut) && /red-potion:\s+POISON/.test(scOut));
+    scOut = '';
+    var before58 = NS.game.discoveredList().length;
+    NS.game.castScroll('mapping', fakeCtx);
+    check('r58-mapping', NS.game.discoveredList().length >= before58 && /map|secrets/i.test(scOut));
+    scOut = '';
+    var cwd58 = S.session.cwd;
+    NS.game.castScroll('teleport', fakeCtx);
+    check('r58-teleport', S.session.cwd !== cwd58 && /world folds/i.test(scOut));
+    NS.game.clearAfflictions();                                                  // a teleport can land on a trap
+    // R58: poison afflicts (timed), and is purged by a healing draught.
+    await T.submit('bq-afflict poison 3 2');
+    check('r58-poison-ticks', NS.game.afflictionList().some(function (a) { return a.kind === 'poison'; }) &&
+      /Afflicted:/.test(await seg('status')));
+    S.session.potions['heal-me'] = { hp: 8, harmful: false, msg: 'warmth' };
+    S.session.env.I = 'heal-me,' + (S.session.env.I || '');
+    await T.submit('drink heal-me');
+    check('r58-heal-cures', !NS.game.afflictionList().some(function (a) { return a.kind === 'poison'; }));
+
+    // R59: traps generate (meta.trapOf), arm on entry, and stay quiet once disarmed.
+    var g59 = null, sd59 = 0;
+    for (var ts = 1; ts <= 40 && !g59; ts++) { var gg59 = NS.generator.generate(ts, hardCfg(ts)); if (Object.keys(gg59.meta.trapOf || {}).length) { g59 = gg59; sd59 = ts; } }
+    check('r59-traps-generated', !!g59);
+    if (g59) {
+      NS.game.newRandom({ seed: sd59, preset: 'hard' }); await delay(20);
+      var trapRoom = Object.keys(g59.meta.trapOf)[0];
+      var tOut = '';
+      var tCtx = { interactive: true, io: { write: function (s) { tOut += s; }, writeErr: function () {} } };
+      S.session.cwd = trapRoom;                                                  // stand in the room
+      NS.game.onEnter(trapRoom, tCtx);
+      check('r59-trap-arms', /A TRAP!/.test(tOut) && NS.game.afflictionList().some(function (a) { return a.kind === 'trap'; }));
+      NS.game.clearAfflictions();                                                // stop the timer before it bites
+      S.session.disarmedTraps[trapRoom] = true;
+      tOut = '';
+      NS.game.onEnter(trapRoom, tCtx);
+      check('r59-trap-disarmed-quiet', tOut.indexOf('A TRAP!') < 0 && !NS.game.afflictionList().length);
+    } else { check('r59-trap-arms', false); check('r59-trap-disarmed-quiet', false); }
+
+    // R53: a command-puzzle is guaranteed per delve; play the chmod one through.
+    var g53 = null, sd53 = 0;
+    for (var ps = 1; ps <= 60 && !g53; ps++) { var gg53 = NS.generator.generate(ps, hardCfg(ps)); if (gg53.entries.some(function (e) { return /\/banish$/.test(e.path); })) { g53 = gg53; sd53 = ps; } }
+    check('r53-generated', NS.generator.generate(11, hardCfg(11)).entries.some(function (e) { return /\/(riddle-wisp|tally-hydra|banish|mirror-lock|recite)$/.test(e.path); }));
+    check('r53-chmod-found', !!g53);
+    if (g53) {
+      var pRoom = g53.entries.filter(function (e) { return /\/banish$/.test(e.path); })[0].path.replace(/\/banish$/, '');
+      NS.game.newRandom({ seed: sd53, preset: 'hard' }); await delay(20);
+      await T.submit('cd ' + pRoom);
+      NS.game.clearAfflictions();                                                // in case the route also armed a trap
+      await T.submit('export GOLD=0');
+      var pre53 = await seg('./banish');
+      check('r53-chmod-refuses', /Strip it first/.test(pre53));
+      await T.submit('chmod -x horror');
+      var win53 = await seg('./banish');
+      check('r53-chmod-solves', /collapses into harmless dust/.test(win53) && parseInt(S.session.env.GOLD, 10) === 30 &&
+        !V.exists(pRoom + '/horror', {}) && !V.exists(pRoom + '/banish', {}));
+    } else { check('r53-chmod-refuses', false); check('r53-chmod-solves', false); }
+    // uniq (added for the hydra): adjacent-dupe collapse + counts
+    var uOut = await seg('printf "a\\na\\nb\\n" | uniq -c');
+    check('r53-uniq', /2 a/.test(uOut) && /1 b/.test(uOut));
+
+    // R60: the crafting station forges a weapon from both reagents.
+    var g60 = null, sd60 = 0;
+    for (var cs = 1; cs <= 60 && !g60; cs++) { var gg60 = NS.generator.generate(cs, hardCfg(cs)); if (gg60.entries.some(function (e) { return /\/smelt$/.test(e.path); })) { g60 = gg60; sd60 = cs; } }
+    check('r60-generated', !!g60);
+    if (g60) {
+      var cRoom = g60.entries.filter(function (e) { return /\/smelt$/.test(e.path); })[0].path.replace(/\/smelt$/, '');
+      NS.game.newRandom({ seed: sd60, preset: 'hard' }); await delay(20);
+      await T.submit('cd ' + cRoom);
+      NS.game.clearAfflictions();
+      var cold = await seg('./smelt');
+      check('r60-cold', /BOTH reagents/.test(cold));
+      await T.submit('mv iron-shard crucible/');
+      await T.submit('mv dragon-ember crucible/');
+      var hot = await seg('./smelt');
+      check('r60-forges', /STARFORGED BLADE/.test(hot) && S.session.env.WEAPON === 'starforged-blade' && S.hasItem('starforged-blade'));
+    } else { check('r60-cold', false); check('r60-forges', false); }
+
+    // R64: assignment code round-trip, graded report in status + the artifact.
+    var asgCode = await NS.menu.buildAssignment({ title: 'Lab 1', preset: 'casual', req: ['ls', 'grep', 'pipe'] });
+    var asg = await NS.menu.parseAssignment(asgCode);
+    check('r64-roundtrip', !!asg && asg.t === 'Lab 1' && asg.r.length === 3 && asgCode.indexOf('BQA1.') === 0);
+    check('r64-bad-code', (await NS.menu.parseAssignment('BQA1.garbage')) === null && (await NS.menu.parseAssignment('nope')) === null);
+    NS.game.startAssignment(asg); await delay(20);
+    check('r64-starts', NS.game.isRandom() && !!S.session.assignment && S.session.assignment.title === 'Lab 1');
+    await T.submit('ls');
+    var rep0 = NS.game.assignmentReport();
+    check('r64-partial', rep0.done >= 1 && rep0.done < rep0.total);
+    await T.submit('echo needle | grep needle');                                 // grep AND pipe at once
+    var rep1 = NS.game.assignmentReport();
+    check('r64-complete', rep1.done === 3 && /Assignment: Lab 1 - 3 \/ 3/.test(await seg('status')));
+    var art64 = NS.menu.buildHistoryText();
+    check('r64-artifact', /# ASSIGNMENT: Lab 1/.test(art64) && /\[PASS\] grep/.test(art64) && /Result: 3 \/ 3/.test(art64));
+    await T.submit('$SHELL'); await delay(20);                                   // death keeps the assignment
+    check('r64-survives-death', !!S.session.assignment && S.session.assignment.title === 'Lab 1');
+    NS.game.newRandom({ seed: 35, preset: 'normal' }); await delay(20);          // a new quest ends it
+    check('r64-cleared-by-new', S.session.assignment === null);
+
+    // Death rules: MERCIFUL is the default (keeps the pack); hardcore rolls a
+    // whole new dungeon; classic still wipes when chosen.
+    NS.game.newRandom({ seed: 36, preset: 'normal' }); await delay(20);          // no deathMode given
+    check('death-default-merciful', NS.game.deathMode() === 'merciful');
+    await T.submit('export GOLD=88'); await T.submit('export I=ruby');
+    await T.submit('$SHELL'); await delay(20);
+    check('death-merciful', S.session.env.GOLD === '88' && S.hasItem('ruby') &&
+      S.session.env.HP === S.session.env.MAXHP && /MERCIFUL RULES/.test(outText()));
+    NS.game.newRandom({ seed: 36, preset: 'normal', deathMode: 'classic' }); await delay(20);
+    await T.submit('export I=ruby');
+    await T.submit('$SHELL'); await delay(20);
+    check('death-classic-wipes', (S.session.env.I || '') === '');
+    var hcBefore = NS.game.code();
+    NS.game.newRandom({ seed: 37, preset: 'casual', deathMode: 'hardcore' }); await delay(20);
+    await T.submit('export GOLD=55');
+    await T.submit('$SHELL'); await delay(20);
+    check('death-hardcore', NS.game.isRandom() && NS.game.code() !== hcBefore &&
+      (parseInt(S.session.env.GOLD, 10) || 0) === 0 && /HARDCORE/.test(outText()));
 
     finish(log, null);
   }
