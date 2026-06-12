@@ -145,10 +145,24 @@
   // Perks are GOLD + a cosmetic title only - never HP - so the starting HP an
   // adventure code promises is exact. They are also SKIPPED on reproducible
   // starts (an entered code, the Daily Challenge) so those races stay fair.
+  // R92: shop economy by preset. buy < 1 = cheaper purchases, sell > 1 = better
+  // sell-back. Rides the preset (so an entered code's shop is identical for all).
+  var ECON = {
+    casual:  { buy: 0.6, sell: 1.5 },
+    normal:  { buy: 1.0, sell: 1.0 },
+    hard:    { buy: 1.0, sell: 0.9 },
+    brutal:  { buy: 1.0, sell: 0.85 },
+    extreme: { buy: 1.0, sell: 0.75 },
+    custom:  { buy: 0.85, sell: 1.15 }
+  };
+  function econ() {
+    if (!current || current.totality) return { buy: 1, sell: 1 };   // NG+ keeps full prices
+    return ECON[current.preset] || { buy: 1, sell: 1 };
+  }
   function applyUnlocks() {
     if (current.totality || current.fair) return;
     var t = trophies(), e = NS.state.session.env, won = endingsWonCount();
-    var bonus = (t.total >= 1 ? 25 : 0) + won * 15;
+    var bonus = (t.total >= 1 ? 25 : 0) + won * 15 + (current.startGold || 0);   // R91: + per-preset opening purse
     if (bonus) e.GOLD = String((parseInt(e.GOLD, 10) || 0) + bonus);
     if (won >= 4) e.TITLE = 'Champion'; else delete e.TITLE;
   }
@@ -202,6 +216,10 @@
     warrior:    { name: 'Warrior',    desc: 'starts tougher: +5 HP, +1 to hit, swinging a mace (2d4+1)' },
     rogue:      { name: 'Rogue',      desc: 'starts slipperier: +1 AC, +25 gold, +3 hints, knows  find' },
     scribe:     { name: 'Scribe',     desc: 'starts learned: knows grep, sed, tree, wc (in Spell Mastery, also the Pipe and grep -i)' },
+    // R93: the thief. Can  steal  sealed loot past its permission lock (a roll;
+    // a botched pick wounds), gets extra hints, and starts knowing the scouting
+    // and inspection commands. The cleanest answer to a respawn's locked strongbox.
+    infiltrator: { name: 'Infiltrator', desc: 'a master thief: can  steal  sealed loot past its lock, +2 hints, knows find and grep' },
     // R78: a marquee reward unlocked by winning Totality Mode - the keeper of the
     // permission stack. Starts already in the sudoers file, knowing the perms
     // trio, with an extra hint. Hidden from the New Quest picker until unlocked.
@@ -219,6 +237,7 @@
     if (!classUnlocked(key)) key = 'adventurer';       // R78: a locked class falls back (stale code/save)
     var S = NS.state.session, e = S.env;
     e.CLASS = (CLASSES[key] || CLASSES.adventurer).name;
+    S.infiltrator = false;                             // R93: cleared unless the thief is chosen
     if (key === 'warrior') {
       e.MAXHP = String((parseInt(e.MAXHP, 10) || 10) + 5);
       e.HP = String((parseInt(e.HP, 10) || 10) + 5);
@@ -232,6 +251,12 @@
     } else if (key === 'scribe') {
       if (S.spells) { S.spells.grep = true; S.spells.sed = true; S.spells.tree = true; S.spells.wc = true; }
       if (S.gated) { S.feats.pipe = true; S.heightenings['grep:i'] = true; }
+    } else if (key === 'infiltrator') {                // R93: the thief - steal + scouting
+      S.infiltrator = true;
+      e.GOLD = String((parseInt(e.GOLD, 10) || 0) + 15);
+      if (S.hints) S.hints.budget = (S.hints.budget || 0) + 2;
+      if (S.spells) { S.spells.find = true; S.spells.grep = true; }
+      if (S.gated) { S.heightenings['grep:i'] = true; }    // inspection without buying the switch
     } else if (key === 'sysadmin') {                   // R78: the Totality-Mode reward
       if (S.spells) { S.spells.chmod = true; S.spells.chown = true; S.spells.groups = true; }
       if (S.hints) S.hints.budget = (S.hints.budget || 0) + 1;
@@ -290,6 +315,76 @@
       if (a.left <= 0) { clearAffliction(kind); if (NS.terminal) NS.terminal.write('\x1b[2mThe ' + a.label.toLowerCase() + ' runs its course.\x1b[0m\n'); }
     }
   }
+  // ── R89: random / respawning monsters (opt-in tick engine) ───────────────
+  // When enabled (a New Quest toggle), a slow timer repopulates CLEARED rooms.
+  // Every slain foe leaves a `carcass`; a haunted room (one you visited that
+  // still holds a carcass) eventually breeds a FRESH foe scaled to that room's
+  // FLOOR (generator.respawnFoe over meta.floorOf). `rm carcass` clears the
+  // marker, so razing the body stops that room respawning. A loot tap for short
+  // games; 1-in-4 respawns also guard an owner-SEALED strongbox only the
+  // Infiltrator can crack (R93). Off by default; never in starter/Totality.
+  var respawnTimer = null;
+  function stopRespawn() { if (respawnTimer) { clearInterval(respawnTimer); respawnTimer = null; } }
+  function startRespawn() {
+    stopRespawn();
+    var S = NS.state.session;
+    S.respawn = { on: !!current.respawn, marks: {} };
+    if (!S.respawn.on || !current.random) return;
+    respawnTimer = setInterval(function () { respawnTick(false); }, 18000);
+  }
+  function respawnEligible(room) {
+    if (!discovered[room]) return false;                          // only rooms you cleared
+    var c = NS.vfs.resolve(room + '/carcass', { followFinal: false });
+    return c.ok && NS.vfs.isFile(c.node);
+  }
+  function spawnInRoom(room, floorIdx) {
+    var o = current.optsUsed || {};
+    var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
+    var foe = NS.generator.respawnFoe(floorIdx, o.depth || 7, seed, { dmgScale: o.dmgScale || 1 });
+    NS.vfs.rm(room + '/carcass', { force: true });                // the body is dragged off
+    NS.vfs.writeFile(room + '/' + foe.fname, foe.script, { exec: true });
+    if (foe.locked) {
+      var lp = room + '/' + foe.locked.name;
+      NS.vfs.writeFile(lp, foe.locked.content, { exec: true });
+      NS.vfs.chown(lp, 'crypt', {});                              // sealed to an unknowable owner: only the Infiltrator steals it (R93)
+      NS.vfs.chmod(lp, parseInt('700', 8), {});
+    }
+    if (NS.state.session.cwd === room && NS.terminal) {
+      NS.terminal.write('\x1b[1;31mSomething stirs in the dark - a ' + foe.name + ' (' + foe.type + ') prowls back into the room!\x1b[0m\n' +
+        '\x1b[2mThe catacombs do not stay empty for long.\x1b[0m  \x1b[1;33m./' + foe.fname + '\x1b[0m\n');
+    }
+    if (NS.hud) NS.hud.render();
+    return foe;
+  }
+  // One scan. force=true respawns EVERY eligible room at once (the self-test
+  // driver); otherwise each haunted room needs a couple ticks then a dice roll.
+  // Returns how many rooms respawned.
+  function respawnTick(force) {
+    var S = NS.state.session;
+    if (!current.random) return 0;
+    if ((!S.respawn || !S.respawn.on) && !force) return 0;
+    var m = current.meta; if (!m || !m.floorOf) return 0;
+    if (!S.respawn) S.respawn = { on: !!current.respawn, marks: {} };
+    var o = current.optsUsed || {}, chance = 0.45 * (o.encScale || 1);
+    var spawned = 0, rooms = Object.keys(m.floorOf);
+    for (var i = 0; i < rooms.length; i++) {
+      var room = rooms[i];
+      if (!respawnEligible(room)) { delete S.respawn.marks[room]; continue; }
+      var mk = S.respawn.marks[room] || (S.respawn.marks[room] = { age: 0 });
+      mk.age++;
+      if (!force && (mk.age < 2 || Math.random() > chance)) continue;
+      spawnInRoom(room, m.floorOf[room] || 1);
+      delete S.respawn.marks[room];
+      spawned++;
+      if (spawned >= 3 && !force) break;                          // a gentle cap per tick
+    }
+    return spawned;
+  }
+  function respawnInfo() {
+    var S = NS.state.session;
+    return { on: !!(S.respawn && S.respawn.on), pending: (S.respawn && S.respawn.marks) ? Object.keys(S.respawn.marks).length : 0 };
+  }
+
   // R59: called from onEnter - arm this room's trap unless already disarmed.
   function checkTrap(path, ctx) {
     var m = current.meta; if (!m || !m.trapOf) return;
@@ -578,13 +673,20 @@
   // Live-toggle Spell Mastery for the running delve (the badge click). Gating is
   // checked live off session.gated, so this takes effect immediately; current
   // .mastery keeps it across a death-reset, and the next New Quest defaults to it.
+  // `ll` reveals dotfiles (`-a`) whenever `-a` is available: outside Spell
+  // Mastery (always free) or once the `ls -a` heightening is bought. Otherwise
+  // it falls back to the free `ls -lh`. Called on load, on a live SM flip, and
+  // when the heightening is purchased (builtins bq-heighten).
+  function refreshLlAlias() {
+    var S = NS.state.session;
+    var aAvail = !S.gated || !!(S.heightenings && S.heightenings['ls:a']);
+    S.aliases.ll = aAvail ? 'ls -alh' : 'ls -lh';
+  }
   function setMastery(on) {
     current.mastery = !!on;
     NS.state.session.gated = !!on;
     NS.state.session.env.MASTERY = on ? '1' : '';
-    // Keep `ll` mastery-aware on a LIVE flip too: SM-Off reveals dotfiles
-    // (ls -alh), SM-On is the free ls -lh (-a stays an earned heightening).
-    NS.state.session.aliases.ll = on ? 'ls -lh' : 'ls -alh';
+    refreshLlAlias();   // keep `ll` mastery/heightening-aware on a LIVE flip too
     updateMasteryBadge();
     NS.state.emit();
     if (NS.terminal) {
@@ -600,6 +702,7 @@
   function afterLoad(message, clearScreen) {
     sfxArmed = false;           // R70: no sound during the load's own env churn
     clearAfflictions();         // R58/R59: no poison/trap ticks survive a load
+    stopRespawn();              // R89: pause the respawn tick across the load churn
     resetSession();
     // R44: in Totality Mode the safe home is the nested ~/entrance, not /entrance,
     // and the cd-seal stays lifted - so a TM death-reset restarts INSIDE the
@@ -628,10 +731,11 @@
     NS.state.session.heightenings = {};
     NS.state.session.sudoer = false;
     NS.state.session.env.MASTERY = current.mastery ? '1' : '';
-    // Mastery-aware `ll`: outside Spell Mastery it is the classic `ls -alh`
-    // (reveals dotfiles); in mastery it is `ls -lh` (free, since `-a` stays an
-    // earned heightening). Re-applied each load so a death-reset keeps it right.
-    NS.state.session.aliases.ll = NS.state.session.gated ? 'ls -lh' : 'ls -alh';
+    // Mastery-aware `ll`: it uses `-a` (reveal dotfiles) WHENEVER `-a` is
+    // available - outside Spell Mastery (always free) OR once the `ls -a`
+    // heightening is owned. While `-a` is still an earned switch it falls back to
+    // `ls -lh`. Re-applied each load + whenever ls:a is bought / SM is toggled.
+    refreshLlAlias();
     // R66: the hint budget scales with the dungeon's depth (deeper = more help).
     NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
@@ -644,6 +748,7 @@
     showBanner(clearScreen);
     NS.terminal.refreshPrompt();
     armStats();                          // R62/R70: baseline the stat/sound trackers
+    startRespawn();                      // R89: (re)start the respawn engine for this delve
     if (NS.hud) NS.hud.render();
     NS.terminal.focus();
   }
@@ -724,14 +829,18 @@
     current = {
       random: true, seed: gen.meta.seed, meta: gen.meta,
       code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp,
+      preset: cfg.preset,             // R92: shop economy keys off this
+
       users: gen.meta.users || null,  // R24: credential store for this dungeon's gates
       mastery: !!opts.mastery,        // R42/R43: Spell-Mastery mode for this delve
       gameMode: cfg.gameMode,         // Game Mode rides the code (decode -> opts.gameMode)
       fair: !!opts.fair,              // R63: a reproducible start (code/daily) skips unlock perks
       cls: opts.cls || 'adventurer',  // R57: the chosen class
+      startGold: lv ? lv.startGold : (opts.startGold != null ? opts.startGold : 20),   // R91: per-preset opening purse
+      respawn: !!opts.respawn,        // R89: opt-in random/respawning monsters
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful' }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
@@ -915,6 +1024,7 @@
       gated: !!s.gated, feats: s.feats || {}, heightenings: s.heightenings || {}, sudoer: !!s.sudoer,
       hints: s.hints || { used: 0, budget: 5, seen: {} }, dangerFloor: s.dangerFloor || 0,   // R66 + R55
       cls: current.cls || 'adventurer', deathMode: current.deathMode || 'classic',           // R57 + death rules
+      respawn: !!current.respawn,                                                            // R89: respawn toggle rides the save
       assignment: s.assignment || null,                                                      // R64
       deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
       discovered: discoveredList(),
@@ -952,7 +1062,7 @@
         current = {
           random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
           diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
-          gameMode: cfg.gameMode
+          gameMode: cfg.gameMode, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend ride the code
         };
         NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
       } else if (starterEntries) {
@@ -980,10 +1090,11 @@
       s.deeds = save.deeds || {};                                     // R73: deeds ride the save
       current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
       current.deathMode = save.deathMode || 'classic';
+      current.respawn = !!save.respawn;                               // R89: respawn toggle rides the save
       current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, cls: current.cls, deathMode: current.deathMode };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, cls: current.cls, deathMode: current.deathMode, respawn: !!save.respawn };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1064,7 +1175,9 @@
   var COVERAGE_CMDS = ['ls', 'cd', 'pwd', 'cat', 'echo', 'printf', 'cp', 'mv', 'rm', 'mkdir', 'touch', 'ln',
     'chmod', 'chown', 'chgrp', 'grep', 'sed', 'cut', 'find', 'tree', 'sort', 'wc', 'head', 'tail',
     'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups',
-    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff', 'uniq', 'less'];   // R56 + R53 + R75
+    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff', 'uniq', 'less',   // R56 + R53 + R75
+    'stat', 'who', 'which', 'rmdir', 'umask', 'tee', 'xxd', 'strings', 'tar', 'gzip', 'gunzip',   // R83 + R87 + R86
+    'systemctl', 'journalctl', 'shutdown', 'ip', 'ping', 'traceroute', 'dig', 'arp'];   // R85 + R88
   function coverageChecklist() {                 // only the commands this build actually has
     var have = {};
     if (NS.builtins) for (var k in NS.builtins.table) have[k] = true;
@@ -1122,6 +1235,7 @@
     statFoe: statFoe, badges: badges,  // R62: achievements
     runStats: function () { return runStats; },
     recordVictory: recordVictory, trophies: trophies, applyUnlocks: applyUnlocks,   // R63: unlockables
+    econ: econ,                        // R92: difficulty-scaled shop buy/sell factors
     unlockPerks: unlockPerks, clearTrophies: clearTrophies,
     startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive,   // R67
     listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
@@ -1130,6 +1244,8 @@
     GAMEMODES: GAMEMODES, gameMode: function () { return current.gameMode || 'guru'; },   // Game Mode (challenge depth)
     deathMode: function () { return current.deathMode || 'classic'; },              // death rules
     afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
+    respawnTick: respawnTick, respawnInfo: respawnInfo,                              // R89: random/respawning monsters
+    refreshLlAlias: refreshLlAlias,                                                  // keep `ll` -a-aware when ls:a is bought
     castScroll: castScroll,                                                          // R58
     startAssignment: startAssignment, assignmentReport: assignmentReport,            // R64
     recordDeed: recordDeed                                                           // R73: feat/puzzle deeds

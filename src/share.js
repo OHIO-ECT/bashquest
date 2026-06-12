@@ -21,11 +21,11 @@
   // hostbound's ladder. encScale = monster-encounter multiplier,
   // lootScale = item-abundance multiplier (R20 "item scarcity").
   var LEVELS = [
-    { key: 'casual',  name: 'Casual',  depth: 5,  dmgScale: 0.6, hp: 15, encScale: 0.7,  lootScale: 1.3, branch: 0.12, desc: '5 floors, nearly a straight path, timid foes, plentiful loot' },
-    { key: 'normal',  name: 'Normal',  depth: 7,  dmgScale: 1.0, hp: 10, encScale: 1.0,  lootScale: 1.0, branch: 0.3,  desc: '7 floors, a few forks, a fair fight' },
-    { key: 'hard',    name: 'Hard',    depth: 9,  dmgScale: 1.3, hp: 10, encScale: 1.15, lootScale: 0.85, branch: 0.5, desc: '9 floors, a winding maze, fiercer foes, leaner loot' },
-    { key: 'brutal',  name: 'Brutal',  depth: 11, dmgScale: 1.7, hp: 8,  encScale: 1.3,  lootScale: 0.7, branch: 0.7,  desc: '11 floors, a thicket of dead ends, savage foes, scarce loot' },
-    { key: 'extreme', name: 'Extreme', depth: 13, dmgScale: 2.2, hp: 6,  encScale: 1.5,  lootScale: 0.55, branch: 0.9, desc: '13 floors, a labyrinth, death around every corner' }
+    { key: 'casual',  name: 'Casual',  depth: 5,  dmgScale: 0.6, hp: 15, encScale: 0.7,  lootScale: 1.3, branch: 0.12, startGold: 60, desc: '5 floors, nearly a straight path, timid foes, plentiful loot' },
+    { key: 'normal',  name: 'Normal',  depth: 7,  dmgScale: 1.0, hp: 10, encScale: 1.0,  lootScale: 1.0, branch: 0.3,  startGold: 30, desc: '7 floors, a few forks, a fair fight' },
+    { key: 'hard',    name: 'Hard',    depth: 9,  dmgScale: 1.3, hp: 10, encScale: 1.15, lootScale: 0.85, branch: 0.5, startGold: 15, desc: '9 floors, a winding maze, fiercer foes, leaner loot' },
+    { key: 'brutal',  name: 'Brutal',  depth: 11, dmgScale: 1.7, hp: 8,  encScale: 1.3,  lootScale: 0.7, branch: 0.7,  startGold: 5,  desc: '11 floors, a thicket of dead ends, savage foes, scarce loot' },
+    { key: 'extreme', name: 'Extreme', depth: 13, dmgScale: 2.2, hp: 6,  encScale: 1.5,  lootScale: 0.55, branch: 0.9, startGold: 0,  desc: '13 floors, a labyrinth, death around every corner' }
   ];
   var CUSTOM_INDEX = LEVELS.length;   // preset slot 5 = Custom (a sandbox)
 
@@ -107,7 +107,8 @@
       hp: f[6],
       encScale: lv ? lv.encScale : 1,
       lootScale: lv ? lv.lootScale : 1,
-      branch: lv ? lv.branch : 0.3
+      branch: lv ? lv.branch : 0.3,
+      startGold: lv ? lv.startGold : 20   // R91 (custom sandbox gets a small purse)
     };
   }
 

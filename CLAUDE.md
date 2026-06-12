@@ -104,7 +104,21 @@ menu main`.
   `cat`; interactively it shows a screenful then a reverse-video status line and
   pages via `ctx.io.readKey` (Space/f/PageDown forward, Enter/j/Down a line, G to
   end, q to quit). The transcript is append-only, so paging reveals text DOWNWARD
-  (the `more` model) - it does NOT repaint a fixed screen. `hint` (R66) is a builtin. `su` (R24) prompts
+  (the `more` model) - it does NOT repaint a fixed screen. **R83 cheap commands:**
+  `stat` (long inscription via `modeOf`/`ownerOf`/`groupOf`/`lsMode`), `who`,
+  `which` (resolves against the builtin+coreutil tables -> `/usr/bin/<name>`,
+  `bq-*` invisible), `rmdir` (refuses non-empty), `umask` (`session.umask`,
+  default 022), `tee` (stdin -> files + stdout, `-a` appends). **R87 binary
+  tools:** `xxd`/`hexdump` (16-byte hex+ASCII; `xxd -r` reverses) + `strings`
+  (printable runs, `-n`). **R86 archive:** `tar` (`-c/-x/-t/-v/-f`, a `TAR:`+JSON
+  node) + `gzip`/`gunzip` (async, a `GZ:`+`util.gzipB64` node; `gzip -d`==gunzip,
+  `-k` keeps). **R85 services (STANDALONE faked systemd; full R84 is future):**
+  a lazily-seeded `session.services` + `session.journal`, surfaced by `systemctl`
+  (list / `status` / `start`|`stop`|`restart` / `--failed`), `journalctl`
+  (`-u`/`-g`/`-n`), and root-only `shutdown` (flavour refusal). **R88 network
+  (STANDALONE faked hosts; full R82 is future):** a static `HOSTS` map ->
+  `ip a`, `ping` (`-c`), `traceroute`, `dig` (A / NXDOMAIN), `arp`. All of
+  R83-R88 carry a `MAN_PAGES` entry + join `COVERAGE_CMDS`. `hint` (R66) is a builtin. `su` (R24) prompts
   for a password and switches `session.user`; `whoami` (R29) reports it;
   `spells`/`grimoire` (R30) show the spellbook. `groups` (R31) lists the
   player's guild memberships; `sudo` (R41) runs ONE command as root but only
@@ -307,7 +321,12 @@ menu main`.
   pickup script ends with `rm -f "$0"` (`$0` is the invoked `./name`) so a
   collected thing leaves the room; potions only `rm` when actually drunk, and a
   `spellstone` crumbles once used. The COPYABLE spell scripts (light/mend) and
-  puzzle mechanisms (lock/altar/gate/forge/tome) keep their files.
+  puzzle mechanisms (lock/altar/gate/forge/tome) keep their files. **R90 bigger
+  drops:** the generator computes `goldScale = lootScale * clamp(0.8..1.6, 7/
+  depth)` (easier/shorter delves pay more per kill) and applies it to the monster
+  `goldAmt` (now `5 + rng.range(0, 8+tier)`) AND the `addTreasure` gold (`rng.range
+  (10, 30+i*4)`). Totality gold and the flat 30-gold puzzle reward stay UNSCALED
+  (the latter keeps the `r53-chmod-solves` test's hard-coded 30 valid).
 - **Combat is d20 (R36):** every fight is bash in the encounter script (no JS
   combat engine). Player stats live in env: `$ATK` (to-hit bonus, default 0;
   R37 weapons / R39 level raise it) and `$AC` (default 10; R38 armor raises it),
@@ -535,7 +554,38 @@ menu main`.
     `applyClass` grants sudoer + chmod/chown/groups spells + 1 hint, and FALLS
     BACK to Adventurer when a stale code/save selects it while locked. The New
     Quest popdown renders a locked class disabled (`.bq-ng-locked`, "(win Totality
-    Mode to unlock)"); the Trophies modal advertises it.
+    Mode to unlock)"); the Trophies modal advertises it. **R93 Infiltrator:** the
+    thief class - sets `session.infiltrator` (cleared each `applyClass` unless
+    chosen), +15 gold, +2 hints, knows find/grep (grep:i in mastery). Its move is
+    the visible **`steal <thing>` builtin** (builtins.js `stealB`): on a sealed
+    FILE you can see but not open (canAccess x/r both false), a level-sharpened
+    roll (0.55..0.85) runs the loot script via `interpreter.runScriptContent`
+    (past the perm gate); a botched pick wounds (lethal via `NS.game.reset`).
+    Refuses directories (never steal a whole room) and refuses non-Infiltrators.
+  - **R89 random/respawning monsters (`game.respawnTick`/`respawnInfo` +
+    `generator.respawnFoe`):** opt-in New Quest toggle (`current.respawn`, rides
+    Save/Load + hardcore `optsUsed`). A slow `setInterval` (18s; `respawnTick(true)`
+    forces a full scan for tests) walks `meta.floorOf` for DISCOVERED rooms holding
+    a `carcass`, ages a per-room mark, and after a couple ticks + an `encScale`-
+    scaled `Math.random()` roll consumes the body and plants a fresh
+    `generator.respawnFoe(floorIdx, depth, seed, {dmgScale})` (tier centred on the
+    room's floor, the SAME `monsterScript` every foe uses, so it drops a carcass
+    and re-haunts). `rm carcass` clears the mark -> that room stops respawning.
+    1-in-4 respawns also write an owner-SEALED strongbox (`chown crypt`, `chmod
+    0700`) that ONLY R93's `steal` opens. Engine (re)starts at the end of
+    `afterLoad`, stops at its top (across the load churn); never in starter/TM.
+  - **R91 starting-gold stipend:** a per-preset `startGold` in `share.LEVELS`
+    (Casual 60 -> Extreme 0; Custom 20), surfaced by `share.decode`, carried on
+    `current.startGold`, folded into `applyUnlocks` (so it inherits the same
+    `current.fair`/totality SKIP - races stay even). A hardcore re-roll grants the
+    new dungeon's stipend (it is a fresh start, not a carry-over).
+  - **R92 difficulty-scaled shop economy (`game.econ()` + builtins):** an `ECON`
+    map keyed on `current.preset` returns `{buy, sell}` (Casual buy 0.6/sell 1.5
+    -> Extreme sell 0.75; Normal 1x; Totality/starter/unknown 1x). `builtins`
+    `currentGear` + `fixedWares` PRE-discount their prices by `buy` (display and
+    charge agree; the Crown of Sudo gold-sink is exempt at price >= 9999) and
+    `sellValue` multiplies by `sell`. Rides the preset, so an entered code's shop
+    is identical for everyone (set on `current.preset` in newRandom AND loadState).
   - **Death rules (`current.deathMode`: classic | merciful | hardcore):** picked
     on New Quest, branch in `game.reset()`. MERCIFUL (R49d) restores the last
     healthy snapshot - `snapVitals()` runs on every emit while HP > 0 (so the
@@ -892,13 +942,19 @@ menu main`.
   everywhere `newRandom` runs, incl. boot - user 2026-06-12)**: keep
   pack/gold/XP/spells with HP restored (R49d), and Hardcore (death rolls a whole
   fresh dungeon, same settings). Difficulty stays a radio ladder; Spell Mastery a
-  checkbox. The starter and Totality Mode stay classic.
-- **Mastery-aware `ll` alias** (user 2026-06-12): `defaultAliases` seeds
-  `ll = ls -lh`, but `afterLoad` resets it per delve to `ls -alh` outside Spell
-  Mastery (classic, reveals dotfiles) and `ls -lh` in mastery (free, since `-a`
-  stays an earned heightening). **`setMastery` (the live Settings/badge toggle)
-  updates it on the spot too**, so SM-Off always shows dotfiles via `ll`. Boot is
-  mastery-on so `ll = ls -lh` there. (`ll-sm-on`/`-off`/`-back` tests.)
+  checkbox. The starter and Totality Mode stay classic. **R89 `Roaming Monsters`
+  is a second checkbox** (below Spell Mastery, default OFF) -> `opts.respawn` ->
+  `current.respawn`; the R93 **Infiltrator** rides the Class dropdown
+  automatically (no `lockedUntil`).
+- **Mastery-aware `ll` alias** (user 2026-06-12): `ll` reveals dotfiles (`-a`)
+  WHENEVER `-a` is AVAILABLE - not only outside Spell Mastery (user follow-up).
+  The single source of truth is **`game.refreshLlAlias()`**: it sets `ls -alh`
+  when `!session.gated || session.heightenings['ls:a']`, else the free `ls -lh`.
+  Called from `afterLoad` (per delve), `setMastery` (the live Settings/badge
+  toggle, so SM-Off shows dotfiles at once), AND `builtins.heightenB` when
+  `bq-heighten ls a` is bought (so buying the `-a` switch upgrades `ll` mid-delve).
+  Boot is mastery-on so `ll = ls -lh` until `-a` is earned.
+  (`ll-mastery-plain`/`ll-after-heighten`/`ll-nonmastery` + `ll-sm-*` tests.)
 
 ## Theme architecture
 

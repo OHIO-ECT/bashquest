@@ -133,6 +133,10 @@
     var dmgScale = opts.dmgScale || 1;            // R20 difficulty hooks:
     var encScale = opts.encScale || 1;            //   monster-encounter odds
     var lootScale = opts.lootScale || 1;          //   item abundance (scarcity)
+    // R90: gold per drop scales UP with lootScale and INVERSELY with floor count,
+    // so easier/shorter delves pay more gold per kill (fewer kills to fund the
+    // shop). Anchored so a Normal 7-floor delve is ~1x; clamped 0.8..1.6.
+    var goldScale = lootScale * Math.min(1.6, Math.max(0.8, 7 / depth));
     // Game Mode: how much bash DEPTH the planted challenges demand. apprentice
     // (rank 0) plants only basic puzzles; itadmin (1) adds perms + text tools;
     // guru (2) is the full gamut. Defaults to GURU when unset so direct
@@ -674,7 +678,7 @@
         xp: Math.max(1, Math.round(m[5] * (mult || 1)))                     // R39: XP award on defeat
       };
       var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;       // null reward => a gold drop (R34)
-      var goldAmt = 3 + rng.range(0, 6 + tier);
+      var goldAmt = Math.round((5 + rng.range(0, 8 + tier)) * goldScale);   // R90: bigger, difficulty-scaled
       var fname = slug(name);
       exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type));
     }
@@ -683,7 +687,7 @@
       exe(roomPath + '/' + color + '-potion', potionScript(color, potionMap[color]));
     }
     function addTreasure(roomPath, i) {
-      if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(rng.range(5, 20 + i * 3))); }   // R34: numeric gold
+      if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(Math.round(rng.range(10, 30 + i * 4) * goldScale))); }   // R34/R90: numeric gold
       else { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript('a glittering ' + g, g)); }
     }
     function addWeapon(roomPath) { var w = rng.pick(WEAPONS); exe(roomPath + '/' + w.n, weaponScript(w)); }
@@ -894,6 +898,31 @@
       '    rm -f ' + fname + '\n' +              // R35: the live foe is gone; a carcass you can  cat  is left
       '    echo "It dropped something ( ' + hi('./spoils') + ' ); the carcass remains ( ' + hi('cat carcass') + ' )."\n';
     return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...', type);
+  }
+  // R89: a standalone respawn foe for the random-monster tick engine (game.js).
+  // Centres the tier band on the room's FLOOR (deeper = deadlier), jittered +-1,
+  // and returns plain DATA so game.js can plant it into the VFS. The d20 fight is
+  // the same monsterScript every other foe uses (so it drops a carcass that can
+  // re-haunt, gives XP/loot, flees with wounds, etc.). 1-in-4 it also guards a
+  // LOCKED strongbox (owner-sealed) that only the Infiltrator can crack (R93).
+  function respawnFoe(floorIdx, depth, seed, opts) {
+    opts = opts || {};
+    var rng = NS.rng.create((seed >>> 0) || 1);
+    var span = MONSTERS.length - 1, dmgScale = opts.dmgScale || 1;
+    var center = Math.round(span * Math.min(1, (floorIdx || 1) / Math.max(2, (depth || 7))));
+    var tier = Math.min(span, Math.max(0, center + (rng.range(-1, 1))));     // mostly on-tier, +-1
+    var m = MONSTERS[tier], name = m[0], type = m[6];
+    var st = { ac: m[1], hp: Math.max(2, m[2]), th: m[3], dmg: Math.max(1, Math.round(m[4] * dmgScale)), xp: m[5] };
+    var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;
+    var goldAmt = 5 + rng.range(0, 8 + tier);
+    var fname = slug(name);
+    var foe = { name: name, fname: fname, type: type, tier: tier, script: monsterScript(name, fname, st, reward, goldAmt, type) };
+    if (rng.chance(0.25)) {
+      var gem = rng.pick(GEMS);
+      foe.locked = { name: 'strongbox', gem: gem,
+        content: '#!/bin/bash\necho "You crack the sealed strongbox: a glittering ' + gem + '!"\nexport I="' + gem + ',$I"\nrm -f "$0"\n' };
+    }
+    return foe;
   }
   function potionScript(color, fx) {
     var name = fx[0], hp = fx[1], msg = fx[2], harm = fx[3];
@@ -1606,5 +1635,6 @@
   }
 
   NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
-    TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS };
+    TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS,
+    respawnFoe: respawnFoe };   // R89: a level-appropriate foe for the respawn tick engine
 })(window.bashquest = window.bashquest || {});

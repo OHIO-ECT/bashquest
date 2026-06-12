@@ -7,16 +7,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R83 | CHEAP MISSING COMMANDS: `stat` (file metadata - reuse `vfs.modeOf`/`ownerOf`/size like `ls -l`), `who` (session users / a faked roster), `which` (resolve a name against the builtin+coreutil tables - reuse the Tab-completion command list), `rmdir` (remove an EMPTY dir), `umask` (a session default mode applied to new files), and `tee` (split a pipe: write stdin to a file AND pass it on - reuse the redirect plumbing). Each gets a `MAN_PAGES` page + joins `COVERAGE_CMDS`; tier into Game Mode (most Apprentice/IT Admin, `tee` Guru) and wire 1-2 into puzzles. (Skip `nano`: an editor clashes with the `echo >`/here-doc write model.) | S | - |
-| R87 | BINARY-INSPECTION TOOLS: `xxd`/`hexdump` (hex+ASCII dump of a file, plus `xxd -r` to reverse) and `strings` (printable runs). The VFS is text, so "binary" is simulated. Powers a Guru-tier puzzle that pairs with the base64 relay - hide a key in the hex/ASCII column the player must `xxd` out. `MAN_PAGES` + `COVERAGE_CMDS`. | S | - |
-| R90 | BIGGER GOLD DROPS (loot for short games): scale `generator.goldScript` ranges AND the monster `goldAmt = 3 + rng.range(0, 6+tier)` by `lootScale` and inversely by depth, so easier/shorter delves pay more gold per kill - directly funds the shop commands a short game can otherwise never afford. | S | - |
-| R91 | STARTING-GOLD STIPEND: easier presets begin with some gold (a per-preset `startGold` in `share.LEVELS`, or extend `game.applyUnlocks`/the R63 purse), so the first key shop purchase is reachable early. SKIP on `current.fair` (entered codes / Daily Challenge) like the other unlock perks, to keep races even. | S | - |
-| R92 | DIFFICULTY-SCALED SHOP ECONOMY: discount the shop's feats/heightenings/tomes (`builtins.fixedWares`) and/or raise gem sell values (`builtins.GEM_VALUE`/`sellValue`) on easier presets, so the affordable set is bigger without needing more raw loot. Pairs with R90/R91. | M | - |
-| R89 | RANDOM / RESPAWNING MONSTERS: a JS tick engine (like the affliction/stalker ticks) that repopulates CLEARED rooms with a level-appropriate foe. A room holding a `carcass`/`remains-*` is "haunted"; after a delay the tick consumes the carcass and plants a FRESH foe scaled to that room's floor (`meta.floorOf[room]` -> the `pickTier`/`addMonster` band, very likely a NEW monster). The respawn MAY carry LOCKED TREASURE (owner/mode-locked on the TREASURE file ONLY - never the room dir, so room access is never blocked). `rm carcass` (you cleared the body) removes the respawn marker and lowers/stops respawns for that room. Opt-in via a New Quest toggle (like the stalker) and/or scaled by `encScale`; available in all Game Modes (combat, no deep bash). Doubles as a loot tap for short games (more kills -> more gold/gems). | M | - |
-| R93 | INFILTRATOR CLASS (stealth; user 2026-06-12): a New Quest class (`game.CLASSES`/`applyClass`, R57) built around slipping past the R24 permission subsystem - the SPECIALIST to Rogue's generalist. Two signature powers: (1) CHANCE TO STEAL GUARDED LOOT - a `steal`/`pilfer <target>` ability (or a passive roll when touching a perm-locked strongbox / trial-vault gem / locked treasure) that rolls to bypass `vfs.canAccess` on the TREASURE FILE only, a risky alternative to the legit `su`/`chown`/group flow; a failed steal trips a cost (wake the guardian, lose HP, or an alarm). Teaches that a permission gate has more than one way past (a nice CSO/security angle). (2) BETTER PUZZLE/CHALLENGE OPTIONS - e.g. a free retry on a wrong R53/R71 answer (no sting), a partial reveal / "case the room" hint, extra puzzle-hint budget, or starting known with the inspection commands (grep/cut/awk/find) so puzzles come easier. Starting kit TBD (maybe +1 AC and a one-shot lockpick, trading combat for larceny). Open design: steal odds + failure penalty, which puzzles it eases, and whether it is always-available or trophy-unlocked like R78 Sysadmin. | M | - |
-| R86 | ARCHIVE & COMPRESS: VFS-level `tar` (bundle a dir tree into one `.tar` node and `-xf` to extract) and `gzip`/`gunzip` (compress/decompress a file node - reuse `util.gzipB64`'s native CompressionStream, already used for save codes). Powers a Guru-tier puzzle: a reward sealed in `hoard.tar.gz` that the player must `gunzip` then `tar -xf` to claim. | M | - |
-| R85 | SERVICES & LOGS LAYER: a faked services table (name/active/failed) + a ring-buffer journal, surfaced via `systemctl` (status / start / stop / restart / --failed a service) and `journalctl` (`-u svc` to filter, `-g pattern` to grep the log), plus `shutdown` as a flavour/self-destruct. Powers a Guru-tier sysadmin puzzle: a service has FAILED (`systemctl --failed`), read its journal (`journalctl -u X`) to find the cause, then restart it. Builds on R84's system model + Totality Mode's existing `/var/log/*`. Pairs with the R78 Sysadmin class. | M | R84 |
-| R88 | NETWORK DIAGNOSTICS: `ip`/`ping`/`traceroute`/`dig`/`arp` over a faked hosts/network model - the SAME layer R82 (SSH portals) introduces, so it rides on R82. Reachable realms become "hosts" you can `ping`/`dig`/`traceroute` before you `ssh` to them; an IT Admin/Guru puzzle could gate a portal behind diagnosing the route. | M | R82 |
 | R84 | SYSTEM-INFO SIMULATION (a live /proc + process table): a JS-backed process table (PID/name/cpu/mem/state) surfaced via `ps`, `top` (a refreshing snapshot using the R75 paged/`sleep` machinery), `kill <pid>` (terminate one), plus `free`/`df`/`du` (memory/disk gauges) and the mostly-static `uptime`/`uname`/`env`/`lscpu`/`lsblk`/`dmesg` readouts. Extends Totality Mode's existing static `/proc/*`,`/dev/*` fakes with a DYNAMIC table. Powers IT Admin + Guru puzzles (the R71-noted `kill <pid>` from a `ps` roster; find the memory hog with `free`/`top`). The marquee sysadmin subsystem; pairs with the R78 Sysadmin class + Game Mode. | L | - |
 | R81 | THEME PACKS (user decisions 2026-06-12): the generator's vocabulary pools (ROOM_NAMES, ATMOS/SENSE, MONSTERS fun-names, gems/loot, trap kinds, scroll/banner prose, HOSTNAME) become a swappable THEME object; mechanics unchanged. Theme RIDES THE ADVENTURE CODE (the 3 spare bits + a codec version bump = 8 slots; old codes decode as catacombs). Roster: 0 catacombs (default), 1 outdoors/greenwood, 2 fey wilds, 3 gothic horror/ravenmoor, 4 hellscape/perdition, 5-7 proposed: infinite archive, derelict starship, drowned abyss. Picked via a New Quest popdown; Daily Challenge could rotate theme by date. Bestiary needs no rework (fun-name vs canonical (type) already split). v1 themes the high-frequency surfaces (rooms, atmosphere, monsters, banner, entrance scroll); the full per-theme voice (floor/gate/trial/puzzle prose) is v2. Starter stays catacombs; TM stays Ubuntu. | L | - |
 | R82 | SSH PORTALS (user decisions 2026-06-12): `ssh <user>@<realm>` travels to another themed adventure and `exit`/`logout` returns - a SESSION STACK reusing the R15 save machinery (push the whole current world: tree+pristine+cwd+discovered; generate the remote realm seeded from hash(seed, hostname) so it is deterministic per delve; pop restores exactly). PACK, GOLD, AND STATS CARRY ACROSS (env rides; each world keeps its own rooms/progress). Teach the real liturgy: first-connect host-key fingerprint yes/no, password auth (su machinery) or a planted key item via `ssh -i rusted-key`, `user@host` in the prompt (HOSTNAME is already env-driven). Beacon rooms placed like the trial/relay carry a `known_hosts` of reachable realms; Totality Mode's `/etc/hosts` lists destinations too. Ships TOGETHER with R81 (themes selectable at New Quest AND reachable as ssh realms). | L | R81 |
@@ -92,6 +82,70 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R83 CHEAP MISSING COMMANDS (coreutils.js): `stat` (long inscription via
+  `vfs.modeOf`/`ownerOf`/`groupOf`/`lsMode`), `who` (the session user on tty1),
+  `which` (resolves a name against the builtin+coreutil tables, prints
+  `/usr/bin/<name>`, `bq-*` invisible), `rmdir` (refuses a non-empty dir),
+  `umask` (stores `session.umask`, default 022, applied conceptually to new
+  things), `tee` (writes stdin to files AND passes it on, `-a` appends). All 6
+  got in-world `MAN_PAGES` + joined `COVERAGE_CMDS`. (Skipped `nano` per the
+  row.)
+- R87 BINARY-INSPECTION TOOLS (coreutils.js): `xxd`/`hexdump` (16-byte hex+ASCII
+  dump; `xxd -r` reverses the dump back to text) and `strings` (printable runs
+  >= 4, `-n` to raise the floor). The VFS is text so "binary" is simulated.
+  `MAN_PAGES` + `COVERAGE_CMDS`.
+- R86 ARCHIVE & COMPRESS (coreutils.js): VFS-level `tar` (`-c`/`-x`/`-t`/`-v`/
+  `-f`, stored as a `TAR:`+JSON node) and `gzip`/`gunzip` (async, a `GZ:`+
+  `util.gzipB64` marker node; `gzip -d` == `gunzip`, `-k` keeps the original).
+  `MAN_PAGES` + `COVERAGE_CMDS`.
+- R85 SERVICES & LOGS (coreutils.js, STANDALONE faked model): a lazily-seeded
+  `session.services` (ssh/cron/nginx[failed]/catacombs) + `session.journal`,
+  surfaced by `systemctl` (bare list / `status` / `start` / `stop` / `restart` /
+  `--failed`), `journalctl` (`-u` filter, `-g` grep, `-n` last-N), and
+  `shutdown` (root-only flavour refusal). PreReq R84 not in batch, so it is a
+  minimal self-contained model; full R84 system integration is future.
+  `MAN_PAGES` + `COVERAGE_CMDS`.
+- R88 NETWORK DIAGNOSTICS (coreutils.js, STANDALONE faked network): a static
+  `HOSTS` map (localhost/catacombs/gateway + a few `.realm`s), surfaced by
+  `ip a`, `ping` (`-c`, faked replies + stats, "Name or service not known" on a
+  miss), `traceroute` (hops), `dig` (A answer / NXDOMAIN), `arp` (neighbours).
+  PreReq R82 not in batch, so the realm graph is faked; full R82 integration is
+  future. `MAN_PAGES` + `COVERAGE_CMDS`.
+- R90 BIGGER GOLD DROPS (generator.js): a `goldScale = lootScale *
+  clamp(0.8..1.6, 7/depth)` factor (easier/shorter delves pay more per kill),
+  applied to the monster `goldAmt` (also raised to `5 + rng.range(0, 8+tier)`)
+  and the `addTreasure` gold drop (`rng.range(10, 30+i*4)`). Totality and the
+  flat puzzle reward stay unscaled (the latter to keep `r53-chmod-solves` valid).
+- R91 STARTING-GOLD STIPEND (share.js + game.js): a per-preset `startGold` in
+  `share.LEVELS` (Casual 60 -> Extreme 0; Custom 20), surfaced by `decode`,
+  carried on `current.startGold`, and folded into `applyUnlocks` (so it rides
+  the same `current.fair`/totality skip - races stay even). A hardcore re-roll
+  is a fresh dungeon so it grants the new preset's stipend.
+- R92 DIFFICULTY-SCALED SHOP ECONOMY (game.js `ECON` + builtins.js): `game.econ()`
+  returns `{buy, sell}` per `current.preset` (Casual buy 0.6 / sell 1.5 ->
+  Extreme sell 0.75; Normal 1x; Totality/starter 1x). `currentGear` + `fixedWares`
+  pre-discount their prices (display + charge agree; the Crown of Sudo gold-sink
+  is exempt) and `sellValue` multiplies by `sell`. Rides the preset, so an
+  entered code's shop is identical for everyone.
+- R89 RANDOM / RESPAWNING MONSTERS (game.js tick engine + generator.respawnFoe):
+  opt-in New Quest toggle (`Roaming Monsters`, `current.respawn`, rides Save/Load
+  + hardcore). A slow `setInterval` (and `game.respawnTick(force)` for tests)
+  scans `meta.floorOf` for DISCOVERED rooms holding a `carcass`; after a couple
+  ticks + an `encScale`-scaled roll it consumes the body and plants a fresh
+  `generator.respawnFoe` (tier centred on the room's floor, the same monsterScript
+  every foe uses, so it re-haunts). `rm carcass` stops that room. 1-in-4 also
+  drops an owner-SEALED (`crypt` 0700) strongbox only the Infiltrator can crack.
+- R93 INFILTRATOR CLASS (game.js CLASSES/applyClass + builtins `steal`): a New
+  Quest class - `session.infiltrator`, +15 gold, +2 hints, knows find/grep
+  (and grep:i in mastery). Signature move `steal <thing>`: on a sealed FILE you
+  can see but not open, a level-sharpened roll (0.55..0.85) bypasses the perm
+  gate and runs the loot script; a botched pick wounds (can kill via the normal
+  death flow). Never works on a directory. The clean answer to R89's locked
+  strongbox + the trial-vault gems.
+- Fix (user 2026-06-12 follow-up): `ll` now uses `-a` (reveal dotfiles) WHENEVER
+  `-a` is available, not only outside Spell Mastery. `game.refreshLlAlias()`
+  picks `ls -alh` when `!gated || heightenings['ls:a']`, else `ls -lh`; called on
+  load, on a live SM toggle, and when `bq-heighten ls a` is bought.
 - Game Mode (Apprentice / IT Admin / Guru Neckbeard) (user 2026-06-12): a New
   Quest radio group ABOVE the difficulty ladder that gates how much bash DEPTH
   the generated challenges demand - orthogonal to difficulty (deadliness). The

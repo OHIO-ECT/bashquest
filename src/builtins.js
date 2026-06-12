@@ -364,6 +364,7 @@
     var h = NS.state.session.heightenings || (NS.state.session.heightenings = {});
     var k = cmd + ':' + flag;
     if (!h[k]) { h[k] = true; NS.state.emit(); }
+    if (cmd === 'ls' && flag === 'a' && NS.game && NS.game.refreshLlAlias) NS.game.refreshLlAlias();   // `ll` now reveals dotfiles
     ctx.io.write('You heighten  ' + cmd + '  with the  -' + flag + '  switch.\n');
     return 0;
   }
@@ -454,11 +455,16 @@
     for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return a[i].gp; }
     return null;
   }
+  // R92: difficulty-scaled shop economy. Easier presets BUY cheaper and SELL
+  // back better; the factors ride the preset (so an entered code's shop is the
+  // same for everyone). Defaults to 1x for the starter / Totality / unknown.
+  function econ() { return (NS.game && NS.game.econ && NS.game.econ()) || { buy: 1, sell: 1 }; }
   function sellValue(item) {
-    if (GEM_VALUE[item] != null) return GEM_VALUE[item];          // gems vary
-    if (/-potion$|flask/.test(item)) return 8;                    // potions + the healing flask
-    var gp = gearGp(item); if (gp != null) return Math.max(1, Math.floor(gp / 2));   // gear: half retail
-    return 5;                                                     // misc trinket
+    var base;
+    if (GEM_VALUE[item] != null) base = GEM_VALUE[item];          // gems vary
+    else if (/-potion$|flask/.test(item)) base = 8;               // potions + the healing flask
+    else { var gp = gearGp(item); base = (gp != null) ? Math.max(1, Math.floor(gp / 2)) : 5; }   // gear: half retail; else misc
+    return Math.max(1, Math.round(base * econ().sell));           // R92: easier presets pay more on sell-back
   }
   // Shop table formatting (shared by the rotating gear AND the baked fixed
   // wares so columns line up). Colours: the typeable slot key is bright yellow,
@@ -489,12 +495,13 @@
     var rng = NS.rng.create((seed ^ bucket) >>> 0);
     var byGp = function (a, b) { return (a.gp || 0) - (b.gp || 0); };   // cheapest first, within each category
     var ws = rng.shuffle(W.slice()).slice(0, 2).sort(byGp), as = rng.shuffle(A.slice()).slice(0, 2).sort(byGp), sh = rng.pick(H);
+    var buy = econ().buy, px = function (gp) { return Math.max(1, Math.round(gp * buy)); };   // R92: difficulty discount
     var gear = [];
-    ws.forEach(function (w) { gear.push({ kind: 'gear', name: w.n, label: titleCase(w.n) + ' (' + w.d + 'd' + w.s + ')', gp: w.gp, equip: ['weapon', w.n, w.d, w.s, w.b, w.h] }); });
-    as.forEach(function (a) { gear.push({ kind: 'gear', name: a.n, label: titleCase(a.n) + ' (+' + a.ac + ' AC)', gp: a.gp, equip: ['armor', a.n, a.ac] }); });
-    if (sh) gear.push({ kind: 'gear', name: sh.n, label: titleCase(sh.n) + ' (+' + sh.ac + ' AC)', gp: sh.gp, equip: ['shield', sh.n, sh.ac] });
+    ws.forEach(function (w) { gear.push({ kind: 'gear', name: w.n, label: titleCase(w.n) + ' (' + w.d + 'd' + w.s + ')', gp: px(w.gp), equip: ['weapon', w.n, w.d, w.s, w.b, w.h] }); });
+    as.forEach(function (a) { gear.push({ kind: 'gear', name: a.n, label: titleCase(a.n) + ' (+' + a.ac + ' AC)', gp: px(a.gp), equip: ['armor', a.n, a.ac] }); });
+    if (sh) gear.push({ kind: 'gear', name: sh.n, label: titleCase(sh.n) + ' (+' + sh.ac + ' AC)', gp: px(sh.gp), equip: ['shield', sh.n, sh.ac] });
     var sp = rng.pick(SHOP_SPELLS);                              // a learnable spell scroll, also rotating
-    gear.push({ kind: 'scroll', name: sp, label: 'Scroll of ' + capW(sp), gp: 40 + rng.range(0, 60), spell: sp });
+    gear.push({ kind: 'scroll', name: sp, label: 'Scroll of ' + capW(sp), gp: px(40 + rng.range(0, 60)), spell: sp });
     return gear;
   }
   // The NON-rotating shop wares (slots 7+), defined here in JS (not baked in the
@@ -521,6 +528,8 @@
         w.push({ label: 'Heighten ' + h[0] + ' -' + h[1], price: h[2], action: 'bq-heighten ' + h[0] + ' ' + h[1] });
       });
     }
+    var buy = econ().buy;                                   // R92: discount feats/heightenings/tomes/flask on easier presets
+    if (buy !== 1) w.forEach(function (it) { if (it.price < 9999) it.price = Math.max(1, Math.round(it.price * buy)); });
     w.sort(function (a, b) { return a.price - b.price; });   // non-rotating: cheapest first
     return w;
   }
@@ -975,6 +984,41 @@
     return 0;
   }
 
+  // R93: the Infiltrator's signature move. `steal <thing>` picks the permission
+  // lock on a sealed FILE you can see but cannot open (e.g. a respawn's
+  // strongbox) - a roll, sharpened slightly by level. Success runs the loot
+  // script (granting its prize, past the perm gate); a botched pick wounds you.
+  // Never works on a directory (you can never steal a whole room).
+  async function stealB(ctx, args) {
+    var S = NS.state.session;
+    if (!S.infiltrator) { ctx.io.write('Your fingers lack the training. Only an \x1b[1mInfiltrator\x1b[0m can pick a lock - choose that class on New Quest.\n'); return 1; }
+    var target = args[0];
+    if (!target) { ctx.io.write('Steal what? Name a sealed thing you can SEE ( ls ) but cannot open.\n'); return 0; }
+    var r = NS.vfs.resolve(target, { cwd: S.cwd, followFinal: true });
+    if (!r.ok) { ctx.io.write('steal: ' + target + ': there is no such thing within reach.\n'); return 1; }
+    if (NS.vfs.isDir(r.node)) { ctx.io.write('You cannot pocket a whole room - only a sealed item inside it.\n'); return 1; }
+    if (NS.vfs.canAccess(r.node, 'x', S.user) || NS.vfs.canAccess(r.node, 'r', S.user)) {
+      ctx.io.write('The ' + target + ' is not even locked - open it the honest way ( \x1b[1;33m./' + target + '\x1b[0m or \x1b[1;33mcat ' + target + '\x1b[0m ).\n');
+      return 0;
+    }
+    var lvl = parseInt(ctx.env.LVL, 10) || 1;
+    var chance = Math.min(0.85, 0.55 + lvl * 0.03);                 // a thief's fingers sharpen with level
+    if (NS.util.randomInt(100) < Math.round(chance * 100)) {
+      ctx.io.write('\x1b[1;33mYou ghost the lock and palm it clean...\x1b[0m\n');
+      await NS.interpreter.runScriptContent(r.node.content || '', ctx, target, []);   // the loot script runs, past the perm gate
+      NS.state.emit();
+      return 0;
+    }
+    var hp = parseInt(ctx.env.HP, 10) || 0, bite = 4 + NS.util.randomInt(4);
+    ctx.env.HP = String(hp - bite);
+    ctx.io.write('\x1b[1;31mThe lock bites back - a warding needle catches you for ' + bite + '!\x1b[0m  HP now ' + ctx.env.HP + '.\n');
+    NS.state.emit();                                                // god mode clamps here
+    if ((parseInt(ctx.env.HP, 10) || 0) <= 0 && NS.game && NS.game.reset) {
+      NS.game.reset('\x1b[1;31mThe ward’s venom stops your heart. The dark claims you...\x1b[0m', false);
+    }
+    return 1;
+  }
+
   var table = {
     cd: cd, pwd: pwd, export: exportB, unset: unsetB, set: setB, declare: declareB, local: declareB,
     jobs: jobsB, wait: waitB,
@@ -983,7 +1027,7 @@
     let: letB, exit: exitB, 'return': returnB, 'break': breakB, 'continue': continueB,
     'true': trueB, 'false': falseB, ':': colonB, shift: shiftB, source: sourceB, '.': sourceB,
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, groups: groupsB, su: suB, sudo: sudoB,
-    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB, hint: hintB,
+    clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB, hint: hintB, steal: stealB,
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,

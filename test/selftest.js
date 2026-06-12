@@ -1409,8 +1409,10 @@
     NS.game.newRandom({ seed: 37, preset: 'casual', deathMode: 'hardcore' }); await delay(20);
     await T.submit('export GOLD=55');
     await T.submit('$SHELL'); await delay(20);
+    // R91: a hardcore re-roll is a FRESH casual dungeon, so it grants the casual
+    // starting stipend rather than 0 - the point is the 55 gold did NOT carry over.
     check('death-hardcore', NS.game.isRandom() && NS.game.code() !== hcBefore &&
-      (parseInt(S.session.env.GOLD, 10) || 0) === 0 && /HARDCORE/.test(outText()));
+      (parseInt(S.session.env.GOLD, 10) || 0) !== 55 && /HARDCORE/.test(outText()));
 
     // ── R75: less / more pager ────────────────────────────────────────────
     // less + more are registered and in the coverage list; a short text dumps,
@@ -1489,6 +1491,145 @@
     }
     var newMarks = ['ledger', 'census', 'seal-true', 'logbook', 'west-roster'].filter(function (m) { return puzzleMarks[m]; });
     check('r71-new-puzzles-planted', newMarks.length >= 1);
+
+    // ── R83/R87/R86: new coreutils (a non-mastery dungeon so pipes/redirs are free)
+    NS.game.newRandom({ seed: 9, preset: 'normal' }); await delay(20);
+    var room83 = S.session.cwd;
+    check('r83-registered', !!NS.coreutils.table.stat && !!NS.coreutils.table.who && !!NS.coreutils.table.which &&
+      !!NS.coreutils.table.rmdir && !!NS.coreutils.table.umask && !!NS.coreutils.table.tee);
+    await T.submit('echo hello > sfile');
+    var statOut = await seg('stat sfile');
+    check('r83-stat', /File: sfile/.test(statOut) && /regular file/.test(statOut) && /Access: \(0\d{3}\//.test(statOut));
+    var whichOut = await seg('which grep');
+    check('r83-which', /\/usr\/bin\/grep/.test(whichOut));
+    var teeOut = await seg('echo teelo | tee teef');
+    check('r83-tee', /teelo/.test(teeOut) && (V.readFile(room83 + '/teef', {}).content || '').indexOf('teelo') >= 0);
+    await T.submit('mkdir emptyd');
+    await T.submit('rmdir emptyd');
+    check('r83-rmdir', !V.exists(room83 + '/emptyd', {}));
+    var umOut = await seg('umask');
+    check('r83-umask', /0\d{3}/.test(umOut));
+    // R87 xxd + strings
+    await T.submit('printf "ABCD" > hf');
+    var xxdOut = await seg('xxd hf');
+    check('r87-xxd', /4142 4344/.test(xxdOut) && /ABCD/.test(xxdOut));
+    V.writeFile(room83 + '/binf', '\x01\x02hidden\x00secretword', { exec: false });
+    var strOut = await seg('strings binf');
+    check('r87-strings', /hidden/.test(strOut) && /secretword/.test(strOut));
+    // R86 tar + gzip/gunzip
+    await T.submit('mkdir tdir'); await T.submit('echo a1 > tdir/a'); await T.submit('echo b1 > tdir/b');
+    await T.submit('tar -cf t.tar tdir');
+    var tlist = await seg('tar -tf t.tar');
+    check('r86-tar', V.exists(room83 + '/t.tar', {}) && /tdir\/a/.test(tlist));
+    await T.submit('rm -r tdir');
+    await T.submit('tar -xf t.tar');
+    check('r86-tar-extract', V.exists(room83 + '/tdir/a', {}) && (V.readFile(room83 + '/tdir/a', {}).content || '').indexOf('a1') >= 0);
+    await T.submit('echo squeezeme > gz.txt');
+    await T.submit('gzip gz.txt'); await delay(20);
+    check('r86-gzip', !V.exists(room83 + '/gz.txt', {}) && V.exists(room83 + '/gz.txt.gz', {}));
+    await T.submit('gunzip gz.txt.gz'); await delay(20);
+    check('r86-gunzip', V.exists(room83 + '/gz.txt', {}) && (V.readFile(room83 + '/gz.txt', {}).content || '').indexOf('squeezeme') >= 0);
+
+    // ── R85: services + logs ──────────────────────────────────────────────
+    check('r85-registered', !!NS.coreutils.table.systemctl && !!NS.coreutils.table.journalctl && !!NS.coreutils.table.shutdown);
+    var sysAll = await seg('systemctl');
+    check('r85-list', /nginx/.test(sysAll) && /catacombs/.test(sysAll));
+    var sysFail = await seg('systemctl --failed');
+    check('r85-failed', /nginx/.test(sysFail) && /failed/.test(sysFail));
+    var jcOut = await seg('journalctl -u nginx');
+    check('r85-journal', /nginx/.test(jcOut) && /Failed/.test(jcOut));
+    await T.submit('systemctl start nginx');
+    check('r85-start', S.session.services['nginx.service'].active === true);
+    var shutOut = await seg('shutdown');
+    check('r85-shutdown', /denied|root/.test(shutOut) && S.hp() > 0);
+
+    // ── R88: network diagnostics ──────────────────────────────────────────
+    check('r88-registered', !!NS.coreutils.table.ip && !!NS.coreutils.table.ping && !!NS.coreutils.table.traceroute && !!NS.coreutils.table.dig && !!NS.coreutils.table.arp);
+    var ipOut = await seg('ip a');
+    check('r88-ip', /eth0/.test(ipOut) && /10\.0\.0\.1/.test(ipOut));
+    var ipHelp = await seg('ip');                                  // bare ip -> usage pointing at `ip a`
+    check('r88-ip-help', /Usage: ip/.test(ipHelp) && /ip a/.test(ipHelp) && !/eth0/.test(ipHelp));
+    var pingOut = await seg('ping catacombs');
+    check('r88-ping', /PING catacombs/.test(pingOut) && /icmp_seq=1/.test(pingOut) && /0% packet loss/.test(pingOut));
+    var pingBad = await seg('ping nowhere.invalid');
+    check('r88-ping-unknown', /not known/.test(pingBad));
+    var digOut = await seg('dig gateway');
+    check('r88-dig', /ANSWER SECTION/.test(digOut) && /10\.0\.0\.254/.test(digOut));
+    var digBogus = await seg('dig nowhere.invalid');              // unknown name -> a bogus A record, not NXDOMAIN
+    check('r88-dig-bogus', /ANSWER SECTION/.test(digBogus) && /\bIN\s+A\s+\d+\.\d+\.\d+\.\d+/.test(digBogus) && !/NXDOMAIN/.test(digBogus));
+
+    // ── R90: gold drops scale UP with lootScale (every casual monster gold drop
+    // is bigger than the 5-floor base; min would be 5 unscaled, >=8 proves scaling)
+    var casGold = [];
+    for (var gs90 = 1; gs90 <= 8; gs90++) {
+      NS.generator.generate(gs90, { preset: 'casual', depth: 5, dmgScale: 0.6, encScale: 0.7, lootScale: 1.3, branch: 0.12, gameMode: 'guru' }).entries.forEach(function (e) {
+        if (e.content && e.content.indexOf('bq-seen') >= 0) { var m = /let GOLD=GOLD\+(\d+)/.exec(e.content); if (m) casGold.push(parseInt(m[1], 10)); }
+      });
+    }
+    check('r90-gold-bigger', casGold.length > 0 && Math.min.apply(null, casGold) >= 8);
+
+    // ── R91: per-preset starting-gold stipend (skipped on a fair race) ────
+    if (NS.game.clearTrophies) NS.game.clearTrophies();
+    check('r91-levels-startgold', NS.share.LEVELS[0].startGold === 60 && NS.share.LEVELS[1].startGold === 30);
+    NS.game.newRandom({ seed: 8, preset: 'casual' }); await delay(20);
+    check('r91-stipend', (parseInt(S.session.env.GOLD, 10) || 0) >= 60);
+    NS.game.newRandom({ seed: 8, preset: 'casual', fair: true }); await delay(20);
+    check('r91-fair-skips', (parseInt(S.session.env.GOLD, 10) || 0) === 0);
+
+    // ── R92: difficulty-scaled shop economy (cheaper buys + better sell-back) ─
+    NS.game.newRandom({ seed: 8, preset: 'casual' }); await delay(20);
+    var ecC = NS.game.econ();
+    check('r92-econ-casual', ecC.buy < 1 && ecC.sell > 1);
+    await T.submit('export GOLD=0'); await T.submit('export I=ruby');
+    await T.submit('bq-sell ruby');
+    check('r92-sell-bonus', (parseInt(S.session.env.GOLD, 10) || 0) === 75);   // 50 * 1.5
+    NS.game.newRandom({ seed: 8, preset: 'normal' }); await delay(20);
+    check('r92-econ-normal', NS.game.econ().buy === 1 && NS.game.econ().sell === 1);
+
+    // ── R89: random / respawning monsters ─────────────────────────────────
+    NS.game.newRandom({ seed: 12, preset: 'normal', respawn: true }); await delay(20);
+    check('r89-on', NS.game.respawnInfo().on === true);
+    var gg89 = NS.generator.generate(12, { preset: 'normal', depth: 7, dmgScale: 1, hp: 10, encScale: 1, lootScale: 1, branch: 0.3, gameMode: 'guru' });
+    var fr89 = Object.keys(gg89.meta.floorOf).filter(function (p) { return /^\/entrance\/[^/]+$/.test(p); })[0];
+    check('r89-floorroom', !!fr89);
+    await T.submit('cd ' + fr89);
+    var before89 = Object.keys(V.resolve(fr89, { followFinal: true }).node.children);
+    V.writeFile(fr89 + '/carcass', 'a dead thing rots here\n', { exec: false });
+    var spawned89 = NS.game.respawnTick(true);
+    var after89 = V.resolve(fr89, { followFinal: true }).node.children;
+    var newF89 = Object.keys(after89).filter(function (n) { return before89.indexOf(n) < 0 && n !== 'carcass' && after89[n].type === 'file'; });
+    check('r89-respawn', spawned89 >= 1 && !after89.carcass && newF89.length >= 1);
+    V.writeFile(fr89 + '/carcass', 'x\n', { exec: false });
+    V.rm(fr89 + '/carcass', { force: true });                       // razing the body stops the room respawning
+    check('r89-rm-carcass-stops', NS.game.respawnTick(true) === 0);
+    NS.game.newRandom({ seed: 12, preset: 'normal' }); await delay(20);   // off by default
+    check('r89-off-default', NS.game.respawnInfo().on === false);
+
+    // ── R93: Infiltrator class (steal sealed loot past its lock) ──────────
+    check('r93-class-listed', !!(NS.game.CLASSES && NS.game.CLASSES.infiltrator) && NS.game.classUnlocked('infiltrator'));
+    NS.game.newRandom({ seed: 3, preset: 'normal', cls: 'infiltrator' }); await delay(20);
+    check('r93-applies', S.session.env.CLASS === 'Infiltrator' && S.session.infiltrator === true && !!S.session.spells.find);
+    var sroom = S.session.cwd;
+    V.writeFile(sroom + '/strongbox', '#!/bin/bash\nexport I="ruby,$I"\nrm -f "$0"\n', { exec: true });
+    V.chown(sroom + '/strongbox', 'crypt', {}); V.chmod(sroom + '/strongbox', parseInt('700', 8), {});
+    check('r93-sealed', !V.canAccess(V.resolve(sroom + '/strongbox', { followFinal: true }).node, 'x', 'adventurer'));
+    await T.submit('export HP=999'); await T.submit('export MAXHP=999');
+    for (var si93 = 0; si93 < 14 && !S.hasItem('ruby'); si93++) { await T.submit('steal strongbox'); }
+    check('r93-steal', S.hasItem('ruby') && !V.exists(sroom + '/strongbox', {}));
+    NS.game.newRandom({ seed: 3, preset: 'normal', cls: 'adventurer' }); await delay(20);
+    var sroom2 = S.session.cwd;
+    V.writeFile(sroom2 + '/box2', '#!/bin/bash\necho hi\n', { exec: true });
+    V.chown(sroom2 + '/box2', 'crypt', {}); V.chmod(sroom2 + '/box2', parseInt('700', 8), {});
+    var noSteal = await seg('steal box2');
+    check('r93-needs-class', /Infiltrator/.test(noSteal) && !S.session.infiltrator);
+
+    // ── `ll` uses -a whenever -a is available (user follow-up) ────────────
+    NS.game.newRandom({ seed: 4, preset: 'normal', mastery: true }); await delay(20);
+    check('ll-mastery-plain', S.session.aliases.ll === 'ls -lh');     // -a still an earned switch
+    await T.submit('bq-heighten ls a');
+    check('ll-after-heighten', S.session.aliases.ll === 'ls -alh');   // bought -a -> ll reveals dotfiles
+    NS.game.newRandom({ seed: 4, preset: 'normal', mastery: false }); await delay(20);
+    check('ll-nonmastery', S.session.aliases.ll === 'ls -alh');       // SM off -> -a always free
 
     finish(log, null);
   }

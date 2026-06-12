@@ -770,7 +770,47 @@
     less:     ['read a long scroll a page at a time',
                'less scroll.txt shows a long text one screenful at a time so it does not all rush past. Space pages forward, Enter creeps a line, G leaps to the end, and q closes it. Pipe into it too: tree | less. (more is the same spell.)'],
     more:     ['read a long scroll a page at a time',
-               'more is less the elder: it pages a long text forward a screenful at a time. Space for the next page, Enter for the next line, q to quit. See man less for the fuller tale.']
+               'more is less the elder: it pages a long text forward a screenful at a time. Space for the next page, Enter for the next line, q to quit. See man less for the fuller tale.'],
+    stat:     ['read a thing\'s full inscription',
+               'stat thing tells the long tale of one thing: its size, its kind (room, scroll, runnable, forged link), the octal of its rune-marks (its mode), and which hand owns it. Where ls -l whispers, stat declaims.'],
+    who:      ['ask who walks these halls',
+               'who names the souls currently abroad in the catacombs. Down here that is mostly you - but su makes you another, and who knows it.'],
+    which:    ['find where a spell lives',
+               'which grep tells you the path the shell would run for a name (here, /usr/bin/grep). A name it cannot find prints nothing and fails quietly - proof the spell is unknown.'],
+    rmdir:    ['unmake an EMPTY room',
+               'rmdir alcove removes a room only if it is empty; it refuses a room that still holds anything (clear it with rm first, or use rm -r to fell the lot). The careful demolisher\'s tool.'],
+    umask:    ['set the cut of new things',
+               'umask prints the mask that shapes the rune-marks of things you create; umask 077 makes new things private to you. The default 022 leaves them world-readable.'],
+    tee:      ['split a stream two ways',
+               'tee writes what flows into it to a file AND passes it onward: ls | tee listing | wc -l both saves the listing and counts it. tee -a appends instead of overwriting.'],
+    xxd:      ['read a thing as raw hex',
+               'xxd thing dumps a file as hexadecimal beside its letters, sixteen to a line - the bytes laid bare. xxd -r reads that dump back into the thing it came from. Secrets sometimes hide in the hex.'],
+    hexdump:  ['read a thing as raw hex',
+               'hexdump is xxd by another name: it lays a file out byte by byte in hex with the printable letters alongside. Good for seeing what cat will not show.'],
+    strings:  ['pull the words from the noise',
+               'strings thing prints the runs of readable letters it finds, skipping the gibberish - the quick way to spy a word buried in something otherwise unreadable. strings -n 6 wants longer runs.'],
+    tar:      ['bundle or unbundle a hoard',
+               'tar -cf hoard.tar room/ packs a room and all it holds into one bundle; tar -xf hoard.tar unpacks it again; tar -tf hoard.tar lists what is inside without opening it. The mover\'s strongbox.'],
+    gzip:     ['squeeze a thing small',
+               'gzip thing compresses it into thing.gz (the original is consumed; gzip -k keeps it). gzip -d, or gunzip, swells it back. Often paired with tar: gzip hoard.tar makes hoard.tar.gz.'],
+    gunzip:   ['swell a squeezed thing back',
+               'gunzip thing.gz undoes a gzip, restoring the thing and removing the .gz husk. A hoard sealed as .tar.gz wants gunzip first, then tar -xf.'],
+    systemctl: ['command the daemons',
+               'systemctl with no word lists the daemons that watch this place and whether each lives or has fallen. systemctl status nginx tells one daemon\'s tale; systemctl --failed shows only the dead; systemctl restart nginx breathes life back into one. A real admin\'s baton.'],
+    journalctl: ['read the daemons\' logbook',
+               'journalctl pours out the system log - every daemon\'s muttering in order. journalctl -u nginx keeps only one daemon\'s lines; journalctl -n 5 shows the last five; journalctl -g failed greps for a word. The first place to look when a daemon dies.'],
+    shutdown: ['try to power it all down',
+               'shutdown asks the whole machine to sleep - but it answers only to root, and the catacombs are not so easily escaped. A door that needs the right hand on the latch.'],
+    ip:       ['read the machine\'s addresses',
+               'ip a (or ip addr) shows the network faces this machine wears and the addresses bound to each - the loopback lo and the real eth0. Where am I on the wire? Ask ip.'],
+    ping:     ['knock on a distant host',
+               'ping host throws packets at another machine and times the echoes, proving the path is open and how far it is. ping -c 2 host knocks only twice. A name it cannot find is "not known".'],
+    traceroute: ['map the road to a host',
+               'traceroute host names each waystation (hop) a packet passes through on its way out, with the time to reach each - the whole road, not just the destination. ping says "can I reach it"; traceroute says "by what path".'],
+    dig:      ['ask the name-oracle for an address',
+               'dig host asks DNS to turn a name into an address and prints the answer in full, in its ANSWER SECTION. The oracle down here always answers with SOMETHING (a known address, or a fabricated one for a name it does not recognise). The lookup behind every ping.'],
+    arp:      ['list the near neighbours',
+               'arp (or arp -a) shows the table tying nearby addresses to their hardware (MAC) marks - the machines this one has spoken to directly, on the same length of wire.']
   };
   function manWrap(s) {
     var words = s.split(/\s+/), lines = [], cur = '';
@@ -1160,6 +1200,297 @@
     return 1;
   }
 
+  // ── R83: cheap missing commands ──────────────────────────────────────────
+  function statC(ctx, args) {
+    var pf = parseFlags(args), status = 0;
+    if (!pf.rest.length) { err(ctx, "stat: missing operand\n"); return 1; }
+    pf.rest.forEach(function (p) {
+      var r = NS.vfs.resolve(p, { cwd: cwd(), followFinal: false });
+      if (!r.ok) { err(ctx, "stat: cannot statx '" + p + "': No such file or directory\n"); status = 1; return; }
+      var node = r.node, isd = NS.vfs.isDir(node), islnk = NS.vfs.isLink(node);
+      var size = isd ? 4096 : islnk ? (node.target || '').length : (node.content || '').length;
+      var m = NS.vfs.modeOf(node);
+      var typ = isd ? 'directory' : islnk ? 'symbolic link' : NS.vfs.isExec(node) ? 'regular file (executable)' : 'regular file';
+      out(ctx, '  File: ' + p + (islnk ? ' -> ' + node.target : '') + '\n' +
+        '  Size: ' + size + '\tBlocks: ' + Math.ceil(size / 512) + '\t' + typ + '\n' +
+        'Access: (0' + ('000' + m.toString(8)).slice(-3) + '/' + lsMode(node) + ')  Uid: ' + NS.vfs.ownerOf(node) +
+        '   Gid: ' + (NS.vfs.groupOf(node) || NS.vfs.ownerOf(node)) + '\n');
+    });
+    return status;
+  }
+  function whoC(ctx) {
+    var u = NS.state.session.user || 'adventurer';
+    out(ctx, padR(u, 12) + 'tty1   (' + (NS.state.session.env.HOSTNAME || 'catacombs') + ')\n');
+    return 0;
+  }
+  function whichC(ctx, args) {
+    var pf = parseFlags(args), status = 0;
+    pf.rest.forEach(function (name) {
+      if (name.indexOf('bq-') === 0) { status = 1; return; }                          // hidden hooks are invisible
+      if ((NS.builtins && NS.builtins.table[name]) || (NS.coreutils && NS.coreutils.table[name])) { out(ctx, '/usr/bin/' + name + '\n'); return; }
+      status = 1;                                                                       // not found: print nothing, exit 1 (GNU which)
+    });
+    return status;
+  }
+  function rmdirC(ctx, args) {
+    var pf = parseFlags(args), status = 0;
+    if (!pf.rest.length) { err(ctx, "rmdir: missing operand\n"); return 1; }
+    pf.rest.forEach(function (p) {
+      var r = NS.vfs.resolve(p, { cwd: cwd(), followFinal: false });
+      if (!r.ok) { err(ctx, "rmdir: failed to remove '" + p + "': No such file or directory\n"); status = 1; return; }
+      if (!NS.vfs.isDir(r.node)) { err(ctx, "rmdir: failed to remove '" + p + "': Not a directory\n"); status = 1; return; }
+      if (Object.keys(r.node.children || {}).length) { err(ctx, "rmdir: failed to remove '" + p + "': Directory not empty\n"); status = 1; return; }
+      NS.vfs.rm(p, { cwd: cwd(), recursive: true, force: true });
+    });
+    return status;
+  }
+  function umaskC(ctx, args) {
+    var s = NS.state.session;
+    if (!args.length || args[0].charAt(0) === '-') { out(ctx, '0' + ('000' + ((s.umask != null ? s.umask : 0x12)).toString(8)).slice(-3) + '\n'); return 0; }
+    var v = parseInt(args[0], 8);
+    if (isNaN(v)) { err(ctx, 'umask: ' + args[0] + ': invalid mask\n'); return 1; }
+    s.umask = v & 0x1FF;
+    return 0;
+  }
+  function teeC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags, append = !!(f.a || f.append), data = ctx.stdin || '';
+    pf.rest.forEach(function (fn) { if (append) NS.vfs.appendFile(fn, data, co()); else NS.vfs.writeFile(fn, data, co()); });
+    out(ctx, data);
+    return 0;
+  }
+
+  // ── R87: binary-inspection tools (the VFS is text, so "binary" is simulated) ─
+  function xxdC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags;
+    var src = inputText(ctx, pf.rest), text = src.text || '';
+    if (f.r || f.revert) {                                       // xxd -r: hex back to text
+      var o = '';
+      text.split('\n').forEach(function (ln) {
+        var mm = /^[0-9a-fA-F]+:\s*([0-9a-fA-F ]+)/.exec(ln);
+        if (!mm) return;
+        var hex = mm[1].replace(/\s+/g, '');
+        for (var i = 0; i + 1 < hex.length; i += 2) o += String.fromCharCode(parseInt(hex.substr(i, 2), 16));
+      });
+      out(ctx, o);
+      return 0;
+    }
+    var res = '';
+    for (var off = 0; off < text.length; off += 16) {
+      var chunk = text.slice(off, off + 16), hex = '', asc = '';
+      for (var i = 0; i < 16; i++) {
+        if (i < chunk.length) { var c = chunk.charCodeAt(i) & 0xff; hex += ('0' + c.toString(16)).slice(-2); asc += (c >= 32 && c < 127) ? chunk.charAt(i) : '.'; }
+        else hex += '  ';
+        if (i % 2 === 1) hex += ' ';
+      }
+      res += ('00000000' + off.toString(16)).slice(-8) + ': ' + hex + ' ' + asc + '\n';
+    }
+    out(ctx, res);
+    return 0;
+  }
+  function stringsC(ctx, args) {
+    var pf = parseFlags(args, { n: 1 }), min = parseInt(pf.flags.n, 10) || 4;
+    var src = inputText(ctx, pf.rest), text = src.text || '', res = [], cur = '';
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      if (c >= 32 && c < 127) cur += text.charAt(i);
+      else { if (cur.length >= min) res.push(cur); cur = ''; }
+    }
+    if (cur.length >= min) res.push(cur);
+    out(ctx, res.join('\n') + (res.length ? '\n' : ''));
+    return 0;
+  }
+
+  // ── R86: archive (tar) + compress (gzip/gunzip), VFS-level ───────────────
+  function tarCollect(p, acc) {
+    var r = NS.vfs.resolve(p, { cwd: cwd(), followFinal: false });
+    if (!r.ok) return false;
+    if (NS.vfs.isDir(r.node)) {
+      acc.push({ p: p, d: 1 });
+      var ch = r.node.children || {};
+      Object.keys(ch).forEach(function (k) { tarCollect(p + '/' + k, acc); });
+    } else { acc.push({ p: p, c: r.node.content || '' }); }
+    return true;
+  }
+  function tarC(ctx, args) {
+    var create = false, extract = false, list = false, verbose = false, file = null, rest = [], i;
+    for (i = 0; i < args.length; i++) {
+      var a = args[i];
+      if (a.charAt(0) === '-' && a.length > 1) {
+        for (var k = 1; k < a.length; k++) {
+          var ch = a.charAt(k);
+          if (ch === 'c') create = true; else if (ch === 'x') extract = true; else if (ch === 't') list = true;
+          else if (ch === 'v') verbose = true; else if (ch === 'z') { /* the .gz step is a separate gzip/gunzip */ }
+          else if (ch === 'f') { file = a.slice(k + 1) || args[++i]; break; }
+        }
+      } else rest.push(a);
+    }
+    if (!file) { err(ctx, 'tar: no archive file given (use -f)\n'); return 2; }
+    if (create) {
+      var acc = [];
+      rest.forEach(function (m) { if (!tarCollect(m, acc)) err(ctx, 'tar: ' + m + ': Cannot stat: No such file or directory\n'); });
+      NS.vfs.writeFile(file, 'TAR:' + JSON.stringify(acc) + '\n', co());
+      if (verbose) acc.forEach(function (e) { out(ctx, e.p + (e.d ? '/' : '') + '\n'); });
+      return 0;
+    }
+    var rr = NS.vfs.readFile(file, co());
+    if (!rr.ok) { err(ctx, 'tar: ' + file + ': Cannot open: No such file or directory\n'); return 2; }
+    var mm = /^TAR:([\s\S]*)$/.exec((rr.content || '').replace(/\n$/, ''));
+    if (!mm) { err(ctx, 'tar: This does not look like a tar archive\n'); return 2; }
+    var entries; try { entries = JSON.parse(mm[1]); } catch (e) { entries = []; }
+    if (list) { entries.forEach(function (e) { out(ctx, e.p + (e.d ? '/' : '') + '\n'); }); return 0; }
+    entries.forEach(function (e) {                              // default / -x : extract
+      if (e.d) NS.vfs.mkdirp(e.p, co()); else NS.vfs.writeFile(e.p, e.c || '', co());
+      if (verbose) out(ctx, e.p + (e.d ? '/' : '') + '\n');
+    });
+    return 0;
+  }
+  async function gzipC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags, keep = !!(f.k || f.keep), status = 0;
+    if (f.d || f.decompress) return gunzipC(ctx, pf.rest);                  // gzip -d == gunzip
+    for (var i = 0; i < pf.rest.length; i++) {
+      var fn = pf.rest[i], r = NS.vfs.readFile(fn, co());
+      if (!r.ok) { err(ctx, 'gzip: ' + fn + ': No such file or directory\n'); status = 1; continue; }
+      var packed = await NS.util.gzipB64(r.content);
+      NS.vfs.writeFile(fn + '.gz', 'GZ:' + packed + '\n', co());
+      if (!keep) NS.vfs.rm(fn, { cwd: cwd(), force: true });
+    }
+    return status;
+  }
+  async function gunzipC(ctx, args) {
+    var pf = parseFlags(args), status = 0;
+    for (var i = 0; i < pf.rest.length; i++) {
+      var fn = pf.rest[i], r = NS.vfs.readFile(fn, co());
+      if (!r.ok) { err(ctx, 'gunzip: ' + fn + ': No such file or directory\n'); status = 1; continue; }
+      var m = /^GZ:(.*)$/.exec((r.content || '').replace(/\n$/, ''));
+      if (!m) { err(ctx, 'gunzip: ' + fn + ': not in gzip format\n'); status = 1; continue; }
+      var orig = await NS.util.gunzipB64(m[1]);
+      NS.vfs.writeFile(fn.replace(/\.gz$/, '') || (fn + '.out'), orig, co());
+      NS.vfs.rm(fn, { cwd: cwd(), force: true });
+    }
+    return status;
+  }
+
+  // ── R85: services + logs (a small standalone faked systemd) ──────────────
+  // NOTE: a minimal model of its own; the full R84 system simulation is future.
+  function services() {
+    var S = NS.state.session;
+    if (!S.services) {
+      S.services = {
+        'ssh.service':       { active: true,  desc: 'OpenBSD Secure Shell server' },
+        'cron.service':      { active: true,  desc: 'Regular background program processing daemon' },
+        'nginx.service':     { active: false, failed: true, desc: 'A high performance web server' },
+        'catacombs.service': { active: true,  desc: 'The dungeon keeper daemon' }
+      };
+      S.journal = [
+        '[ssh.service] Server listening on 0.0.0.0 port 22.',
+        '[cron.service] (CRON) INFO (pidfile fd = 3)',
+        '[catacombs.service] Started The dungeon keeper daemon.',
+        '[nginx.service] nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)',
+        "[nginx.service] nginx.service: Failed with result 'exit-code'."
+      ];
+    }
+    return S;
+  }
+  function systemctlC(ctx, args) {
+    var S = services(), svcs = S.services, pf = parseFlags(args), sub = pf.rest[0], name = pf.rest[1];
+    function key(n) { return svcs[n] ? n : svcs[n + '.service'] ? n + '.service' : null; }
+    if (pf.flags.failed) {
+      var f = Object.keys(svcs).filter(function (k) { return svcs[k].failed && !svcs[k].active; });
+      if (!f.length) { out(ctx, '0 loaded units listed.\n'); return 0; }
+      out(ctx, 'UNIT             LOAD   ACTIVE SUB    DESCRIPTION\n');
+      f.forEach(function (k) { out(ctx, '\x1b[1;31m' + padR(k, 16) + '\x1b[0m loaded failed failed ' + svcs[k].desc + '\n'); });
+      return 0;
+    }
+    if (!sub || sub === 'list-units') {
+      Object.keys(svcs).forEach(function (k) { var s = svcs[k]; out(ctx, (s.active ? '\x1b[1;32m  active\x1b[0m' : '\x1b[1;31m  failed\x1b[0m') + '  ' + padR(k, 20) + s.desc + '\n'); });
+      return 0;
+    }
+    var kk = name ? key(name) : null;
+    if (!name || !kk) { err(ctx, name ? 'Unit ' + name + ' could not be found.\n' : 'systemctl: a unit name is required.\n'); return name ? 4 : 1; }
+    var s = svcs[kk];
+    if (sub === 'status') {
+      out(ctx, '\x1b[1m' + kk + '\x1b[0m - ' + s.desc + '\n   Active: ' +
+        (s.active ? '\x1b[1;32mactive (running)\x1b[0m' : '\x1b[1;31mfailed\x1b[0m' + (s.failed ? ' (Result: exit-code)' : '')) +
+        '\n   (read its log:  \x1b[1;33mjournalctl -u ' + kk + '\x1b[0m )\n');
+      return 0;
+    }
+    if (sub === 'start' || sub === 'restart') { s.active = true; s.failed = false; S.journal.push('[' + kk + '] Started ' + s.desc + '.'); out(ctx, '\x1b[1;32mStarted ' + kk + '.\x1b[0m\n'); NS.state.emit(); return 0; }
+    if (sub === 'stop') { s.active = false; S.journal.push('[' + kk + '] Stopped ' + s.desc + '.'); out(ctx, 'Stopped ' + kk + '.\n'); NS.state.emit(); return 0; }
+    err(ctx, 'Unknown operation ' + sub + '.\n');
+    return 1;
+  }
+  function journalctlC(ctx, args) {
+    var S = services(), pf = parseFlags(args, { u: 1, g: 1, n: 1 }), ls2 = S.journal.slice();
+    if (pf.flags.u) { var u = String(pf.flags.u).replace(/\.service$/, ''); ls2 = ls2.filter(function (l) { return l.indexOf('[' + u + '.service]') === 0 || l.indexOf('[' + u + ']') === 0; }); }
+    if (pf.flags.g) { try { var re = new RegExp(pf.flags.g); ls2 = ls2.filter(function (l) { return re.test(l); }); } catch (e) {} }
+    if (pf.flags.n) { ls2 = ls2.slice(-(parseInt(pf.flags.n, 10) || 10)); }
+    out(ctx, ls2.length ? ls2.join('\n') + '\n' : '-- No entries --\n');
+    return 0;
+  }
+  function shutdownC(ctx) {
+    if (NS.state.session.user !== 'root') { err(ctx, 'Failed to power off: Access denied (are you  root ?)\n'); return 1; }
+    out(ctx, '\x1b[1;33mThe lights gutter and the fans spin down... but the catacombs only laugh. There is no escape that way.\x1b[0m\n');
+    return 0;
+  }
+
+  // ── R88: network diagnostics (a small standalone faked network) ──────────
+  // NOTE: faked hosts; the real realm graph arrives with R82 (SSH portals).
+  var HOSTS = { localhost: '127.0.0.1', catacombs: '10.0.0.1', gateway: '10.0.0.254',
+    'shrine.realm': '10.7.0.7', 'greenwood.realm': '10.7.0.12', 'ravenmoor.realm': '10.7.0.66' };
+  function resolveHost(h) { return HOSTS[h] || (/^\d+\.\d+\.\d+\.\d+$/.test(h) ? h : null); }
+  function ipC(ctx, args) {
+    var sub = (args[0] || '').replace(/^-+/, '');                 // tolerate `ip a`, `ip addr`, even `ip -a`
+    if (sub === 'a' || sub === 'addr' || sub === 'address') {
+      out(ctx, '1: lo: <LOOPBACK,UP> mtu 65536\n    inet 127.0.0.1/8 scope host lo\n' +
+        '2: eth0: <BROADCAST,MULTICAST,UP> mtu 1500\n    link/ether de:ad:be:ef:00:01\n    inet 10.0.0.1/24 brd 10.0.0.255 scope global eth0\n');
+      return 0;
+    }
+    // no (or unknown) object: a short usage that points at the address view
+    out(ctx, 'Usage: ip OBJECT { COMMAND | help }\n' +
+      'where  OBJECT := { address | link | route | neigh }\n\n' +
+      "To see this machine's addresses, try  \x1b[1;33mip a\x1b[0m  (or  \x1b[1;33mip addr\x1b[0m ).\n");
+    return sub ? 1 : 0;                                           // bare `ip` is a help request (0); a bad object is an error (1)
+  }
+  function pingC(ctx, args) {
+    var pf = parseFlags(args, { c: 1 }), host = pf.rest[0];
+    if (!host) { err(ctx, 'ping: usage error: Destination address required\n'); return 1; }
+    var ip = resolveHost(host);
+    if (!ip) { err(ctx, 'ping: ' + host + ': Name or service not known\n'); return 2; }
+    var n = Math.min(5, parseInt(pf.flags.c, 10) || 3);
+    out(ctx, 'PING ' + host + ' (' + ip + ') 56(84) bytes of data.\n');
+    for (var i = 1; i <= n; i++) out(ctx, '64 bytes from ' + ip + ': icmp_seq=' + i + ' ttl=64 time=' + (8 + (i * 7) % 19) + '.' + ((i * 3) % 9) + ' ms\n');
+    out(ctx, '\n--- ' + host + ' ping statistics ---\n' + n + ' packets transmitted, ' + n + ' received, 0% packet loss\n');
+    return 0;
+  }
+  function tracerouteC(ctx, args) {
+    var host = parseFlags(args).rest[0];
+    if (!host) { err(ctx, 'Usage: traceroute host\n'); return 1; }
+    var ip = resolveHost(host);
+    if (!ip) { err(ctx, host + ': Name or service not known\n'); return 2; }
+    out(ctx, 'traceroute to ' + host + ' (' + ip + '), 30 hops max\n 1  gateway (10.0.0.254)  0.5 ms\n 2  10.7.0.1 (10.7.0.1)  3.2 ms\n 3  ' + host + ' (' + ip + ')  7.9 ms\n');
+    return 0;
+  }
+  // A made-up but deterministic A record for any name not in HOSTS (same name ->
+  // same address, like a real cache), so dig always returns SOMETHING to read.
+  function bogusIp(h) {
+    var n = 0; for (var i = 0; i < h.length; i++) n = (n * 31 + h.charCodeAt(i)) >>> 0;
+    return (93 + (n & 7)) + '.' + ((n >>> 3) & 255) + '.' + ((n >>> 11) & 255) + '.' + (1 + ((n >>> 19) % 253));
+  }
+  function digC(ctx, args) {
+    var host = parseFlags(args).rest.filter(function (a) { return a.charAt(0) !== '@'; })[0];
+    if (!host) { err(ctx, ';; usage: dig name\n'); return 1; }
+    var ip = resolveHost(host) || bogusIp(host);                 // unknown names get a bogus (fabricated) A record
+    out(ctx, '; <<>> DiG 9.18 <<>> ' + host + '\n;; QUESTION SECTION:\n;' + host + '.\t\t\tIN\tA\n\n' +
+      ';; ANSWER SECTION:\n' + host + '.\t\t300\tIN\tA\t' + ip + '\n');
+    return 0;
+  }
+  function arpC(ctx) {
+    out(ctx, 'Address          HWtype  HWaddress           Flags Mask  Iface\n' +
+      'gateway          ether   de:ad:be:ef:00:fe   C           eth0\n' +
+      '10.0.0.1         ether   de:ad:be:ef:00:01   C           eth0\n');
+    return 0;
+  }
+
   var table = {
     ls: ls, cat: cat, touch: touch, mkdir: mkdir, rm: rm, cp: cp, mv: mv, ln: ln, unlink: unlinkB, chmod: chmod, chown: chownC,
     grep: grep, sed: sed, cut: cut, basename: basenameC, dirname: dirnameC, seq: seqC,
@@ -1168,7 +1499,12 @@
     sleep: sleepC, man: man, file: fileC, chgrp: chgrpC,
     rev: revC, tac: tacC, nl: nlC, fold: foldC, paste: pasteC, comm: commC, tr: trC, awk: awkC, xargs: xargsC, diff: diffC,   // R56
     uniq: uniqC,   // R53/R56
-    less: lessC, more: lessC   // R75: a forward pager (more is the same engine)
+    less: lessC, more: lessC,   // R75: a forward pager (more is the same engine)
+    stat: statC, who: whoC, which: whichC, rmdir: rmdirC, umask: umaskC, tee: teeC,   // R83
+    xxd: xxdC, hexdump: xxdC, strings: stringsC,   // R87
+    tar: tarC, gzip: gzipC, gunzip: gunzipC,   // R86
+    systemctl: systemctlC, journalctl: journalctlC, shutdown: shutdownC,   // R85
+    ip: ipC, ping: pingC, traceroute: tracerouteC, dig: digC, arp: arpC   // R88
   };
 
   NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };
