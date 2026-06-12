@@ -122,9 +122,9 @@
     var m = $('bq-modal');
     if (!m) return;
     m.hidden = true;
-    // a dragged window re-centers next time it opens
+    // a dragged/resized window re-centers + returns to default size next open
     var card = m.querySelector('.bq-modal-card');
-    if (card) { card.style.position = ''; card.style.left = ''; card.style.top = ''; card.style.margin = ''; }
+    if (card) { card.style.position = ''; card.style.left = ''; card.style.top = ''; card.style.margin = ''; card.style.width = ''; card.style.height = ''; }
   }
 
   // copy-to-clipboard wiring shared by the header widget and the win popup:
@@ -506,17 +506,38 @@
       .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 1 ? ' selected' : '') + '>' + o[1] + ' (x' + o[0] + ')</option>'; }).join('');
     var hpOpts = [5, 8, 10, 12, 15, 20, 25, 30]
       .map(function (h) { return '<option value="' + h + '"' + (h === 10 ? ' selected' : '') + '>' + h + ' HP</option>'; }).join('');
-    // Game Mode: how much bash DEPTH the generated challenges demand (Apprentice
-    // default). Sits ABOVE the difficulty ladder; rides the adventure code.
-    var modeRows = (NS.game.GAMEMODES || []).map(function (m) {
-      return '<label class="bq-ng-row"><input type="radio" name="bq-ng-gamemode" value="' + m.key + '"' +
-        (m.key === 'apprentice' ? ' checked' : '') + '> <b>' + m.name + '</b> - ' + m.desc + '</label>';
-    }).join('');
+    // Game Mode / Class / Death Rules are native dropdowns. The description of
+    // each choice rides ON the option itself ("Name - description"), so it shows
+    // both in the open list and on the closed select. Difficulty stays a radio
+    // ladder.
+    function selectControl(id, label, options) {
+      var es = NS.util.escapeHtml;
+      var opts = options.map(function (o) {
+        var text = o.name + (o.desc ? ' - ' + o.desc : '');
+        return '<option value="' + es(o.value) + '"' +
+          (o.selected ? ' selected' : '') + (o.disabled ? ' disabled' : '') + '>' + es(text) + '</option>';
+      }).join('');
+      return '<label class="bq-ng-sel">' + es(label) + '<select id="' + id + '">' + opts + '</select></label>';
+    }
+    var gmOpts = (NS.game.GAMEMODES || []).map(function (m) {
+      return { value: m.key, name: m.name, desc: m.desc, selected: m.key === 'apprentice' };
+    });
+    var clsOpts = Object.keys(NS.game.CLASSES || {}).map(function (k) {   // R57/R78
+      var c = NS.game.CLASSES[k];
+      var locked = (NS.game.classUnlocked && !NS.game.classUnlocked(k));
+      return { value: k, name: c.name + (locked ? ' (locked)' : ''),
+        desc: locked ? 'Locked - win Totality Mode (The Sword of Root) to unlock this class.' : c.desc,
+        selected: k === 'adventurer', disabled: locked };
+    });
+    var deathOpts = [
+      { value: 'classic', name: 'Classic', desc: 'Death wipes your pack, gold, and XP; the delve restarts at the entrance.' },
+      { value: 'merciful', name: 'Merciful', desc: 'You wake at the entrance with HP restored, KEEPING your pack, gold, XP, and learned spells (the default).', selected: true },
+      { value: 'hardcore', name: 'Hardcore', desc: 'Death discards the whole dungeon and rolls a fresh one; the run is truly over.' }
+    ];
     return [
       '<p>Every delve is procedurally generated - no two are alike.</p>',
-      '<h3 class="bq-ng-h">Game Mode</h3>',
-      '<p class="bq-ng-sub">How much Linux know-how the puzzles should demand. (Every command still works if you type it - this only sets what the challenges require.)</p>',
-      '<div class="bq-ng-diffs">', modeRows, '</div>',
+      selectControl('bq-ng-gamemode', 'Game Mode', gmOpts),
+      '<p class="bq-ng-sub">Every command still works if you type it - this only sets what the challenges require.</p>',
       '<h3 class="bq-ng-h">Difficulty</h3>',
       '<p class="bq-ng-sub">How deadly this one should be:</p>',
       '<div class="bq-ng-diffs">', rows, '</div>',
@@ -528,29 +549,8 @@
       '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery" checked> ',
         '<b>Spell Mastery</b> - start limited and earn your power: pipes, ',
         'redirection, and command switches must be bought from shops</label>',
-      // R57: class pick - a popdown like Death Rules (Adventurer default)
-      '<h3 class="bq-ng-death-h"><a href="#" data-act="ng-class-toggle">Class &#9662;</a></h3>',
-      '<div class="bq-ng-death" id="bq-ng-class" hidden>',
-      Object.keys(NS.game.CLASSES || {}).map(function (k) {
-        var c = NS.game.CLASSES[k];
-        // R78: a class locked behind a trophy is shown disabled with a hint
-        // until the player has won that ending.
-        var locked = (NS.game.classUnlocked && !NS.game.classUnlocked(k));
-        return '<label class="bq-ng-row' + (locked ? ' bq-ng-locked' : '') + '"><input type="radio" name="bq-ng-cls" value="' + k + '"' +
-          (k === 'adventurer' ? ' checked' : '') + (locked ? ' disabled' : '') + '> <b>' + c.name + '</b> - ' + c.desc +
-          (locked ? ' <i>(win Totality Mode to unlock)</i>' : '') + '</label>';
-      }).join(''),
-      '</div>',
-      // Death rules: a popdown, collapsed by default (Merciful is the default rule)
-      '<h3 class="bq-ng-death-h"><a href="#" data-act="ng-death-toggle">Death Rules &#9662;</a></h3>',
-      '<div class="bq-ng-death" id="bq-ng-death" hidden>',
-        '<label class="bq-ng-row"><input type="radio" name="bq-ng-death" value="classic"> ',
-          '<b>Classic</b> - death wipes your pack, gold, and XP; the delve restarts at the entrance</label>',
-        '<label class="bq-ng-row"><input type="radio" name="bq-ng-death" value="merciful" checked> ',
-          '<b>Merciful</b> - you wake at the entrance with HP restored, KEEPING your pack, gold, XP, and learned spells (the default)</label>',
-        '<label class="bq-ng-row"><input type="radio" name="bq-ng-death" value="hardcore"> ',
-          '<b>Hardcore</b> - death discards the whole dungeon and rolls a fresh one; the run is truly over</label>',
-      '</div>',
+      selectControl('bq-ng-cls', 'Class', clsOpts),
+      selectControl('bq-ng-death', 'Death Rules', deathOpts),
       '<h3>Adventure Code</h3>',
       '<p>Have a code from another adventurer? Enter it to delve the very ',
       'same dungeon. (A code overrides the difficulty above; your current ',
@@ -567,12 +567,9 @@
   function beginNewGame() {
     var codeEl = $('bq-ng-code'), err = $('bq-ng-err');
     var mastery = !!($('bq-ng-mastery') && $('bq-ng-mastery').checked);   // R42/R43
-    var clsSel = document.querySelector('input[name="bq-ng-cls"]:checked');         // R57
-    var cls = clsSel ? clsSel.value : 'adventurer';
-    var deathSel = document.querySelector('input[name="bq-ng-death"]:checked');     // death rules
-    var deathMode = deathSel ? deathSel.value : 'merciful';
-    var gmSel = document.querySelector('input[name="bq-ng-gamemode"]:checked');     // Game Mode
-    var gameMode = gmSel ? gmSel.value : 'apprentice';
+    var cls = ($('bq-ng-cls') && $('bq-ng-cls').value) || 'adventurer';             // R57 (dropdown)
+    var deathMode = ($('bq-ng-death') && $('bq-ng-death').value) || 'merciful';     // death rules (dropdown)
+    var gameMode = ($('bq-ng-gamemode') && $('bq-ng-gamemode').value) || 'apprentice';   // Game Mode (dropdown)
     var code = codeEl ? codeEl.value.trim() : '';
     if (code) {
       var dec = NS.share.decode(code);
@@ -881,8 +878,6 @@
       case 'assignment':      menuOpen(false); showModal('Assignment', assignmentHtml()); break;   // R64
       case 'asg-start':       doStartAssignment(); break;
       case 'asg-create':      doCreateAssignment(); break;
-      case 'ng-death-toggle': { var dd = $('bq-ng-death'); if (dd) dd.hidden = !dd.hidden; break; }   // death-rules popdown
-      case 'ng-class-toggle': { var cc = $('bq-ng-class'); if (cc) cc.hidden = !cc.hidden; break; }   // R57 class popdown
       case 'save-csv':        downloadQuestCsv($('bq-save-csv') && $('bq-save-csv').getAttribute('data-code')); break;
       case 'load-csv-pick':   { var fi = $('bq-load-file'); if (fi) fi.click(); break; }
       case 'load-go':         doLoadQuest(); break;
@@ -943,11 +938,12 @@
     // New Adventure screen: picking Custom reveals the sandbox selects;
     // Load Quest: choosing a .csv file reads + loads it (R15)
     if (modal) modal.addEventListener('change', function (e) {
-      if (e.target && e.target.name === 'bq-ng-diff') {
+      var t = e.target;
+      if (t && t.name === 'bq-ng-diff') {
         var c = $('bq-ng-custom');
-        if (c) c.hidden = (e.target.value !== 'custom');
-      } else if (e.target && e.target.id === 'bq-load-file') {
-        loadQuestFile(e.target.files && e.target.files[0]);
+        if (c) c.hidden = (t.value !== 'custom');
+      } else if (t && t.id === 'bq-load-file') {
+        loadQuestFile(t.files && t.files[0]);
       }
     });
 

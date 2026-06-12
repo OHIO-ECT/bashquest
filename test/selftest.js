@@ -727,6 +727,17 @@
     var modalEl = document.getElementById('bq-modal');
     check('ng-modal', !modalEl.hidden && !!document.querySelector('input[name="bq-ng-diff"]') && !!document.getElementById('bq-ng-code') &&
       document.getElementById('bq-modal-title-text').textContent === 'New Quest');
+    // Game Mode / Class / Death Rules are native dropdowns with default values;
+    // the window (.bq-modal-card) is resizable.
+    var gmS = document.getElementById('bq-ng-gamemode'), clsS = document.getElementById('bq-ng-cls'), dthS = document.getElementById('bq-ng-death');
+    check('ng-dropdowns', gmS && gmS.tagName === 'SELECT' && gmS.value === 'apprentice' &&
+      clsS && clsS.tagName === 'SELECT' && clsS.value === 'adventurer' &&
+      dthS && dthS.tagName === 'SELECT' && dthS.value === 'merciful');
+    var card = modalEl.querySelector('.bq-modal-card');
+    check('ng-resizable', !!card && getComputedStyle(card).resize === 'both');
+    // each choice's description rides ON its option text ("Name - description")
+    check('ng-opt-desc', / - /.test(gmS.options[gmS.selectedIndex].text) && /basic commands/i.test(gmS.options[gmS.selectedIndex].text) &&
+      Array.prototype.some.call(clsS.options, function (o) { return /Warrior - /.test(o.text) && /mace/i.test(o.text); }));
     document.querySelector('input[name="bq-ng-diff"][value="casual"]').checked = true;
     document.querySelector('[data-act="ng-begin"]').click();
     await delay(30);

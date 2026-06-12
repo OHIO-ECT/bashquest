@@ -407,12 +407,14 @@ html.bq-cb .bq-xp-fill { background: linear-gradient(90deg, #5a3a9a, #8a6fd6); }
   padding: 20px;
 }
 .bq-modal[hidden] { display: none; }
-/* ENE-style standalone window: green title bar + close, draggable */
+/* ENE-style standalone window: green title bar + close, draggable AND resizable
+   (drag the title bar to move, the bottom-right grabber to resize). */
 .bq-modal-card {
   background: var(--bq-surface); color: var(--bq-ink);
   border: 2px solid var(--bq-accent-dk); border-radius: 8px;
-  max-width: 640px; max-height: 86vh;
-  padding: 0; overflow: hidden;
+  width: 640px; max-width: 92vw; max-height: 86vh;
+  min-width: 340px; min-height: 220px;
+  padding: 0; overflow: hidden; resize: both;
   display: flex; flex-direction: column;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
 }
@@ -429,7 +431,7 @@ html.bq-cb .bq-xp-fill { background: linear-gradient(90deg, #5a3a9a, #8a6fd6); }
   font-family: inherit;
 }
 .bq-win-close:hover { background: rgba(255, 255, 255, 0.15); }
-#bq-modal-body { padding: 14px 24px 18px; overflow-y: auto; }
+#bq-modal-body { padding: 14px 24px 18px; overflow-y: auto; flex: 1 1 auto; }
 .bq-modal-card code {
   background: var(--bq-line-soft); padding: 1px 5px; border-radius: 4px;
   font-family: ui-monospace, monospace;
@@ -460,6 +462,14 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-ng-custom[hidden] { display: none; }   /* display:flex would beat [hidden] */
 .bq-ng-custom label { font-weight: 600; }
 .bq-ng-custom select { margin-left: 6px; padding: 3px 6px; }
+/* Game Mode / Class / Death Rules dropdowns - the choice's description rides on
+   the option text ("Name - description"), so the select is full width and the
+   closed value truncates rather than ballooning to the widest option. */
+.bq-ng-sel { display: block; margin: 14px 0 6px; font-weight: 600; }
+.bq-ng-sel select {
+  display: block; width: 100%; max-width: 100%; box-sizing: border-box;
+  margin-top: 3px; padding: 4px 6px; font-family: inherit; font-weight: 400;
+}
 .bq-ng-code {
   width: 100%; box-sizing: border-box; padding: 8px 10px;
   font-family: ui-monospace, monospace; font-size: 1.05em;

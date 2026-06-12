@@ -846,9 +846,12 @@ menu main`.
   w:\ene standalone windows. I like the style of those" - see ENE's
   `.floating-console`): dark-green (#024230) title bar carrying the window
   name (bold white, 13px) + an &times; close button, 2px green-dark border,
-  8px radius, deep shadow, draggable by the title bar (pointer events,
-  re-centers on next open). Window titles: `New Quest`, `Getting Started`,
-  `About Bashquest` - set via `showModal(title, html)`; bodies have no h2.
+  8px radius, deep shadow, draggable by the title bar AND **resizable** (user
+  2026-06-12: `.bq-modal-card` has `resize: both` + min/max sizes, the body is
+  `flex:1 1 auto` so it grows/scrolls; `closeModal` clears the inline
+  width/height/position so the next open re-centers at the 640px default).
+  Window titles: `New Quest`, `Getting Started`, `About Bashquest` - set via
+  `showModal(title, html)`; bodies have no h2.
 - **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
   (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
   2026-06-10), an Inspirations section linking Bashcrawl
@@ -860,16 +863,21 @@ menu main`.
   entry (user 2026-06-10).
 - **`New Quest` opens the R20 setup screen** (difficulty ladder + adventure-code
   entry), it does NOT start a dungeon directly; boot stays frictionless (no
-  modal). The current dungeon's code shows in its banner and in `status`. At the
-  TOP, above the difficulty ladder, a **Game Mode** radio group (Apprentice /
-  IT Admin / Guru Neckbeard, **Apprentice checked** - user 2026-06-12) sets how
-  much bash depth the challenges demand (rides the code; see generator/share). The
-  screen also carries TWO collapsed popdowns (toggle links, same pattern):
-  **Class** (R57, Adventurer checked) and **Death Rules** - Classic (full
-  wipe), **Merciful CHECKED (the DEFAULT death rule everywhere `newRandom`
-  runs, incl. boot - user 2026-06-12)**: keep pack/gold/XP/spells with HP
-  restored (R49d), and Hardcore (death rolls a whole fresh dungeon, same
-  settings). The starter and Totality Mode stay classic.
+  modal). The current dungeon's code shows in its banner and in `status`.
+  **Game Mode, Class, and Death Rules are native `<select>` dropdowns** (user
+  2026-06-12), each built by `newGameHtml`'s `selectControl(id, label, options)`
+  helper. **Each choice's description rides ON its option text** ("Name -
+  description", user 2026-06-12), so it shows in the open list AND on the closed
+  select (full-width, the closed value truncates rather than ballooning).
+  `beginNewGame` reads them with `$('bq-ng-gamemode'|'bq-ng-cls'|'bq-ng-death')
+  .value`. **Game Mode** (Apprentice default - the TOP control) sets how much
+  bash depth the challenges demand (rides the code; see generator/share);
+  **Class** (R57, Adventurer default; a locked R78 class is a `disabled` option);
+  **Death Rules** - Classic (full wipe), **Merciful (the DEFAULT death rule
+  everywhere `newRandom` runs, incl. boot - user 2026-06-12)**: keep
+  pack/gold/XP/spells with HP restored (R49d), and Hardcore (death rolls a whole
+  fresh dungeon, same settings). Difficulty stays a radio ladder; Spell Mastery a
+  checkbox. The starter and Totality Mode stay classic.
 - **Mastery-aware `ll` alias** (user 2026-06-12): `defaultAliases` seeds
   `ll = ls -lh`, but `afterLoad` resets it per delve to `ls -alh` outside Spell
   Mastery (classic, reveals dotfiles) and `ls -lh` in mastery (free, since `-a`
