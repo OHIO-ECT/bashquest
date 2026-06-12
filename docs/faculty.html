@@ -49,8 +49,15 @@
 <h2 id="deploy">Where it runs</h2>
 <p>Bashquest is a single web app with no build step and no server-side state. It is deployed at <a href="https://www.its.ohio.edu/tools/bashquest" target="_blank" rel="noopener noreferrer">its.ohio.edu/tools/bashquest</a> and also runs from a local copy. A page reload rolls a fresh dungeon, but students are not stuck losing work: <strong>Save/Load Quest</strong> packs a whole run into a code or CSV, and <strong>Manage Saves</strong> keeps named slots in the browser. Preferences (theme, high visibility, colorblind mode, sound) and Trophies also persist; <em>Clear All Local Data</em> wipes everything.</p>
 
-<h2 id="newquest">New Quest: difficulty, class, death rules</h2>
-<p>The menu's <strong>New Quest</strong> opens a setup screen. Pick a difficulty, then <em>Begin the Delve</em>.</p>
+<h2 id="newquest">New Quest: game mode, difficulty, class, death rules</h2>
+<p>The menu's <strong>New Quest</strong> opens a setup screen. Pick a <strong>Game Mode</strong> and a difficulty, then <em>Begin the Delve</em>.</p>
+<p><strong>Game Mode</strong> (at the top, above difficulty) sets how much Linux know-how the generated <em>challenges</em> demand - an axis separate from difficulty (how deadly). Every command always works if a student types it; this only controls what the puzzles require. It rides the Adventure Code, so a shared code reproduces the same dungeon and mode.</p>
+<table>
+  <tr><th>Game Mode</th><th>Challenges demand</th></tr>
+  <tr><td>Apprentice</td><td>Basic commands only - explore (<code>ls</code>/<code>cd</code>/<code>cat</code>), a <code>grep</code> or <code>rev</code> puzzle, crafting (<code>mv</code>). The boot + New Quest default.</td></tr>
+  <tr><td>IT Admin</td><td>Adds permissions (<code>chmod</code>/<code>chown</code>/<code>groups</code>/<code>su</code>), <code>find</code>, and text tools (<code>sort</code>|<code>uniq</code>|<code>wc</code>, <code>cut</code>/<code>diff</code>/<code>comm</code>).</td></tr>
+  <tr><td>Guru Neckbeard</td><td>The full gamut - pipes, redirection, <code>base64</code>/<code>sha256sum</code>, <code>awk</code>/<code>sed</code>, the relay spire, and the chasing stalker.</td></tr>
+</table>
 <table>
   <tr><th>Difficulty</th><th>Floors</th><th>Character</th></tr>
   <tr><td>Casual</td><td>5</td><td>Nearly a straight path, timid foes, plentiful loot. Best for a first session.</td></tr>
@@ -102,7 +109,7 @@
 
 <h2 id="menu">The menu and settings</h2>
 <ul>
-  <li><strong>New Quest</strong> - difficulty, Spell Mastery, class, death rules, Adventure Code.</li>
+  <li><strong>New Quest</strong> - game mode, difficulty, Spell Mastery, class, death rules, Adventure Code.</li>
   <li><strong>Tutorial</strong> - the one-minute guided start.</li>
   <li><strong>Daily Challenge</strong> - the dungeon-of-the-day.</li>
   <li><strong>Play Bashcrawl Quest</strong> - a hand-authored starter dungeon with a fixed, guided set of puzzles (a gentle, repeatable tour rather than a random delve).</li>

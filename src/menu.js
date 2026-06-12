@@ -506,9 +506,19 @@
       .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 1 ? ' selected' : '') + '>' + o[1] + ' (x' + o[0] + ')</option>'; }).join('');
     var hpOpts = [5, 8, 10, 12, 15, 20, 25, 30]
       .map(function (h) { return '<option value="' + h + '"' + (h === 10 ? ' selected' : '') + '>' + h + ' HP</option>'; }).join('');
+    // Game Mode: how much bash DEPTH the generated challenges demand (Apprentice
+    // default). Sits ABOVE the difficulty ladder; rides the adventure code.
+    var modeRows = (NS.game.GAMEMODES || []).map(function (m) {
+      return '<label class="bq-ng-row"><input type="radio" name="bq-ng-gamemode" value="' + m.key + '"' +
+        (m.key === 'apprentice' ? ' checked' : '') + '> <b>' + m.name + '</b> - ' + m.desc + '</label>';
+    }).join('');
     return [
-      '<p>Every delve is procedurally generated - no two are alike. ',
-      'Choose how deadly this one should be:</p>',
+      '<p>Every delve is procedurally generated - no two are alike.</p>',
+      '<h3 class="bq-ng-h">Game Mode</h3>',
+      '<p class="bq-ng-sub">How much Linux know-how the puzzles should demand. (Every command still works if you type it - this only sets what the challenges require.)</p>',
+      '<div class="bq-ng-diffs">', modeRows, '</div>',
+      '<h3 class="bq-ng-h">Difficulty</h3>',
+      '<p class="bq-ng-sub">How deadly this one should be:</p>',
       '<div class="bq-ng-diffs">', rows, '</div>',
       '<div class="bq-ng-custom" id="bq-ng-custom" hidden>',
         '<label>Depth <select id="bq-ng-depth">', depthOpts, '</select></label>',
@@ -561,6 +571,8 @@
     var cls = clsSel ? clsSel.value : 'adventurer';
     var deathSel = document.querySelector('input[name="bq-ng-death"]:checked');     // death rules
     var deathMode = deathSel ? deathSel.value : 'merciful';
+    var gmSel = document.querySelector('input[name="bq-ng-gamemode"]:checked');     // Game Mode
+    var gameMode = gmSel ? gmSel.value : 'apprentice';
     var code = codeEl ? codeEl.value.trim() : '';
     if (code) {
       var dec = NS.share.decode(code);
@@ -568,12 +580,13 @@
       dec.mastery = mastery;        // the code rebuilds the maze; mastery rides on the session
       dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
       dec.cls = cls; dec.deathMode = deathMode;
+      // dec.gameMode came FROM the code (it fully specifies the dungeon) - keep it.
       closeModal();
       if (NS.game) NS.game.newRandom(dec);
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, cls: cls, deathMode: deathMode };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, cls: cls, deathMode: deathMode, gameMode: gameMode };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
@@ -599,7 +612,8 @@
   function startDaily() {
     if (!NS.game || !NS.game.newRandom) return;
     var mastery = !!(NS.game.isMastery && NS.game.isMastery());   // follow the current Spell Mastery setting
-    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery, fair: true });   // R63: fair race, no perks
+    // Fixed Game Mode so everyone races the IDENTICAL daily (it rides the code).
+    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery, gameMode: 'itadmin', fair: true });   // R63: fair race, no perks
   }
 
   // ── R69: Manage Saves - named slots in localStorage ──────────────────────
@@ -633,7 +647,7 @@
     opts = opts || {};
     var lv = NS.share.level(opts.preset || 'normal') || NS.share.level('normal');
     var seed = (opts.seed != null) ? (opts.seed >>> 0) : (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
-    var advCode = NS.share.encode({ seed: seed, preset: lv.key, depth: lv.depth, dmgScale: lv.dmgScale, hp: lv.hp });
+    var advCode = NS.share.encode({ seed: seed, preset: lv.key, depth: lv.depth, dmgScale: lv.dmgScale, hp: lv.hp, gameMode: opts.gameMode || 'itadmin' });
     var payload = { v: 1, t: opts.title || '', c: advCode, r: opts.req || [] };
     // R80: a mastery curriculum - feats/heightenings the student STARTS owning.
     // Any selection implies Spell Mastery is ON for the delve (the point of it).
@@ -671,6 +685,9 @@
     var presets = NS.share.LEVELS.map(function (lv) {
       return '<option value="' + lv.key + '"' + (lv.key === 'normal' ? ' selected' : '') + '>' + lv.name + '</option>';
     }).join('');
+    var modes = (NS.game.GAMEMODES || []).map(function (m) {
+      return '<option value="' + m.key + '"' + (m.key === 'itadmin' ? ' selected' : '') + '>' + m.name + '</option>';
+    }).join('');
     return [
       '<h3>Start an Assignment (students)</h3>',
       '<p>Paste the assignment code from your instructor. It starts the exact dungeon ',
@@ -683,7 +700,8 @@
       '<p>Name it, pick a difficulty, tick the commands students must demonstrate, ',
       'and share the generated code with the class.</p>',
       '<label>Title <input id="bq-asg-title" type="text" maxlength="48" placeholder="Lab 3: pipes and grep" spellcheck="false"></label> ',
-      '<label>Difficulty <select id="bq-asg-preset">', presets, '</select></label>',
+      '<label>Difficulty <select id="bq-asg-preset">', presets, '</select></label> ',
+      '<label>Game Mode <select id="bq-asg-mode">', modes, '</select></label>',
       '<div class="bq-asg-grid">', boxes, '</div>',
       // R73: deeds - accomplishments beyond typing a command.
       '<h4 class="bq-asg-sub">Required deeds</h4>',
@@ -710,10 +728,11 @@
   function doCreateAssignment() {
     var title = ($('bq-asg-title') && $('bq-asg-title').value) || '';
     var preset = ($('bq-asg-preset') && $('bq-asg-preset').value) || 'normal';
+    var gameMode = ($('bq-asg-mode') && $('bq-asg-mode').value) || 'itadmin';
     function picked(group) { var r = [], c = document.querySelectorAll('input[name="' + group + '"]:checked'); for (var i = 0; i < c.length; i++) r.push(c[i].value); return r; }
     var req = picked('bq-asg-req');                 // commands + pipe/redirect + R73 deeds
     var feats = picked('bq-asg-feat'), heights = picked('bq-asg-height');   // R80 curriculum
-    buildAssignment({ title: title, preset: preset, req: req, feats: feats, heightenings: heights }).then(function (code) {
+    buildAssignment({ title: title, preset: preset, gameMode: gameMode, req: req, feats: feats, heightenings: heights }).then(function (code) {
       var out = $('bq-asg-out'), fld = $('bq-asg-out-field');
       if (fld) fld.value = code;
       if (out) out.hidden = false;

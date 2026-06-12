@@ -454,6 +454,8 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 /* ── New Adventure setup screen (R20) + adventure codes (R19) ── */
 .bq-modal-card h3 { color: var(--bq-accent); margin-bottom: 6px; }
 .bq-ng-row { display: block; margin: 4px 0; cursor: pointer; }
+.bq-ng-h { margin: 14px 0 2px; font-size: 1em; }                       /* Game Mode / Difficulty section headings */
+.bq-ng-sub { margin: 0 0 6px; font-size: 0.88em; opacity: 0.8; }
 .bq-ng-custom { margin: 10px 0 2px 24px; display: flex; gap: 14px; flex-wrap: wrap; }
 .bq-ng-custom[hidden] { display: none; }   /* display:flex would beat [hidden] */
 .bq-ng-custom label { font-weight: 600; }

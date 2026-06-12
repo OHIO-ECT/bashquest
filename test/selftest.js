@@ -30,6 +30,7 @@
     check('boot', true);
     // boot default is a fresh RANDOM dungeon (the starter is via the menu)
     check('boot-random', NS.game.isRandom() && V.exists('/entrance/stairs', {}));
+    check('boot-apprentice', NS.game.gameMode() === 'apprentice');   // boot defaults to the gentle mode
     check('codebox-boot', !document.getElementById('bq-code-box').hidden &&
       document.getElementById('bq-code-field').value === NS.game.code());
     NS.game.startStarter();          // swap to the original quest for the assertions below
@@ -51,7 +52,7 @@
     check('scroll-colorized', entSc.ok && /\x1b\[1;33mls\x1b\[0m/.test(entSc.content) && entSc.content.indexOf('`') < 0);
 
     // default `ll` alias (= ls -alh) is present from the start
-    check('ll-registered', S.session.aliases.ll === 'ls -lh');
+    check('ll-registered', S.session.aliases.ll === 'ls -alh');   // mastery-aware: starter is non-SM -> ls -alh
     await T.submit('ll');
     check('ll-lists', /scroll/.test(outText()) && /cellar/.test(outText()));
 
@@ -240,7 +241,7 @@
     check('reset-cleared-I', (S.session.env.I || '') === '');
     check('reset-cleared-probe', !S.session.env.PROBE);
     check('reset-hp-10', S.session.env.HP === '10');
-    check('ll-survives-reset', S.session.aliases.ll === 'ls -lh');
+    check('ll-survives-reset', S.session.aliases.ll === 'ls -alh');   // non-SM starter -> ls -alh after reset
 
     // ── R18: procedurally-generated random dungeon ──────────────────────
     var gA = NS.generator.generate(99, { depth: 5 });
@@ -681,9 +682,38 @@
     var enc = NS.share.encode({ seed: 305419896, preset: 'custom', depth: 9, dmgScale: 1.5, hp: 12 });
     var dec = NS.share.decode(enc.toLowerCase());   // decode is case/dash-forgiving
     check('share-roundtrip', !!dec && dec.seed === 305419896 && dec.preset === 'custom' &&
-      dec.depth === 9 && dec.dmgScale === 1.5 && dec.hp === 12);
+      dec.depth === 9 && dec.dmgScale === 1.5 && dec.hp === 12 && dec.gameMode === 'guru');
     var bad = (enc.charAt(0) === 'A' ? 'B' : 'A') + enc.slice(1);
     check('share-checksum-rejects', NS.share.decode(bad) === null && NS.share.decode('not a code') === null);
+
+    // Game Mode rides the (BigInt-expanded) adventure code. guru = the legacy
+    // default, so a no-mode code is byte-identical to the old encoder.
+    var base = { seed: 305419896, preset: 'normal', depth: 7, dmgScale: 1, hp: 10 };
+    var cApp = NS.share.encode({ seed: base.seed, preset: 'normal', depth: 7, dmgScale: 1, hp: 10, gameMode: 'apprentice' });
+    var cIt = NS.share.encode({ seed: base.seed, preset: 'normal', depth: 7, dmgScale: 1, hp: 10, gameMode: 'itadmin' });
+    var cGu = NS.share.encode({ seed: base.seed, preset: 'normal', depth: 7, dmgScale: 1, hp: 10, gameMode: 'guru' });
+    var cDef = NS.share.encode(base);   // no gameMode -> guru
+    check('gamemode-roundtrip', NS.share.decode(cApp).gameMode === 'apprentice' &&
+      NS.share.decode(cIt).gameMode === 'itadmin' && NS.share.decode(cGu).gameMode === 'guru');
+    check('gamemode-guru-stable', cGu === cDef && NS.share.decode(cDef).gameMode === 'guru' &&
+      NS.share.decode(cApp).seed === base.seed && NS.share.decode(cApp).depth === 7 && cApp !== cGu);
+
+    // The generator gates its puzzle/mechanic pool by mode. Markers that only a
+    // higher tier plants (relay/stalker/warden/awk/sed/trial/etc.):
+    function gmPaths(seed, gm) { return NS.generator.generate(seed, { depth: 8, branch: 0.6, gameMode: gm }).entries.map(function (e) { return e.path; }).join('\n'); }
+    var ABOVE_APP = /\/warden\b|\/strongbox\b|\/assemble\b|\/fragment-|\/\.deck\b|\/cache\b|\/strongroom\b|\/census\b|\/ledger\b|\/seal-true\b|\/logbook\b|\/west-roster\b|\/litany\b|\/heads\b|\/horror\b|\/banish\b|\/prowler\b/;
+    var GURU_ONLY = /\/assemble\b|\/fragment-|\/prowler\b|\/census\b|\/litany\b/;
+    var appClean = true, appPuzzle = false;
+    for (var gs = 1; gs <= 6; gs++) { var pa = gmPaths(gs, 'apprentice'); if (ABOVE_APP.test(pa)) appClean = false; if (/riddle-wisp|mirror-lock/.test(pa)) appPuzzle = true; }
+    check('gamemode-apprentice', appClean && appPuzzle);   // only basic puzzles, never the higher-tier set-pieces
+    var itOk = false, itClean = true;
+    for (var gi = 1; gi <= 8; gi++) { var pii = gmPaths(gi, 'itadmin'); if (/\/warden\b|\/cache\b|\/strongroom\b/.test(pii)) itOk = true; if (GURU_ONLY.test(pii)) itClean = false; }
+    check('gamemode-itadmin', itOk && itClean);             // perms/trials yes, relay/stalker/awk/sed no
+    var guruRich = false;
+    for (var gg = 1; gg <= 6 && !guruRich; gg++) { if (/\/assemble\b|\/warden\b|\/prowler\b/.test(gmPaths(gg, 'guru'))) guruRich = true; }
+    check('gamemode-guru', guruRich);                       // the full gamut
+    check('gamemode-meta', NS.generator.generate(5, { gameMode: 'apprentice' }).meta.gameMode === 'apprentice' &&
+      NS.generator.generate(5, {}).meta.gameMode === 'guru');   // default (no mode) = guru
 
     NS.game.newRandom({ seed: 777, preset: 'brutal' });
     await delay(20);

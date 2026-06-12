@@ -132,6 +132,13 @@
     var dmgScale = opts.dmgScale || 1;            // R20 difficulty hooks:
     var encScale = opts.encScale || 1;            //   monster-encounter odds
     var lootScale = opts.lootScale || 1;          //   item abundance (scarcity)
+    // Game Mode: how much bash DEPTH the planted challenges demand. apprentice
+    // (rank 0) plants only basic puzzles; itadmin (1) adds perms + text tools;
+    // guru (2) is the full gamut. Defaults to GURU when unset so direct
+    // generate() calls + every PRE-mode adventure code reproduce unchanged.
+    var MODE_RANK = { apprentice: 0, itadmin: 1, guru: 2 };
+    var modeRank = (opts.gameMode != null && MODE_RANK[opts.gameMode] != null) ? MODE_RANK[opts.gameMode] : 2;
+    var gameMode = (modeRank === 0) ? 'apprentice' : (modeRank === 1) ? 'itadmin' : 'guru';
     var entries = [];
     function add(path, type, content, exec, target, owner, mode, group) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode, group: group }); }
     function dir(p) { add(p, 'dir'); }
@@ -219,14 +226,17 @@
           populate(rp, f, floors);                  // the stairwell; its scroll is the NEXT floor's landing scroll
         } else {
           file(rp + '/scroll.txt', deadEndScroll(f, floors, roomNames[r], rng));
-          // R24/R27: a warden gate (guaranteed once on floor 1, then occasional)
-          if ((!gatePlaced && f === 1) || (f > 1 && rng.chance(0.12))) {
+          // R24/R27: a warden gate (guaranteed once on floor 1, then occasional).
+          // Game Mode gates the heavier set-pieces: gate+trial need IT Admin
+          // (rank 1), relay+stalker need Guru (rank 2). For guru every guard is
+          // true, so the chain is byte-identical and old codes reproduce exactly.
+          if (modeRank >= 1 && ((!gatePlaced && f === 1) || (f > 1 && rng.chance(0.12)))) {
             lockGate(rp, f, floors);
-          } else if ((!trialPlaced && f >= 2) || (f >= 2 && rng.chance(0.10))) {
+          } else if (modeRank >= 1 && ((!trialPlaced && f >= 2) || (f >= 2 && rng.chance(0.10)))) {
             trialRoom(rp, f, floors); trialPlaced = true;       // R31: a multi-challenge trial
-          } else if ((!relayPlaced && f >= 2) || (f >= 2 && rng.chance(0.07))) {
+          } else if (modeRank >= 2 && ((!relayPlaced && f >= 2) || (f >= 2 && rng.chance(0.07)))) {
             addRelay(rp, f, floors); relayPlaced = true;        // R13-style spire/relay puzzle
-          } else if ((!stalkerPlaced && f >= 2) || (f >= 2 && rng.chance(0.05))) {
+          } else if (modeRank >= 2 && ((!stalkerPlaced && f >= 2) || (f >= 2 && rng.chance(0.05)))) {
             addStalkerLair(rp, f, floors); stalkerPlaced = true;   // R52: an opt-in chasing hunter
           } else if ((!puzzlePlaced && f >= 2) || (f >= 2 && rng.chance(0.08))) {
             addPuzzle(rp, f, floors); puzzlePlaced = true;         // R53: a command-puzzle encounter
@@ -250,7 +260,7 @@
 
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec, trapOf: trapOf }
+      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, gameMode: gameMode, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec, trapOf: trapOf }
     };
 
     // ── floor width: rooms per floor. branch 0 = a single stairwell (linear);
@@ -307,11 +317,15 @@
     // delves (its -i switch is shop-gated there).
     function addPuzzle(roomPath, floor, total) {
       // R71: the read-and-answer puzzles (cut/awk/diff/tac/comm) need no pipe or
-      // redirect, so they are Spell-Mastery-safe and join the base pool. The sed
-      // puzzle edits in place (-i is shop-gated in mastery) so it is left out there.
-      var pool = [puzzleGrep, puzzleHydra, puzzleChmod, puzzleRev,
-        puzzleCut, puzzleAwk, puzzleDiff, puzzleTac, puzzleComm];
-      if (!opts.mastery) pool.push(puzzleSed);
+      // redirect, so they are Spell-Mastery-safe. Game Mode ranks each puzzle by
+      // bash depth; the pool is the ranked list filtered to <= modeRank IN THE
+      // SAME ORDER, so guru (rank 2) yields the exact original pool and old codes
+      // reproduce. apprentice (0): grep/rev. itadmin (1): + hydra/chmod/cut/diff/
+      // tac/comm. guru (2): + awk/sed. The sed puzzle is also mastery-excluded.
+      var ranked = [[puzzleGrep, 0], [puzzleHydra, 1], [puzzleChmod, 1], [puzzleRev, 0],
+        [puzzleCut, 1], [puzzleAwk, 2], [puzzleDiff, 1], [puzzleTac, 1], [puzzleComm, 1]];
+      var pool = ranked.filter(function (p) { return p[1] <= modeRank; }).map(function (p) { return p[0]; });
+      if (!opts.mastery && modeRank >= 2) pool.push(puzzleSed);
       rng.pick(pool)(roomPath, floor, total);
     }
     // The read-and-answer family share a shape: a teaching scroll, a data file,

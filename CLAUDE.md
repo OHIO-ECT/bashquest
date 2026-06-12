@@ -638,7 +638,20 @@ menu main`.
   records; the scripts it emits are plain bash the interpreter runs (keep them
   in the supported subset). `opts.depth` / `opts.dmgScale` are the difficulty
   hooks (plus `opts.encScale` for monster odds, `opts.lootScale` for item
-  abundance, and `opts.branch` for maze width). **R22 Adventure > Floor > Room:**
+  abundance, and `opts.branch` for maze width). **Game Mode (`opts.gameMode`):**
+  how much bash DEPTH the planted challenges demand - an axis ORTHOGONAL to
+  difficulty (deadliness). `MODE_RANK = {apprentice:0, itadmin:1, guru:2}`,
+  defaulting to **guru (full gamut)** when unset so direct `generate()` calls +
+  every PRE-mode adventure code reproduce unchanged. The dead-end dispatch chain
+  wraps each set-piece in `modeRank >= N && (existing cond)`: warden gate + trial
+  need rank>=1 (IT Admin), relay + stalker need rank>=2 (Guru); puzzle + crafting
+  always run. `addPuzzle` filters an ORDER-PRESERVED ranked pool by `rank <=
+  modeRank` (grep/rev:0, hydra/chmod/cut/diff/tac/comm:1, awk/sed:2) so guru
+  yields the exact original pool -> guru dungeons reproduce byte-for-byte (the
+  `&&` short-circuits so guru consumes identical rng). The chosen mode rides the
+  adventure code (`meta.gameMode`; see share.js). UI default = apprentice (boot +
+  New Quest); the New Quest "Game Mode" radio group sits ABOVE the difficulty
+  ladder. **R22 Adventure > Floor > Room:**
   `opts.depth` counts FLOORS. Each floor is a SET of sibling rooms hanging off a
   landing; exactly ONE room is the stairs down (it becomes the next floor's
   landing), the rest are dead ends (side chambers, vaults). The true path is the
@@ -691,14 +704,21 @@ menu main`.
 - [src/share.js](src/share.js) - R19/R20: the difficulty ladder
   (`NS.share.LEVELS`: Casual/Normal/Hard/Brutal/Extreme; Custom = sandbox) and
   the adventure-code codec. Each preset also carries `encScale`/`lootScale`/
-  `branch` (the maze knob: Casual 0.12 -> Extreme 0.9). `encode({seed,preset,
-  depth,dmgScale,hp})` packs 52 bits (version 2 / seed 32 / preset 3 / depth 5
-  / dmg*10 5 / hp 5) into 11 Crockford-base32 chars + 1 checksum char, formatted
-  `XXXX-XXXX-XXXX`; `decode` is case/dash-forgiving (I/L->1, O->0), returns
-  null on any malformed/checksum-failed code, and restores enc/loot/branch from
-  the preset (Custom defaults branch 0.3). dmgScale quantizes to 0.1 steps (max
-  3.1), depth/hp max 31. (branch/enc/loot are NOT packed - they ride the preset
-  index, so the same code rebuilds the same maze.)
+  `branch` (the maze knob: Casual 0.12 -> Extreme 0.9). `encode({gameMode,seed,
+  preset,depth,dmgScale,hp})` packs **54 bits** (gameMode 2 / version 2 / seed 32
+  / preset 3 / depth 5 / dmg*10 5 / hp 5) into 11 Crockford-base32 chars + 1
+  checksum char, formatted `XXXX-XXXX-XXXX`. **54 bits exceeds Number's
+  float-exact range, so pack/unpack are BigInt.** `decode` is case/dash-forgiving
+  (I/L->1, O->0), returns null on any malformed/checksum-failed code, and restores
+  enc/loot/branch from the preset (Custom defaults branch 0.3). dmgScale quantizes
+  to 0.1 steps (max 3.1), depth/hp max 31. (branch/enc/loot are NOT packed - they
+  ride the preset index.) **Game Mode** (`NS.share.MODES = [guru, apprentice,
+  itadmin, guru]`) is the NEW top 2-bit field: it occupies bits that were 0 in
+  every PRE-mode code, so old codes decode as `guru` (index 0 = the full-gamut
+  behavior they were built under) with all other fields + checksum intact, and a
+  new guru code packs byte-identically to the old encoder. So the same code +
+  mode rebuilds the same dungeon. (Only 1 spare bit remains; R81 themes will need
+  a 12th data char or to share the field.)
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play
@@ -840,13 +860,20 @@ menu main`.
   entry (user 2026-06-10).
 - **`New Quest` opens the R20 setup screen** (difficulty ladder + adventure-code
   entry), it does NOT start a dungeon directly; boot stays frictionless (no
-  modal). The current dungeon's code shows in its banner and in `status`. The
+  modal). The current dungeon's code shows in its banner and in `status`. At the
+  TOP, above the difficulty ladder, a **Game Mode** radio group (Apprentice /
+  IT Admin / Guru Neckbeard, **Apprentice checked** - user 2026-06-12) sets how
+  much bash depth the challenges demand (rides the code; see generator/share). The
   screen also carries TWO collapsed popdowns (toggle links, same pattern):
   **Class** (R57, Adventurer checked) and **Death Rules** - Classic (full
   wipe), **Merciful CHECKED (the DEFAULT death rule everywhere `newRandom`
   runs, incl. boot - user 2026-06-12)**: keep pack/gold/XP/spells with HP
   restored (R49d), and Hardcore (death rolls a whole fresh dungeon, same
   settings). The starter and Totality Mode stay classic.
+- **Mastery-aware `ll` alias** (user 2026-06-12): `defaultAliases` seeds
+  `ll = ls -lh`, but `afterLoad` resets it per delve to `ls -alh` outside Spell
+  Mastery (classic, reveals dotfiles) and `ls -lh` in mastery (free, since `-a`
+  stays an earned heightening). Boot is mastery-on so `ll = ls -lh` there.
 
 ## Theme architecture
 

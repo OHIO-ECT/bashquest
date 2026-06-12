@@ -68,6 +68,25 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Game Mode (Apprentice / IT Admin / Guru Neckbeard) (user 2026-06-12): a New
+  Quest radio group ABOVE the difficulty ladder that gates how much bash DEPTH
+  the generated challenges demand - orthogonal to difficulty (deadliness). The
+  generator reads `opts.gameMode` -> `modeRank` and wraps its dead-end dispatch
+  (`modeRank >= N && ...`) and `addPuzzle` pool (ranked filter) so Apprentice
+  plants only basic puzzles (grep/rev/crafting), IT Admin adds perms + find +
+  text tools (warden/trial/hydra/chmod/cut/diff/comm/tac), Guru adds the relay/
+  stalker/awk/sed. Default GURU when unset, so old codes + direct `generate()`
+  reproduce byte-for-byte; UI + boot default to Apprentice. **The adventure code
+  was EXPANDED** to carry the mode: `share.js` is now a BigInt codec (54 bits;
+  gameMode is the top 2-bit field, guru=index 0 so PRE-mode codes decode as the
+  full gamut they were built under). Rides `current`/`optsUsed`/Save-Load and
+  shows in `status`; the Daily fixes itadmin; the Assignment builder has a mode
+  select. (`gamemode-*` + `share-roundtrip`/`gamemode-guru-stable` tests; 351
+  pass.) (M)
+- Mastery-aware `ll` (user 2026-06-12, the follow-on to the `ll`-free change):
+  `afterLoad` sets the `ll` alias to `ls -alh` outside Spell Mastery (reveals
+  dotfiles, classic) and `ls -lh` in mastery (free, `-a` stays earned), so both
+  modes behave naturally. (`ll-registered`/`ll-survives-reset`/`ll-free-in-mastery`.) (S)
 - `ll` / `ls -lh` free in Spell Mastery (user 2026-06-12): `ls -l` and `ls -h`
   are no longer R42 heightenings (dropped from `coreutils.HEIGHTEN.ls`), so the
   basic long listing works free even in mastery; the `ll` alias is now `ls -lh`

@@ -13,7 +13,7 @@
   'use strict';
 
   var discovered = {};
-  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+  var current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false, gameMode: 'guru' };
   var starterEntries = null;
 
   // A typeable command/option in instructional prose is highlighted bright
@@ -180,6 +180,19 @@
   }
   function deleteSlot(name) { var s = readSlots(); delete s[name]; writeSlots(s); }
   function clearSlots() { try { localStorage.removeItem(SLOTS_KEY); } catch (e) {} }
+
+  // ── Game Mode - how much bash DEPTH the generated challenges demand ──────
+  // A New Quest pick (above the difficulty ladder) that gates the generator's
+  // puzzle/mechanic pool (see generator.js modeRank). It rides the adventure
+  // code, so a shared code reproduces the same dungeon + mode. Listed gentlest
+  // first for the UI; guru = the legacy full-gamut default for old codes.
+  var GAMEMODES = [
+    { key: 'apprentice', name: 'Apprentice', desc: 'gentle - challenges need only basic commands (ls, cd, cat, grep, mv)' },
+    { key: 'itadmin', name: 'IT Admin', desc: 'adds permissions (chmod/chown/groups/su), find, and text tools (cut/diff/comm/sort)' },
+    { key: 'guru', name: 'Guru Neckbeard', desc: 'the full gamut - pipes, redirection, base64/sha256, awk/sed, the relay and the stalker' }
+  ];
+  var GAMEMODE_NAMES = {};
+  GAMEMODES.forEach(function (m) { GAMEMODE_NAMES[m.key] = m.name; });
 
   // ── R57: classes - a New Quest pick that shapes the start ────────────────
   // Applied in afterLoad AFTER the fresh env / spell seed, so a death-reset
@@ -612,6 +625,10 @@
     NS.state.session.heightenings = {};
     NS.state.session.sudoer = false;
     NS.state.session.env.MASTERY = current.mastery ? '1' : '';
+    // Mastery-aware `ll`: outside Spell Mastery it is the classic `ls -alh`
+    // (reveals dotfiles); in mastery it is `ls -lh` (free, since `-a` stays an
+    // earned heightening). Re-applied each load so a death-reset keeps it right.
+    NS.state.session.aliases.ll = NS.state.session.gated ? 'ls -lh' : 'ls -alh';
     // R66: the hint budget scales with the dungeon's depth (deeper = more help).
     NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
@@ -696,7 +713,8 @@
       encScale: opts.encScale || (lv ? lv.encScale : 1),
       lootScale: opts.lootScale || (lv ? lv.lootScale : 1),
       branch: (opts.branch != null) ? opts.branch : (lv ? lv.branch : 0.3),   // R25 maze complexity
-      mastery: !!opts.mastery       // R42/R43: gate command power at shops this delve
+      mastery: !!opts.mastery,      // R42/R43: gate command power at shops this delve
+      gameMode: opts.gameMode || 'guru'   // Game Mode: how deep the challenges go (guru = full gamut, the legacy default)
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
@@ -705,11 +723,12 @@
       code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp,
       users: gen.meta.users || null,  // R24: credential store for this dungeon's gates
       mastery: !!opts.mastery,        // R42/R43: Spell-Mastery mode for this delve
+      gameMode: cfg.gameMode,         // Game Mode rides the code (decode -> opts.gameMode)
       fair: !!opts.fair,              // R63: a reproducible start (code/daily) skips unlock perks
       cls: opts.cls || 'adventurer',  // R57: the chosen class
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful' }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful' }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
@@ -790,6 +809,7 @@
     if (rep) ctx.io.write('  Assignment: ' + rep.title + ' - ' + rep.done + ' / ' + rep.total + ' demonstrated' + (rep.done < rep.total ? '   (missing: ' + rep.items.filter(function (i) { return !i.ok; }).map(function (i) { return i.label || i.cmd; }).join(', ') + ')' : '   \x1b[1;32mCOMPLETE\x1b[0m') + '\n');
     if (current.random) {
       ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
+      ctx.io.write('  Mode:      ' + GAMEMODE_NAMES[current.gameMode || 'guru'] + '\n');   // Game Mode: challenge depth
       if ((current.deathMode || 'classic') !== 'classic') ctx.io.write('  Death:     ' + current.deathMode + '\n');
     }
     return 0;
@@ -878,6 +898,7 @@
       kind: current.random ? 'random' : 'starter',
       code: current.code || null,
       mastery: !!current.mastery,
+      gameMode: current.gameMode || 'guru',                          // Game Mode (also in the code, kept for clarity)
       seed: current.seed || 0,
       totality: !!current.totality,                                  // R44: a TM save
       homeRoom: current.homeRoom || null, homeDir: current.homeDir || null,
@@ -920,13 +941,15 @@
         if (!dec) throw new Error('badcode');
         var cfg = {
           seed: dec.seed, preset: dec.preset, depth: dec.depth, dmgScale: dec.dmgScale, hp: dec.hp,
-          encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery
+          encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery,
+          gameMode: dec.gameMode || save.gameMode || 'guru'   // Game Mode rides the code; rebuild the same dungeon
         };
         var gen = NS.generator.generate(dec.seed, cfg);
         NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
         current = {
           random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
-          diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery
+          diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
+          gameMode: cfg.gameMode
         };
         NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
       } else if (starterEntries) {
@@ -954,9 +977,10 @@
       s.deeds = save.deeds || {};                                     // R73: deeds ride the save
       current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
       current.deathMode = save.deathMode || 'classic';
+      current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, cls: current.cls, deathMode: current.deathMode };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, cls: current.cls, deathMode: current.deathMode };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1100,6 +1124,7 @@
     listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
     classUnlocked: classUnlocked,                                                   // R78: gated on a trophy
+    GAMEMODES: GAMEMODES, gameMode: function () { return current.gameMode || 'guru'; },   // Game Mode (challenge depth)
     deathMode: function () { return current.deathMode || 'classic'; },              // death rules
     afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
     castScroll: castScroll,                                                          // R58
