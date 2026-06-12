@@ -1636,6 +1636,47 @@
       });
     }
     check('gear-field-bounded-grep', sawGear && gearOk);
+
+    // XP for USING utility items: spellstones (learn), magic scrolls (use),
+    // and the relay solve - growth/mastery actions, not loot pickups.
+    var sawStone = false, stoneXp = true, sawScroll = false, scrollXp = true, sawAsm = false, asmXp = true;
+    for (var ux = 1; ux <= 24; ux++) {
+      NS.generator.generate(ux, { preset: 'normal', depth: 8, dmgScale: 1, encScale: 1.5, lootScale: 1.6, branch: 0.5, gameMode: 'guru' }).entries.forEach(function (e) {
+        var c = e.content || '';
+        if (/\/spellstone$/.test(e.path)) { sawStone = true; if (!/bq-xp/.test(c)) stoneXp = false; }
+        if (/\/scroll-of-/.test(e.path)) { sawScroll = true; if (!/bq-xp/.test(c)) scrollXp = false; }
+        if (/\/assemble$/.test(e.path)) { sawAsm = true; if (!/bq-xp/.test(c)) asmXp = false; }
+      });
+    }
+    check('xp-spellstone', sawStone && stoneXp);
+    check('xp-magic-scroll', sawScroll && scrollXp);
+    check('xp-relay-solve', sawAsm && asmXp);
+    // ...and that XP SCALES with dungeon floor: every spellstone's award equals
+    // round(20 * (1 + (floor-1)*0.5)), and deeper ones exceed the floor-1 base.
+    var scaleOk = true, sawDeep = false, sawAny = false;
+    for (var xf = 1; xf <= 30; xf++) {
+      var gxf = NS.generator.generate(xf, { preset: 'normal', depth: 9, dmgScale: 1, encScale: 1.5, lootScale: 1.6, branch: 0.5, gameMode: 'guru' });
+      var fo = gxf.meta.floorOf;
+      gxf.entries.forEach(function (e) {
+        if (!/\/spellstone$/.test(e.path)) return;
+        var fl = fo[e.path.replace(/\/spellstone$/, '')]; if (fl == null) return;
+        var m = /bq-xp (\d+)/.exec(e.content || ''), want = Math.round(20 * (1 + (Math.max(1, fl) - 1) * 0.5));
+        sawAny = true;
+        if (!m || parseInt(m[1], 10) !== want) scaleOk = false;
+        if (fl >= 2 && m && parseInt(m[1], 10) > 20) sawDeep = true;
+      });
+    }
+    check('xp-scales-floor', sawAny && scaleOk && sawDeep);
+    // live: a found spellstone grants XP and crumbles
+    var gstone = null, sdSt = 0;
+    for (var st = 1; st <= 30 && !gstone; st++) { var gg = NS.generator.generate(st, { preset: 'normal', depth: 8, dmgScale: 1, encScale: 1.5, lootScale: 1.6, branch: 0.5, gameMode: 'guru' }); var sp = gg.entries.filter(function (e) { return /\/spellstone$/.test(e.path); })[0]; if (sp) { gstone = sp.path; sdSt = st; } }
+    if (gstone) {
+      NS.game.newRandom({ seed: sdSt, preset: 'normal', depth: 8, dmgScale: 1, encScale: 1.5, lootScale: 1.6, branch: 0.5 }); await delay(20);
+      await T.submit('cd ' + gstone.replace(/\/spellstone$/, '')); NS.game.clearAfflictions();
+      var xpBefore = parseInt(S.session.env.XP, 10) || 0;
+      await T.submit('./spellstone');
+      check('xp-spellstone-live', (parseInt(S.session.env.XP, 10) || 0) > xpBefore && !V.exists(gstone, {}));
+    } else { check('xp-spellstone-live', false); }
     // and exercise it live: carrying half-plate, plate must still be takeable
     NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);
     var aroom = S.session.cwd;

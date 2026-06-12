@@ -292,14 +292,14 @@
       if (rng.chance(0.42 * lootScale)) addTreasure(roomPath, i);
       if (rng.chance(0.12 * lootScale)) addWeapon(roomPath);
       if (rng.chance(0.10 * lootScale)) addArmor(roomPath);
-      if (rng.chance(0.14)) addSpellstone(roomPath);     // R30: learn a new spell
-      if (rng.chance(0.10 * lootScale)) addMagicScroll(roomPath);   // R58: mapping/passage/seeing
+      if (rng.chance(0.14)) addSpellstone(roomPath, i);     // R30: learn a new spell (i = floor)
+      if (rng.chance(0.10 * lootScale)) addMagicScroll(roomPath, i);   // R58: mapping/passage/seeing
       if (i >= 2 && rng.chance(0.07 * encScale)) addTrap(roomPath, i, total);   // R59
     }
     // R58: a one-shot magic scroll (its effect lives in the bq-scroll builtin).
-    function addMagicScroll(roomPath) {
+    function addMagicScroll(roomPath, floor) {
       var kind = rng.pick(['mapping', 'passage', 'seeing']);
-      exe(roomPath + '/scroll-of-' + kind, magicScrollScript(kind));
+      exe(roomPath + '/scroll-of-' + kind, magicScrollScript(kind, floor));
     }
     // R59: an armed trap - the room wounds you every few seconds (game.onEnter
     // + the JS affliction engine) until its mechanism is rm'd or chmod -x'd.
@@ -320,7 +320,9 @@
     // did it, and a reward (gold + XP). One is guaranteed on a floor-2+ dead
     // end; more appear by chance. The sed puzzle is left out of Spell-Mastery
     // delves (its -i switch is shop-gated there).
+    var puzzleFloor = 1;   // set by addPuzzle before dispatch; read by puzzleReward to scale its XP
     function addPuzzle(roomPath, floor, total) {
+      puzzleFloor = floor;   // every puzzle runs synchronously here, so this is fresh for puzzleReward
       // R71: the read-and-answer puzzles (cut/awk/diff/tac/comm) need no pipe or
       // redirect, so they are Spell-Mastery-safe. Game Mode ranks each puzzle by
       // bash depth; the pool is the ranked list filtered to <= modeRank IN THE
@@ -415,7 +417,7 @@
         'spectral-wardens', shared, 'wardens', '(comm -12: the names two lists share.)');
     }
     function puzzleReward(deed) {
-      return '  bq-xp 35\n' +
+      return '  bq-xp ' + scaleXp(35, puzzleFloor) + '\n' +      // XP scales with dungeon floor (gold stays flat)
         '  let GOLD=GOLD+30\n' +
         '  export GOLD\n' +
         '  bq-deed puzzle\n' +                          // R73: an assignment can require solving a puzzle
@@ -552,7 +554,7 @@
         '  echo -e "' + hi('A STARFORGED BLADE rises from the crucible! (3d6+2, +1 to hit)') + '"\n' +
         '  bq-equip weapon starforged-blade 3 6 2 1\n' +
         '  export I="starforged-blade,$I"\n' +
-        '  bq-xp 30\n' +
+        '  bq-xp ' + scaleXp(30, floor) + '\n' +        // forging XP scales with dungeon floor
         '  bq-deed forge\n' +                           // R73: an assignment can require forging a blade
 
         '  rm -f crucible/iron-shard\n  rm -f crucible/dragon-ember\n  rm -f "$0"\n' +
@@ -561,9 +563,9 @@
         '  echo -e "  Fetch them from the nearby chambers:  ' + hi('mv ../iron-shard crucible/') + '   and   ' + hi('mv ../../dragon-ember crucible/') + ' , then ' + hi('./smelt') + '"\n' +
         'fi\n');
     }
-    function addSpellstone(roomPath) {
+    function addSpellstone(roomPath, floor) {
       var SPELLS = ['grep', 'find', 'sed', 'cut', 'chmod', 'su', 'ln', 'base64', 'sha256sum', 'sort', 'wc', 'tree', 'tail', 'head'];
-      exe(roomPath + '/spellstone', spellstoneScript(rng.pick(SPELLS)));
+      exe(roomPath + '/spellstone', spellstoneScript(rng.pick(SPELLS), floor));
     }
     function vault(roomPath, i, total) {
       var v = roomPath + '/vault';
@@ -640,7 +642,7 @@
       var target = NS.coreutils.sha256js(phrase.join(''));           // sha256 of the assembled payload
       for (var i = 0; i < phrase.length; i++) file(deck + '/fragment-' + (i + 1), btoa(phrase[i]) + '\n');
       file(deck + '/scroll.txt', relayDeckScroll());
-      exe(deck + '/assemble', relayAssembleScript(target, rng.pick(GEMS)));
+      exe(deck + '/assemble', relayAssembleScript(target, rng.pick(GEMS), floor));
     }
     // ── R52: a chasing hunter's den (an OPT-IN relentless encounter) ───────
     // The room holds a sleeping `prowler`. Running it shows a warning + asks to
@@ -885,6 +887,12 @@
       '}\n' +
       'fight\n';
   }
+  // XP for NON-combat rewards (puzzles, crafting, relay, spellstone, magic
+  // scroll) scales with dungeon FLOOR, so a deep solve is worth more than a
+  // shallow one and the reward keeps pace with the steepening level curve.
+  // Linear: floor 1 = base, +50% of base per floor deeper. Pure arithmetic (no
+  // rng), so seeded dungeons are unaffected. (Combat XP already scales, by foe tier.)
+  function scaleXp(base, floor) { return Math.round(base * (1 + (Math.max(1, floor || 1) - 1) * 0.5)); }
   // Leave a corpse where a foe died -- a plain TEXT file you  cat  to examine,
   // NOT the live combat script. (The old `mv name carcass` renamed the still-
   // runnable fight: `./carcass` would re-fight at full HP and re-farm XP + loot.)
@@ -989,7 +997,7 @@
   }
   // R58: a one-shot magic scroll. Consumed on reading (rm FIRST - the passage
   // scroll changes the cwd, after which "$0" would resolve in the wrong room).
-  function magicScrollScript(kind) {
+  function magicScrollScript(kind, floor) {
     var fx = { mapping: 'Sigils blaze and a map sears itself into your mind.',
                passage: 'The world folds like parchment.',
                seeing: 'Your eyes prickle; hidden natures bare themselves.' }[kind];
@@ -997,7 +1005,8 @@
     return '#!/bin/bash\n' +
       'echo "You unfurl the scroll-of-' + kind + '. ' + fx + '"\n' +
       'rm -f "$0"\n' +
-      'bq-scroll ' + verb + '\n';
+      'bq-xp ' + scaleXp(15, floor) + '\n' +    // using a magic scroll earns XP (scales with floor; one-shot, consumed)
+      'bq-scroll ' + verb + '\n';               // (xp before the effect: passage teleports, changing the room)
   }
   function treasureScript(flavor, item) {
     return '#!/bin/bash\n' +
@@ -1079,10 +1088,11 @@
       'rm -f "$0"\n';
   }
   // R30: a spellstone teaches one command (a "spell") when touched.
-  function spellstoneScript(spell) {
+  function spellstoneScript(spell, floor) {
     return '#!/bin/bash\n' +
       'echo "A rune-etched spellstone hums underfoot. As you touch it, knowledge floods in."\n' +
       'bq-learn ' + spell + '\n' +
+      'bq-xp ' + scaleXp(20, floor) + '\n' +     // learning a spell is real growth (scales with floor; one-shot)
       'echo "The spellstone crumbles to dust, its lesson spent."\n' +
       'rm -f "$0"\n';                            // R35: the spellstone is consumed once used
   }
@@ -1234,7 +1244,7 @@
       '  echo "The lift settles back to the ground foyer."\n' +
       'fi\n';
   }
-  function relayAssembleScript(target, reward) {
+  function relayAssembleScript(target, reward, floor) {
     return '#!/bin/bash\n' +
       'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
       '  echo "The relay is already keyed; the ' + reward + ' it paid you is in your pack."\n' +
@@ -1254,6 +1264,7 @@
       '    echo "The fragments lock together and the relay blazes white."\n' +
       '    echo "A ' + reward + ' drops from the dish into your hand."\n' +
       '    export I="' + reward + ',$I"\n' +
+      '    bq-xp ' + scaleXp(35, floor) + '\n' +         // relay XP scales with dungeon floor (like the puzzles)
       '    bq-deed relay\n' +                            // R73: an assignment can require the relay
       '    ;;\n' +
       '  *)\n' +

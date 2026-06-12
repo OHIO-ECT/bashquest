@@ -374,7 +374,18 @@ menu main`.
   - **R39 XP/level:** env `XP` (0) + `LVL` (1). The hidden `bq-xp <n>` builtin
     (called by monster/warden victory blocks) adds XP; every 1000 = a level
     (max 99), each level +10 `MAXHP` (and heals it) and +1 `ATK`; one big award
-    can cross several levels. Reset to 0/1 each delve via `freshEnv`.
+    can cross several levels. Reset to 0/1 each delve via `freshEnv`. **Combat XP
+    scales with the foe's tier** (deeper = more, via the roster `st.xp`).
+  - **Non-combat XP scales with FLOOR (`generator.scaleXp(base, floor)`):** the
+    USE/SOLVE rewards - puzzles (`puzzleReward`, base 35), crafting/smelt (30),
+    relay solve (35), spellstone learn (20), magic scroll use (15) - now multiply
+    by `1 + (floor-1)*0.5` (floor 1 = base, +50%/floor deeper), so a deep solve is
+    worth more and keeps pace with the steepening level curve. Pure arithmetic (no
+    rng), so seeds are byte-identical. Loot pickups (gold/gems) still grant NO XP
+    (material reward only). Puzzles set the floor via a `puzzleFloor` closure var
+    in `addPuzzle` (read by `puzzleReward`) so the 10 puzzle fns need no new args;
+    the others thread `floor` directly. GOLD rewards stay FLAT (the puzzle's 30
+    keeps `r53-chmod-solves` valid).
   - **R49 survivability:** new PCs start LESS squishy. `freshEnv` equips a
     starting **dagger** (`WEAPON/WDICE/WSIDES/WBONUS/WHIT` = dagger 1d6+1) and
     **leather** (`ARMOR`=leather, `AARM`=2, base `AC`=12) - EQUIPPED ONLY, not
@@ -748,8 +759,8 @@ menu main`.
   **R53 command-puzzle encounters:** `addPuzzle` (in the dead-end chain after
   the stalker; guaranteed once on a floor-2+ dead end, more by chance 0.08)
   picks from a pool of room-puzzles, each = a teaching scroll + a checker
-  script + a reward (`puzzleReward`: 35 XP + 30 gold, AND `bq-deed puzzle` for
-  R73): `puzzleGrep` (grep the
+  script + a reward (`puzzleReward`: a floor-scaled XP award + 30 gold, AND
+  `bq-deed puzzle` for R73): `puzzleGrep` (grep the
   beast's weakness out of `lore`, answer at a read prompt), `puzzleHydra`
   (count the KINDS of head: `sort heads | uniq | wc -l` - `uniq` was added to
   coreutils for this), `puzzleChmod` (`chmod -x horror` then `./banish`, the
