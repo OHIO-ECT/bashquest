@@ -7,11 +7,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R75 | `less` PAGER: long scrolls page with Space / arrows / q like real `less` (and `more` as an alias). Teaches the single most-used reading tool currently missing; also makes long generated files (lore, heads, litany) nicer to read. Needs a paged-output mode in the terminal (suspend like `read`, consume keys, no echo). | S | - |
-| R78 | FIFTH CLASS unlocked by winning Totality Mode: "Sysadmin" - starts sudoer-eligible, knows chmod/chown/groups, +1 hint. Appears in the New Quest Class popdown only once `trophies().wins.totality` exists (the Trophies window advertises it as locked until then). Gives the Trophies system a marquee reward. | S | - |
-| R73 | ASSIGNMENT DEEDS: assignments can also require PUZZLES/feats, not just command usage - "solve the sed puzzle", "disarm a trap", "forge the blade", "win any ending". The `bq-*` hooks already fire at each (puzzleReward, trap disarm, smelt, bq-victory); record deeds in `session.deeds` and let the Assignment builder tick them alongside commands. Graded in the same [PASS] report. | M | - |
-| R71 | MORE R53-STYLE command puzzles, extending the pool in `generator.addPuzzle` (each: teaching scroll + checker + reward, deterministic per seed): a beast you `kill <pid>` from a `ps`-style roster file; a key you `cut`/`tr` out of a ciphered ledger; a pair of manifests you `diff` to spot the forgery; a census you `awk '{print $N}'` a column from; a torn scroll you `paste`/`comm` back together; a beacon you `base64` an answer to; a logbook you `tac`/`nl` to find the LAST entry of; a gate that wants a `tr a-z A-Z` shout. Also wire 1-2 into the hand-authored starter. | M | - |
-| R80 | MASTERY CURRICULUM PRESETS: when building an Assignment, faculty pick which metamagic feats / heightenings the student STARTS owning ("week 3: you have pipes, earn redirects") - a checkbox set in the Assignment builder that rides the BQA1 code and is applied (with mastery ON) by `startAssignment` via the existing `bq-feat`/`bq-heighten` grants. | M | R73 |
 | R81 | THEME PACKS (user decisions 2026-06-12): the generator's vocabulary pools (ROOM_NAMES, ATMOS/SENSE, MONSTERS fun-names, gems/loot, trap kinds, scroll/banner prose, HOSTNAME) become a swappable THEME object; mechanics unchanged. Theme RIDES THE ADVENTURE CODE (the 3 spare bits + a codec version bump = 8 slots; old codes decode as catacombs). Roster: 0 catacombs (default), 1 outdoors/greenwood, 2 fey wilds, 3 gothic horror/ravenmoor, 4 hellscape/perdition, 5-7 proposed: infinite archive, derelict starship, drowned abyss. Picked via a New Quest popdown; Daily Challenge could rotate theme by date. Bestiary needs no rework (fun-name vs canonical (type) already split). v1 themes the high-frequency surfaces (rooms, atmosphere, monsters, banner, entrance scroll); the full per-theme voice (floor/gate/trial/puzzle prose) is v2. Starter stays catacombs; TM stays Ubuntu. | L | - |
 | R82 | SSH PORTALS (user decisions 2026-06-12): `ssh <user>@<realm>` travels to another themed adventure and `exit`/`logout` returns - a SESSION STACK reusing the R15 save machinery (push the whole current world: tree+pristine+cwd+discovered; generate the remote realm seeded from hash(seed, hostname) so it is deterministic per delve; pop restores exactly). PACK, GOLD, AND STATS CARRY ACROSS (env rides; each world keeps its own rooms/progress). Teach the real liturgy: first-connect host-key fingerprint yes/no, password auth (su machinery) or a planted key item via `ssh -i rusted-key`, `user@host` in the prompt (HOSTNAME is already env-driven). Beacon rooms placed like the trial/relay carry a `known_hosts` of reachable realms; Totality Mode's `/etc/hosts` lists destinations too. Ships TOGETHER with R81 (themes selectable at New Quest AND reachable as ssh realms). | L | R81 |
 
@@ -73,6 +68,53 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- `ll` / `ls -lh` free in Spell Mastery (user 2026-06-12): `ls -l` and `ls -h`
+  are no longer R42 heightenings (dropped from `coreutils.HEIGHTEN.ls`), so the
+  basic long listing works free even in mastery; the `ll` alias is now `ls -lh`
+  (was `ls -alh`) so it no longer trips the gate. `-a`/`-A` (reveal hidden) and
+  `-R` (recurse) STAY earned, so the `.shrine` secret ending + hidden rooms
+  remain a bought power. Removed the now-free `ls -l` ware from the shop
+  (`builtins.fixedWares`) and the assignment builder (`menu.ASG_HEIGHTEN`);
+  `Heighten ls -a` stays. NOTE: the alias change is global, so non-mastery `ll`
+  also stops showing dotfiles (use `ls -a` / `ls -al`). (`ll-free-in-mastery`
+  test; `ll-registered`/`ll-survives-reset` updated.) (S)
+- R75 less / more pager: long scrolls page a screenful at a time (Space / f /
+  PageDown forward, Enter / j / Down a line, G to the end, q to quit). New
+  `terminal.io.readKey` suspends for ONE key with no echo (like `read` but
+  single-key) + `terminal.sendKey` (drives it, and the self-test); `onKeyDown`
+  consumes the key, no echo. `coreutils.lessC` (registered as `less` AND `more`)
+  dumps like `cat` in scripts / when it fits one screen (PAGE = `$LINES` or 20),
+  otherwise pages (append-only "more" model, with a reverse-video status line).
+  MAN_PAGES for both; `less` joins the R65 coverage list. (`r75-*` tests.) (S)
+- R78 Sysadmin class (Totality reward): a fifth class locked behind a Totality
+  win (`CLASSES.sysadmin.lockedUntil='totality'`, gated by `game.classUnlocked`
+  on `trophies().wins.totality`). Grants sudoer + chmod/chown/groups spells + 1
+  hint; falls back to Adventurer if a stale code/save selects it while locked.
+  The New Quest class popdown shows it disabled with a "(win Totality Mode to
+  unlock)" note; the Trophies modal advertises it locked/unlocked.
+  (`r78-*` tests.) (S)
+- R73 assignment deeds: assignments can require accomplishments, not just
+  command usage - `deed:puzzle|forge|trap|relay|trial|win`. `session.deeds`
+  (survives death like the assignment, rides Save/Load, cleared on a new
+  dungeon); a hidden `bq-deed` builtin records them (puzzle/forge/relay from the
+  generated scripts, trap from the disarm tick, win from `bq-victory`, trial
+  from `bq-unlock`). `assignmentReport` grades `deed:*` tokens with friendly
+  labels in `status` and the Download History [PASS] report; the Assignment
+  builder gained a "Required deeds" checkbox grid. (`r73-*` tests.) (M)
+- R71 more command puzzles: five new read-and-answer puzzles in
+  `generator.addPuzzle` (a shared `answerPuzzle` helper) - `puzzleCut` (a sigil
+  from a `|`-ledger), `puzzleAwk` (a `/regex/` column from a census), `puzzleDiff`
+  (the forged word between two seals), `puzzleTac` (the last logbook entry),
+  `puzzleComm` (the name two sorted rosters share). All use existing coreutils
+  and need no pipe/redirect, so they are Spell-Mastery safe and join the base
+  pool (sed stays mastery-excluded); each pays `puzzleReward` (records the
+  `puzzle` deed). (`r71-*` tests.) (M)
+- R80 mastery curriculum presets: the Assignment builder gained a "Start owning
+  (turns on Spell Mastery)" section of feat + heightening checkboxes; they ride
+  the BQA1 code as `m`/`f`/`h`. `startAssignment` turns Spell Mastery ON and
+  `game.applyAssignmentGrants` grants them (re-applied in `afterLoad`, so they
+  survive a death-reset and ride Save/Load). A plain assignment with no
+  curriculum stays mastery-off (unchanged R64). (`r80-*` tests.) (M)
 - R53 command-puzzle encounters: a procedurally-placed family of five
   room-puzzles beaten by USING the right command (generator `addPuzzle`,
   guaranteed once on a floor-2+ dead end + chance extras): grep a beast's
@@ -461,8 +503,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 - Content (clean-room, MIT): entrance -> cellar -> armoury -> chamber main
   path (scrolls + treasure/sword/potion + statue combat), plus a hidden
   scriptorium branch (find/grep/cp/lock puzzle -> gem). (M)
-- Default `ll` alias (= `ls -alh`), seeded in the session and after reset;
-  players can still add their own with `alias`. (S)
+- Default `ll` alias (= `ls -lh`, was `ls -alh`), seeded in the session and after
+  reset; players can still add their own with `alias`. (S)
 - Players start with 10 HP; the potion is now a heal (10 -> 15) instead of a
   gate, and the statue's "drink first" check was dropped. (S)
 - All `scroll` files renamed to `scroll.txt` (manifest + banner / Getting

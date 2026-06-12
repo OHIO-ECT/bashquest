@@ -98,7 +98,13 @@ menu main`.
   `print` of `$0`/`$N`/`NR`/`NF`/strings), `xargs` (builds + runs a command
   from stdin words via `interpreter.runScriptContent`), and `diff` (LCS over the
   lines -> GNU "normal" format or `-u` unified); each has a `MAN_PAGES` entry and
-  is in the R65 coverage list. `hint` (R66) is a builtin. `su` (R24) prompts
+  is in the R65 coverage list. **R75 `less`/`more`:** a forward pager
+  (`coreutils.lessC`, registered as both names). In a script (`ctx.interactive`
+  false) or when the text fits one screen (PAGE = `$LINES` or 20) it dumps like
+  `cat`; interactively it shows a screenful then a reverse-video status line and
+  pages via `ctx.io.readKey` (Space/f/PageDown forward, Enter/j/Down a line, G to
+  end, q to quit). The transcript is append-only, so paging reveals text DOWNWARD
+  (the `more` model) - it does NOT repaint a fixed screen. `hint` (R66) is a builtin. `su` (R24) prompts
   for a password and switches `session.user`; `whoami` (R29) reports it;
   `spells`/`grimoire` (R30) show the spellbook. `groups` (R31) lists the
   player's guild memberships; `sudo` (R41) runs ONE command as root but only
@@ -160,9 +166,13 @@ menu main`.
     teaching message and the line does NOT run (status 2). `scanSpecials`
     detects `$()`/glob in raw words (single-quote-aware; `$(( ))` is arithmetic,
     free).
-  - **R42 flags** (grep `-i/-n/-v/-o/-c/-r/-E`, ls `-l/-a/-A/-R/-h`, find
+  - **R42 flags** (grep `-i/-n/-v/-o/-c/-r/-E`, ls `-a/-A/-R`, find
     `-type/-maxdepth/-exec`, sed `-i`) are gated in coreutils `gateFlags(ctx,
     cmd, args)` keyed on `ctx.interactive && session.gated && !state.hasHeighten`.
+    NOTE: `ls -l` and `ls -h` are FREE even in mastery (the basic long/human
+    listing that `ll` = `ls -lh` casts - user 2026-06-12); only `-a`/`-A` (reveal
+    hidden) and `-R` (recurse) stay earned, so hidden rooms + the `.shrine`
+    secret ending remain a bought power. The shop sells `Heighten ls -a` only.
   - **R30/R51 map-reveal SPELLS:** in mastery, an UNLEARNED `find`/`tree` runs an
     APPRENTICE form (not a refusal): `coreutils.spellApprentice(ctx, cmd)` (same
     `ctx.interactive && session.gated && !session.spells[cmd]` guard) makes find
@@ -423,7 +433,12 @@ menu main`.
   faster) and capped at `$MAXHP` (`restHeal`). History (Up/Down), Tab completion (R2:
   first word completes COMMAND names from builtins/coreutils/aliases/functions,
   hidden `bq-*` excluded; otherwise filenames), and `io.readLine()` which suspends a running
-  script for input. The live command line (`#bq-cli`) is the LAST child of the
+  script for input. **R75 `io.readKey(status)`** is the single-key sibling of
+  `readLine` (the `less`/`more` pager): it suspends on `awaitingKey`, draws an
+  optional reverse-video status line (`keyPromptEl`, removed when a key arrives),
+  and `onKeyDown` consumes ONE key with no echo. `terminal.sendKey(k)` feeds it
+  (used by real keystrokes AND the self-test to drive paging headlessly). The
+  live command line (`#bq-cli`) is the LAST child of the
   scrolling `#bq-output`, so the prompt + cursor sit at the end of the output
   flow like a real terminal; output is inserted with
   `cliEl.insertAdjacentHTML('beforebegin', ...)`. A transparent `<input>` over a
@@ -499,7 +514,13 @@ menu main`.
     knows find) / Scribe (knows grep/sed/tree/wc; in mastery also the pipe
     feat and grep:i). Picked on New Quest (`opts.cls` -> `current.cls`), applied in
     afterLoad AFTER the spell seed and hints init (so a death-reset re-applies
-    it), shown as `$CLASS` in `status`, persisted by Save/Load.
+    it), shown as `$CLASS` in `status`, persisted by Save/Load. **R78 Sysadmin:**
+    a FIFTH class locked behind a Totality win - `CLASSES.sysadmin.lockedUntil =
+    'totality'`, gated by `game.classUnlocked(key)` on `trophies().wins.totality`.
+    `applyClass` grants sudoer + chmod/chown/groups spells + 1 hint, and FALLS
+    BACK to Adventurer when a stale code/save selects it while locked. The New
+    Quest popdown renders a locked class disabled (`.bq-ng-locked`, "(win Totality
+    Mode to unlock)"); the Trophies modal advertises it.
   - **Death rules (`current.deathMode`: classic | merciful | hardcore):** picked
     on New Quest, branch in `game.reset()`. MERCIFUL (R49d) restores the last
     healthy snapshot - `snapVitals()` runs on every emit while HP > 0 (so the
@@ -540,6 +561,23 @@ menu main`.
     `session.assignment` SURVIVES the death-reset (state.reset leaves it; the
     reseed keeps the same dungeon) and rides Save/Load; any other new dungeon
     clears it.
+    - **R73 deeds:** an assignment req token can be a `deed:<key>`
+      (puzzle/forge/trap/relay/trial/win) instead of a command. `session.deeds`
+      (a sibling of `assignment` - survives death, rides Save/Load, cleared on a
+      new dungeon) is bumped by `game.recordDeed(key)`: the hidden `bq-deed`
+      builtin (from the generated puzzle/forge/relay scripts), the trap-disarm
+      tick (`trap`), `bq-victory` (`win`), and `bq-unlock` (`trial`).
+      `assignmentReport` grades `deed:*` tokens against `session.deeds` and
+      carries a friendly `label` (shown in `status` + the `[PASS]` report). The
+      builder's "Required deeds" grid feeds them through the same `req` array.
+    - **R80 mastery curriculum:** the builder's "Start owning (turns on Spell
+      Mastery)" section ticks feats (pipe/chain/...) and heightenings
+      (grep:i/...) the student STARTS with; they pack into the BQA1 code as
+      `m`/`f`/`h`. A curriculum forces `dec.mastery = true` in `startAssignment`,
+      and `game.applyAssignmentGrants()` (called from `startAssignment` AND
+      re-applied in `afterLoad`) turns mastery on + grants them, so they survive
+      a death-reset and ride Save/Load. No curriculum -> the R64 default (fair,
+      mastery off) is unchanged.
   - **R15 Save/Load (`game.saveState`/`loadState`):** `saveState()` serializes
     the WHOLE run - the mutated `vfs.getRoot()` tree PLUS env + session (spells,
     groups, feats, potions, bestiary, credentials, totality) PLUS cwd + the
@@ -628,14 +666,23 @@ menu main`.
   counts (alongside `vault|cache|strongroom|rift|arena|.shrine|crucible`).
   **R53 command-puzzle encounters:** `addPuzzle` (in the dead-end chain after
   the stalker; guaranteed once on a floor-2+ dead end, more by chance 0.08)
-  picks from a pool of five room-puzzles, each = a teaching scroll + a checker
-  script + a reward (`puzzleReward`: 35 XP + 30 gold): `puzzleGrep` (grep the
+  picks from a pool of room-puzzles, each = a teaching scroll + a checker
+  script + a reward (`puzzleReward`: 35 XP + 30 gold, AND `bq-deed puzzle` for
+  R73): `puzzleGrep` (grep the
   beast's weakness out of `lore`, answer at a read prompt), `puzzleHydra`
   (count the KINDS of head: `sort heads | uniq | wc -l` - `uniq` was added to
   coreutils for this), `puzzleChmod` (`chmod -x horror` then `./banish`, the
   checker is `[ -x horror ]`), `puzzleRev` (`rev keystone` -> speak the word to
   `./mirror-lock`), and `puzzleSed` (`sed -i` cleanses a corrupted litany;
-  EXCLUDED from Spell-Mastery delves where -i is shop-gated). Wrong answers
+  EXCLUDED from Spell-Mastery delves where -i is shop-gated). **R71** added five
+  read-and-answer puzzles via a shared `answerPuzzle(roomPath, data, scroll,
+  exe, answer, who, deedNote)` helper (data file + scroll + a `read ANS` checker):
+  `puzzleCut` (a sigil from a `|`-ledger), `puzzleAwk` (a `/regex/` column from a
+  `census` - the bounded awk supports `/re/`, NOT `$1=="x"`), `puzzleDiff` (the
+  forged word between two seals), `puzzleTac` (the last `logbook` entry),
+  `puzzleComm` (the name two sorted rosters share via `comm -12`). These need NO
+  pipe/redirect, so they are Spell-Mastery safe and sit in the BASE pool (only
+  `puzzleSed` is mastery-excluded). Wrong answers
   sting (-3 HP with a death check). **R60 crafting:** `addCrafting` (same
   chain, chance 0.05, guaranteed once) plants a `crucible` DIR + two reagent
   files + `./smelt`: `mv` both reagents into the crucible and smelt forges the
@@ -864,13 +911,13 @@ target's `webSocketDebuggerUrl`, and `Runtime.evaluate`
 `JSON.stringify(window.__selftest)` in a poll loop until it is non-null (the
 suite takes ~10s of real time; `--virtual-time-budget` does NOT apply over a
 live WS). A working `System.Net.WebSockets.ClientWebSocket` PowerShell driver
-returned `{"pass":true,"n":191,"fails":[]}` (the suite grew with each feature).
+returned `{"pass":true,"n":343,"fails":[]}` (the suite grew with each feature).
 
 **Canonical runners (just call these):**
 
 ```powershell
 # self-test (serves w:\tools on 8851, reads window.__selftest over CDP):
-w:\tools\bashquest\test\run-cdp.ps1        # -> SELFTEST: {"pass":true,"n":191,"fails":[]}
+w:\tools\bashquest\test\run-cdp.ps1        # -> SELFTEST: {"pass":true,"n":343,"fails":[]}
 # screenshot (Page.captureScreenshot over CDP; arg2 is a base64-wrapped setup
 # JS expression, so pass it as a PowerShell variable to dodge quoting):
 $js = '(async()=>{var g=window.bashquest; g.game.enterTotality(); await g.terminal.submit("cd /"); return true;})()'

@@ -188,10 +188,23 @@
     adventurer: { name: 'Adventurer', desc: 'the classic balance - dagger, leather, and your wits' },
     warrior:    { name: 'Warrior',    desc: 'starts tougher: +5 HP, +1 to hit, swinging a mace (2d4+1)' },
     rogue:      { name: 'Rogue',      desc: 'starts slipperier: +1 AC, +25 gold, +3 hints, knows  find' },
-    scribe:     { name: 'Scribe',     desc: 'starts learned: knows grep, sed, tree, wc (in Spell Mastery, also the Pipe and grep -i)' }
+    scribe:     { name: 'Scribe',     desc: 'starts learned: knows grep, sed, tree, wc (in Spell Mastery, also the Pipe and grep -i)' },
+    // R78: a marquee reward unlocked by winning Totality Mode - the keeper of the
+    // permission stack. Starts already in the sudoers file, knowing the perms
+    // trio, with an extra hint. Hidden from the New Quest picker until unlocked.
+    sysadmin:   { name: 'Sysadmin',   desc: 'master of the system: in the sudoers file, knows chmod, chown, groups, +1 hint', lockedUntil: 'totality' }
   };
+  // R78: a class with a lockedUntil ending is only selectable once that ending
+  // has been won (persisted in trophies). Everything else is always available.
+  function classUnlocked(key) {
+    var c = CLASSES[key]; if (!c) return false;
+    if (c.lockedUntil) return !!(trophies().wins[c.lockedUntil]);
+    return true;
+  }
   function applyClass() {
-    var key = current.cls || 'adventurer', S = NS.state.session, e = S.env;
+    var key = current.cls || 'adventurer';
+    if (!classUnlocked(key)) key = 'adventurer';       // R78: a locked class falls back (stale code/save)
+    var S = NS.state.session, e = S.env;
     e.CLASS = (CLASSES[key] || CLASSES.adventurer).name;
     if (key === 'warrior') {
       e.MAXHP = String((parseInt(e.MAXHP, 10) || 10) + 5);
@@ -206,6 +219,10 @@
     } else if (key === 'scribe') {
       if (S.spells) { S.spells.grep = true; S.spells.sed = true; S.spells.tree = true; S.spells.wc = true; }
       if (S.gated) { S.feats.pipe = true; S.heightenings['grep:i'] = true; }
+    } else if (key === 'sysadmin') {                   // R78: the Totality-Mode reward
+      if (S.spells) { S.spells.chmod = true; S.spells.chown = true; S.spells.groups = true; }
+      if (S.hints) S.hints.budget = (S.hints.budget || 0) + 1;
+      S.sudoer = true;                                 // already in the sudoers file
     }
   }
 
@@ -237,6 +254,7 @@
         var r = NS.vfs.resolve(a.room + '/' + a.trap.file, { followFinal: false });
         if (!r.ok || !NS.vfs.isExec(r.node)) {
           S.disarmedTraps[a.room] = true;
+          recordDeed('trap');                                        // R73
           clearAffliction(kind);
           if (NS.terminal) NS.terminal.write('\x1b[1;32mThe ' + a.trap.file + ' goes dark. The trap is disarmed!\x1b[0m\n');
           NS.state.emit();
@@ -317,32 +335,76 @@
   // student must demonstrate. session.assignment SURVIVES the death-reset (the
   // student keeps working); starting any other dungeon clears it. Grading reads
   // the session history (R65 machinery + the pipe/redirect concepts).
+  // R80: a mastery curriculum - feats/heightenings the student starts owning.
+  // Grants are stored ON the assignment so they re-apply on a death-reset
+  // (afterLoad) and ride Save/Load; calling this turns Spell Mastery on too.
+  function applyAssignmentGrants() {
+    var a = NS.state.session.assignment; if (!a) return;
+    if (a.mastery) { NS.state.session.gated = true; current.mastery = true; NS.state.session.env.MASTERY = '1'; }
+    var F = NS.state.session.feats || (NS.state.session.feats = {});
+    (a.feats || []).forEach(function (k) { F[k] = true; });
+    var H = NS.state.session.heightenings || (NS.state.session.heightenings = {});
+    (a.heightenings || []).forEach(function (k) { H[k] = true; });
+  }
   function startAssignment(a) {
     if (!a || !a.c) return false;
     var dec = NS.share.decode(a.c);
     if (!dec) return false;
-    dec.fair = true; dec.mastery = false;     // a level playing field, no gating in the way
+    // R80: a curriculum (any feat/heightening, or an explicit m flag) implies
+    // Spell Mastery is ON for the delve; otherwise it stays a level playing field.
+    var feats = (a.f || []).slice(), heights = (a.h || []).slice();
+    var curric = !!(a.m || feats.length || heights.length);
+    dec.fair = true; dec.mastery = curric;
     newRandom(dec);
     // grade only what the student types FROM HERE ON (history is session-wide)
     var from = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory().length : 0;
-    NS.state.session.assignment = { title: a.t || 'Assignment', req: (a.r || []).slice(), from: from };
+    NS.state.session.assignment = { title: a.t || 'Assignment', req: (a.r || []).slice(), from: from,
+      mastery: curric, feats: feats, heightenings: heights };
+    applyAssignmentGrants();                  // R80: grant the starting powers now
+    updateMasteryBadge(); NS.state.emit();
+    if (NS.terminal) NS.terminal.refreshPrompt();
+    if (NS.hud) NS.hud.render();
     NS.terminal.sys('\x1b[1mASSIGNMENT: ' + (a.t || 'Untitled') + '\x1b[0m');
-    NS.terminal.sys('Demonstrate: ' + (a.r || []).join(', ') + '.');
+    var rep = assignmentReport();
+    NS.terminal.sys('Demonstrate: ' + (rep ? rep.items.map(function (i) { return i.label || i.cmd; }).join(', ') : (a.r || []).join(', ')) + '.');
+    if (curric) {
+      var owned = feats.concat(heights);
+      NS.terminal.sys('\x1b[1;33mSpell Mastery is ON\x1b[0m for this assignment' +
+        (owned.length ? ', and you START owning: ' + owned.join(', ') + '.' : '.'));
+    }
     NS.terminal.sys('Progress shows in  ' + cmd('status') + ' ; hand in the file from the menu\'s  Download History .\n');
     return true;
   }
+  // R73: deeds - accomplishments (puzzles/feats) an assignment can require beyond
+  // bare command usage. The bq-* hooks fire at each; this records them so the
+  // Assignment builder can tick them in the same [PASS] report.
+  var DEED_LABELS = {
+    puzzle: 'solve a command puzzle', forge: 'forge a blade at a crucible',
+    trap: 'disarm a trap', relay: 'assemble the relay fragments',
+    trial: 'beat a trial guardian', win: 'win any ending'
+  };
+  function recordDeed(key) {
+    if (!key) return;
+    var d = NS.state.session.deeds || (NS.state.session.deeds = {});
+    d[key] = (d[key] || 0) + 1;
+    NS.state.emit();
+  }
+  function deedLabel(tok) { var k = tok.replace(/^deed:/, ''); return 'deed: ' + (DEED_LABELS[k] || k); }
+
   function assignmentReport() {
     var asg = NS.state.session.assignment; if (!asg) return null;
     var hist = (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [];
     var from = Math.min(asg.from || 0, hist.length);
     var used = usedCommandSet(from);
     var win = hist.slice(from);
+    var deeds = NS.state.session.deeds || {};
     function shown(tok) {
       if (tok === 'pipe') return win.some(function (l) { return l.charAt(0) !== '#' && l.indexOf('|') >= 0; });
       if (tok === 'redirect') return win.some(function (l) { return l.charAt(0) !== '#' && l.indexOf('>') >= 0; });
+      if (tok.indexOf('deed:') === 0) return !!deeds[tok.slice(5)];      // R73: an accomplishment
       return !!used[tok];
     }
-    var items = (asg.req || []).map(function (t) { return { cmd: t, ok: shown(t) }; });
+    var items = (asg.req || []).map(function (t) { return { cmd: t, label: (t.indexOf('deed:') === 0 ? deedLabel(t) : t), ok: shown(t) }; });
     return { title: asg.title, items: items, done: items.filter(function (i) { return i.ok; }).length, total: items.length };
   }
 
@@ -380,6 +442,7 @@
   function startTutorial() {
     current = { random: false, seed: 0, meta: null, code: null, diffName: 'Tutorial', hp: 0, users: null, mastery: false, tutorial: true };
     NS.vfs.seed(tutorialEntries());
+    NS.state.session.assignment = null; NS.state.session.deeds = {};   // R64/R73
     statsBegin();
     afterLoad(null, true);                       // fresh session + banner
     NS.state.session.tutorial = { step: 0 };     // set AFTER afterLoad (resetSession would clear it)
@@ -553,6 +616,7 @@
     NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
     applyClass();                        // R57: the chosen class shapes the fresh start
+    applyAssignmentGrants();             // R80: re-grant an assignment's starting curriculum (survives death)
     applyUnlocks();                      // R63: apply persisted unlockable perks
     updateCodeBox();
     updateMasteryBadge();
@@ -611,6 +675,7 @@
     current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false, cls: 'adventurer', deathMode: 'classic' };
     NS.vfs.seed(starterEntries);
     NS.state.session.assignment = null;   // R64: the starter is not an assignment
+    NS.state.session.deeds = {};          // R73: deeds are per-delve
     statsBegin();                 // R62: a fresh run
     afterLoad(null, true);
   }
@@ -647,6 +712,7 @@
       optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful' }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
+    NS.state.session.deeds = {};          // R73: deeds are per-delve
     statsBegin();                     // R62: a fresh run
     afterLoad(null, true);
   }
@@ -676,6 +742,7 @@
     s.env.HOME = gen.meta.home;
     var mh = parseInt(s.env.MAXHP, 10) || 10; s.env.HP = String(mh);   // full heal on crossing over
     s.hints = { used: 0, budget: 5, seen: {} }; s.dangerFloor = 0;   // R66/R55: fresh for TM
+    s.assignment = null; s.deeds = {};                              // R64/R73: a fresh NG+ run
     discovered = {};
     visit(gen.meta.homeRoom);
     NS.state.setCwd(gen.meta.homeRoom);      // drop at ~/entrance
@@ -720,7 +787,7 @@
     if (affl.length) ctx.io.write('  Afflicted: \x1b[1;31m' + affl.map(function (a) { return a.room ? a.label + ' (this room - disarm or flee!)' : a.label + ' (' + a.left + ' tick' + (a.left === 1 ? '' : 's') + ' left)'; }).join('; ') + '\x1b[0m\n');
     // R64: assignment progress.
     var rep = assignmentReport();
-    if (rep) ctx.io.write('  Assignment: ' + rep.title + ' - ' + rep.done + ' / ' + rep.total + ' demonstrated' + (rep.done < rep.total ? '   (missing: ' + rep.items.filter(function (i) { return !i.ok; }).map(function (i) { return i.cmd; }).join(' ') + ')' : '   \x1b[1;32mCOMPLETE\x1b[0m') + '\n');
+    if (rep) ctx.io.write('  Assignment: ' + rep.title + ' - ' + rep.done + ' / ' + rep.total + ' demonstrated' + (rep.done < rep.total ? '   (missing: ' + rep.items.filter(function (i) { return !i.ok; }).map(function (i) { return i.label || i.cmd; }).join(', ') + ')' : '   \x1b[1;32mCOMPLETE\x1b[0m') + '\n');
     if (current.random) {
       ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
       if ((current.deathMode || 'classic') !== 'classic') ctx.io.write('  Death:     ' + current.deathMode + '\n');
@@ -825,6 +892,7 @@
       hints: s.hints || { used: 0, budget: 5, seen: {} }, dangerFloor: s.dangerFloor || 0,   // R66 + R55
       cls: current.cls || 'adventurer', deathMode: current.deathMode || 'classic',           // R57 + death rules
       assignment: s.assignment || null,                                                      // R64
+      deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
     };
@@ -883,6 +951,7 @@
       s.gated = !!save.gated; s.feats = save.feats || {}; s.heightenings = save.heightenings || {}; s.sudoer = !!save.sudoer;
       s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
       s.assignment = save.assignment || null;                         // R64: the assignment rides the save
+      s.deeds = save.deeds || {};                                     // R73: deeds ride the save
       current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
       current.deathMode = save.deathMode || 'classic';
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
@@ -968,7 +1037,7 @@
   var COVERAGE_CMDS = ['ls', 'cd', 'pwd', 'cat', 'echo', 'printf', 'cp', 'mv', 'rm', 'mkdir', 'touch', 'ln',
     'chmod', 'chown', 'chgrp', 'grep', 'sed', 'cut', 'find', 'tree', 'sort', 'wc', 'head', 'tail',
     'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups',
-    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff', 'uniq'];   // R56 + R53
+    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff', 'uniq', 'less'];   // R56 + R53 + R75
   function coverageChecklist() {                 // only the commands this build actually has
     var have = {};
     if (NS.builtins) for (var k in NS.builtins.table) have[k] = true;
@@ -1030,10 +1099,12 @@
     startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive,   // R67
     listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
+    classUnlocked: classUnlocked,                                                   // R78: gated on a trophy
     deathMode: function () { return current.deathMode || 'classic'; },              // death rules
     afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
     castScroll: castScroll,                                                          // R58
-    startAssignment: startAssignment, assignmentReport: assignmentReport             // R64
+    startAssignment: startAssignment, assignmentReport: assignmentReport,            // R64
+    recordDeed: recordDeed                                                           // R73: feat/puzzle deeds
   };
 
   // R62/R70: one state listener drives damage-tracking + sound triggers.

@@ -306,14 +306,100 @@
     // end; more appear by chance. The sed puzzle is left out of Spell-Mastery
     // delves (its -i switch is shop-gated there).
     function addPuzzle(roomPath, floor, total) {
-      var pool = [puzzleGrep, puzzleHydra, puzzleChmod, puzzleRev];
+      // R71: the read-and-answer puzzles (cut/awk/diff/tac/comm) need no pipe or
+      // redirect, so they are Spell-Mastery-safe and join the base pool. The sed
+      // puzzle edits in place (-i is shop-gated in mastery) so it is left out there.
+      var pool = [puzzleGrep, puzzleHydra, puzzleChmod, puzzleRev,
+        puzzleCut, puzzleAwk, puzzleDiff, puzzleTac, puzzleComm];
       if (!opts.mastery) pool.push(puzzleSed);
       rng.pick(pool)(roomPath, floor, total);
+    }
+    // The read-and-answer family share a shape: a teaching scroll, a data file,
+    // and a `read ANS` checker that pays puzzleReward (which records the `puzzle`
+    // deed, R73) on the right answer and stings on a wrong one.
+    function answerPuzzle(roomPath, data, scroll, exeName, answer, who, deedNote) {
+      for (var k in data) file(roomPath + '/' + k, data[k]);
+      file(roomPath + '/scroll.txt', scroll);
+      exe(roomPath + '/' + exeName, '#!/bin/bash\n' +
+        'echo -n "Your answer: "\nread ANS\n' +
+        'if [ "$ANS" = "' + answer + '" ]; then\n' +
+        '  echo -e "' + hi('Correct. The way opens.') + '"\n' +
+        puzzleReward(deedNote) +
+        '  rm -f "$0"\nelse\n' + puzzleSting(who) + 'fi\n');
+    }
+    // R71: cut a sigil from a |-delimited ledger.
+    function puzzleCut(roomPath) {
+      var names = rng.shuffle(['warden', 'smith', 'herald', 'vintner', 'mason', 'cooper']).slice(0, 5);
+      var sigils = rng.shuffle(['ash-fork', 'red-key', 'bone-coin', 'glass-eye', 'tin-star', 'salt-ring']).slice(0, 5);
+      var wi = rng.int(5), who = names[wi], sigil = sigils[wi], rows = [];
+      for (var i = 0; i < 5; i++) rows.push((i + 1) + '|' + names[i] + '|' + sigils[i]);
+      answerPuzzle(roomPath, { ledger: rows.join('\n') + '\n' },
+        'A TOLL-WRAITH guards the arch, a ledger in its skeletal hand.\n\n' +
+        'It passes you only for the SIGIL of the ' + who + '. The  ledger  lists each\n' +
+        'name with its sigil - three fields split by  |  :\n\n' +
+        '    ' + hi("cut -d'|' -f2,3 ledger") + '   (or just  ' + hi('grep ' + who + ' ledger') + ' )\n\n' +
+        'Then pay the toll:  ' + hi('./toll-wraith') + '\n',
+        'toll-wraith', sigil, 'wraith', '(cut: slice the field you need.)');
+    }
+    // R71: read a column with awk (regex pattern, the bounded awk supports /re/).
+    function puzzleAwk(roomPath) {
+      var names = rng.shuffle(['Bram', 'Odo', 'Pell', 'Mab', 'Wren', 'Tace', 'Sims']).slice(0, 5);
+      var ranks = rng.shuffle(['CAPTAIN', 'SCOUT', 'COOK', 'HEALER', 'PORTER', 'MARSHAL']).slice(0, 5);
+      var posts = rng.shuffle(['gate', 'well', 'crypt', 'tower', 'larder', 'bridge']).slice(0, 5);
+      var wi = rng.int(5), want = ranks[wi], answer = names[wi], rows = [];
+      for (var i = 0; i < 5; i++) rows.push(ranks[i] + ' ' + names[i] + ' ' + posts[i]);
+      answerPuzzle(roomPath, { census: rng.shuffle(rows).join('\n') + '\n' },
+        'A ROLL-CALLER bars the stair, demanding the watch roster be read aloud.\n\n' +
+        'Name the guard whose rank is ' + want + '. The  census  has three columns -\n' +
+        'rank, name, post - so pluck the name from the matching line:\n\n' +
+        '    ' + hi("awk '/" + want + "/{print $2}' census") + '\n\n' +
+        'Then answer it:  ' + hi('./roll-caller') + '\n',
+        'roll-caller', answer, 'roll-caller', '(awk: pull any column you like.)');
+    }
+    // R71: diff two near-identical seals to find the forged word.
+    function puzzleDiff(roomPath) {
+      var words = rng.shuffle(['oath', 'crown', 'river', 'shield', 'candle', 'raven', 'anchor']).slice(0, 5);
+      var forged = rng.pick(['cipher', 'wraith', 'gallows', 'ember', 'thorn']);
+      var fi = rng.int(5), copy = words.slice(); copy[fi] = forged;
+      answerPuzzle(roomPath, { 'seal-true': words.join('\n') + '\n', 'seal-forged': copy.join('\n') + '\n' },
+        'A GHOST-NOTARY hovers over two near-identical seals, one a FORGERY.\n\n' +
+        'Find the single word the forger changed - set them side by side:\n\n' +
+        '    ' + hi('diff seal-true seal-forged') + '\n\n' +
+        'The line marked  >  is the forgery. Name that word:  ' + hi('./ghost-notary') + '\n',
+        'ghost-notary', forged, 'notary', '(diff: spot the one changed line.)');
+    }
+    // R71: tac/tail to read the LAST entry of a logbook.
+    function puzzleTac(roomPath) {
+      var bane = rng.pick(['nightshade', 'quicklime', 'wolfsbane', 'coldiron', 'starwater', 'silverdust']);
+      var entries = rng.shuffle(['The beast shrugged off our spears.', 'Fire only angered it.',
+        'It fears neither steel nor flame.', 'We lost two more at the ford.', 'The old maps were wrong.']).slice(0, 4);
+      entries.push('LAST ENTRY - its one bane is ' + bane + '.');
+      answerPuzzle(roomPath, { logbook: entries.join('\n') + '\n' },
+        'A REVENANT SCRIBE clutches a logbook; its FINAL entry holds the key.\n\n' +
+        'The bane it names is in the LAST line - read the log bottom-up:\n\n' +
+        '    ' + hi('tac logbook') + '   (or  ' + hi('tail -n 1 logbook') + ' )\n\n' +
+        'Then speak the bane:  ' + hi('./revenant-scribe') + '\n',
+        'revenant-scribe', bane, 'revenant', '(tac / tail: read the end first.)');
+    }
+    // R71: comm -12 to find the one name two sorted rosters share.
+    function puzzleComm(roomPath) {
+      var pool = rng.shuffle(['ash', 'bell', 'cairn', 'dusk', 'elm', 'fen', 'gale', 'holly', 'iron', 'jet']);
+      var shared = pool[0];
+      var listA = [shared].concat(pool.slice(1, 4)).sort();
+      var listB = [shared].concat(pool.slice(4, 7)).sort();
+      answerPuzzle(roomPath, { 'west-roster': listA.join('\n') + '\n', 'east-roster': listB.join('\n') + '\n' },
+        'TWO SPECTRAL WARDENS bar the way, each holding a roster of the dead.\n\n' +
+        'Only the name on BOTH rosters may pass. The lists are sorted - find the\n' +
+        'name they share:\n\n' +
+        '    ' + hi('comm -12 west-roster east-roster') + '\n\n' +
+        'Then give the shared name:  ' + hi('./spectral-wardens') + '\n',
+        'spectral-wardens', shared, 'wardens', '(comm -12: the names two lists share.)');
     }
     function puzzleReward(deed) {
       return '  bq-xp 35\n' +
         '  let GOLD=GOLD+30\n' +
         '  export GOLD\n' +
+        '  bq-deed puzzle\n' +                          // R73: an assignment can require solving a puzzle
         '  echo "Its hoard clatters down: 30 gold. (Total: $GOLD gp.)  ' + deed + '"\n';
     }
     function puzzleSting(who) {
@@ -429,6 +515,8 @@
         '  bq-equip weapon starforged-blade 3 6 2 1\n' +
         '  export I="starforged-blade,$I"\n' +
         '  bq-xp 30\n' +
+        '  bq-deed forge\n' +                           // R73: an assignment can require forging a blade
+
         '  rm -f crucible/iron-shard\n  rm -f crucible/dragon-ember\n  rm -f "$0"\n' +
         'else\n' +
         '  echo "The crucible sits cold. It wants BOTH reagents placed within:"\n' +
@@ -1090,6 +1178,7 @@
       '    echo "The fragments lock together and the relay blazes white."\n' +
       '    echo "A ' + reward + ' drops from the dish into your hand."\n' +
       '    export I="' + reward + ',$I"\n' +
+      '    bq-deed relay\n' +                            // R73: an assignment can require the relay
       '    ;;\n' +
       '  *)\n' +
       '    echo "The relay rejects the payload -- the fingerprint is wrong."\n' +

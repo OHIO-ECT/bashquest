@@ -180,7 +180,7 @@
     if (rep) {
       lines.push('');
       lines.push('# ASSIGNMENT: ' + rep.title);
-      rep.items.forEach(function (it) { lines.push('# [' + (it.ok ? 'PASS' : '    ') + '] ' + it.cmd); });
+      rep.items.forEach(function (it) { lines.push('# [' + (it.ok ? 'PASS' : '    ') + '] ' + (it.label || it.cmd)); });
       lines.push('# Result: ' + rep.done + ' / ' + rep.total + ' demonstrated' + (rep.done >= rep.total && rep.total > 0 ? ' - COMPLETE' : ''));
     }
     return lines.join('\n') + '\n';
@@ -523,8 +523,12 @@
       '<div class="bq-ng-death" id="bq-ng-class" hidden>',
       Object.keys(NS.game.CLASSES || {}).map(function (k) {
         var c = NS.game.CLASSES[k];
-        return '<label class="bq-ng-row"><input type="radio" name="bq-ng-cls" value="' + k + '"' +
-          (k === 'adventurer' ? ' checked' : '') + '> <b>' + c.name + '</b> - ' + c.desc + '</label>';
+        // R78: a class locked behind a trophy is shown disabled with a hint
+        // until the player has won that ending.
+        var locked = (NS.game.classUnlocked && !NS.game.classUnlocked(k));
+        return '<label class="bq-ng-row' + (locked ? ' bq-ng-locked' : '') + '"><input type="radio" name="bq-ng-cls" value="' + k + '"' +
+          (k === 'adventurer' ? ' checked' : '') + (locked ? ' disabled' : '') + '> <b>' + c.name + '</b> - ' + c.desc +
+          (locked ? ' <i>(win Totality Mode to unlock)</i>' : '') + '</label>';
       }).join(''),
       '</div>',
       // Death rules: a popdown, collapsed by default (Merciful is the default rule)
@@ -630,8 +634,12 @@
     var lv = NS.share.level(opts.preset || 'normal') || NS.share.level('normal');
     var seed = (opts.seed != null) ? (opts.seed >>> 0) : (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
     var advCode = NS.share.encode({ seed: seed, preset: lv.key, depth: lv.depth, dmgScale: lv.dmgScale, hp: lv.hp });
-    return NS.util.gzipB64(JSON.stringify({ v: 1, t: opts.title || '', c: advCode, r: opts.req || [] }))
-      .then(function (c) { return 'BQA1.' + c; });
+    var payload = { v: 1, t: opts.title || '', c: advCode, r: opts.req || [] };
+    // R80: a mastery curriculum - feats/heightenings the student STARTS owning.
+    // Any selection implies Spell Mastery is ON for the delve (the point of it).
+    var feats = opts.feats || [], heights = opts.heightenings || [];
+    if (feats.length || heights.length) { payload.m = 1; payload.f = feats; payload.h = heights; }
+    return NS.util.gzipB64(JSON.stringify(payload)).then(function (c) { return 'BQA1.' + c; });
   }
   function parseAssignment(code) {
     code = String(code || '').trim();
@@ -641,12 +649,25 @@
       return (o && o.c && NS.share.decode(o.c)) ? o : null;
     }).catch(function () { return null; });
   }
+  // R73 deeds (accomplishments) and R80 curriculum (starting feats/heightenings).
+  var ASG_DEEDS = [['deed:puzzle', 'solve a command puzzle'], ['deed:forge', 'forge a blade'],
+    ['deed:trap', 'disarm a trap'], ['deed:relay', 'assemble the relay'],
+    ['deed:trial', 'beat a trial guardian'], ['deed:win', 'win any ending']];
+  var ASG_FEATS = [['pipe', 'Pipe  |'], ['chain', 'Chaining  && ||'], ['redirect', 'Redirection  > >> <'],
+    ['cmdsub', 'Command sub  $( )'], ['glob', 'Globbing  * ?']];
+  var ASG_HEIGHTEN = [['grep:i', 'grep -i'], ['grep:n', 'grep -n'], ['grep:v', 'grep -v'],
+    ['ls:a', 'ls -a'], ['find:type', 'find -type'], ['sed:i', 'sed -i']];   // ls -l is free now; -a still earned
   function assignmentHtml() {
     var cmds = (NS.game && NS.game.commandCoverage) ? NS.game.commandCoverage() : { used: [], unused: [] };
     var all = cmds.used.concat(cmds.unused).sort().concat(['pipe', 'redirect']);
     var boxes = all.map(function (c) {
       return '<label class="bq-asg-cmd"><input type="checkbox" name="bq-asg-req" value="' + c + '"> ' + c + '</label>';
     }).join('');
+    function pairBoxes(list, group) {
+      return list.map(function (p) {
+        return '<label class="bq-asg-cmd"><input type="checkbox" name="' + group + '" value="' + p[0] + '"> ' + NS.util.escapeHtml(p[1]) + '</label>';
+      }).join('');
+    }
     var presets = NS.share.LEVELS.map(function (lv) {
       return '<option value="' + lv.key + '"' + (lv.key === 'normal' ? ' selected' : '') + '>' + lv.name + '</option>';
     }).join('');
@@ -664,6 +685,12 @@
       '<label>Title <input id="bq-asg-title" type="text" maxlength="48" placeholder="Lab 3: pipes and grep" spellcheck="false"></label> ',
       '<label>Difficulty <select id="bq-asg-preset">', presets, '</select></label>',
       '<div class="bq-asg-grid">', boxes, '</div>',
+      // R73: deeds - accomplishments beyond typing a command.
+      '<h4 class="bq-asg-sub">Required deeds</h4>',
+      '<div class="bq-asg-grid">', pairBoxes(ASG_DEEDS, 'bq-asg-req'), '</div>',
+      // R80: starting curriculum - any pick turns Spell Mastery ON and grants it.
+      '<h4 class="bq-asg-sub">Start owning (turns on Spell Mastery)</h4>',
+      '<div class="bq-asg-grid">', pairBoxes(ASG_FEATS, 'bq-asg-feat'), pairBoxes(ASG_HEIGHTEN, 'bq-asg-height'), '</div>',
       '<div class="bq-modal-actions"><button data-act="asg-create">Create Assignment Code</button></div>',
       '<div id="bq-asg-out" hidden><span class="bq-code-wrap">',
         '<input id="bq-asg-out-field" class="bq-code-field" type="text" readonly spellcheck="false" aria-label="Assignment code">',
@@ -683,10 +710,10 @@
   function doCreateAssignment() {
     var title = ($('bq-asg-title') && $('bq-asg-title').value) || '';
     var preset = ($('bq-asg-preset') && $('bq-asg-preset').value) || 'normal';
-    var req = [];
-    var checks = document.querySelectorAll('input[name="bq-asg-req"]:checked');
-    for (var i = 0; i < checks.length; i++) req.push(checks[i].value);
-    buildAssignment({ title: title, preset: preset, req: req }).then(function (code) {
+    function picked(group) { var r = [], c = document.querySelectorAll('input[name="' + group + '"]:checked'); for (var i = 0; i < c.length; i++) r.push(c[i].value); return r; }
+    var req = picked('bq-asg-req');                 // commands + pipe/redirect + R73 deeds
+    var feats = picked('bq-asg-feat'), heights = picked('bq-asg-height');   // R80 curriculum
+    buildAssignment({ title: title, preset: preset, req: req, feats: feats, heightenings: heights }).then(function (code) {
       var out = $('bq-asg-out'), fld = $('bq-asg-out-field');
       if (fld) fld.value = code;
       if (out) out.hidden = false;
@@ -711,12 +738,20 @@
     var perksHtml = perks.length
       ? '<ul class="bq-about-list">' + perks.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>'
       : '<p class="bq-troph-none">No perks unlocked yet. Each ending you win grants a lasting head start.</p>';
+    // R78: the Sysadmin class is a marquee reward for winning Totality Mode.
+    var sysOn = !!(t.wins && t.wins.totality);
+    var classHtml = '<p class="' + (sysOn ? 'bq-about-list' : 'bq-troph-none') + '">' +
+      (sysOn
+        ? '&#10004; <b>Sysadmin</b> class unlocked - pick it on New Quest. In the sudoers file, knows chmod / chown / groups, +1 hint.'
+        : '&#128274; <b>Sysadmin</b> class - locked. Win <b>The Sword of Root</b> (Totality Mode) to add it to the New Quest class picker.') +
+      '</p>';
     return [
       '<p>Wins are remembered between sessions (on this browser) and grant a lasting head start on every new delve.</p>',
       '<h3>Endings Won  (' + (t.total || 0) + ' total)</h3>',
       '<table class="bq-bestiary"><tbody>' + endRows + '</tbody></table>',
       '<h3>Badges</h3>', badgesHtml,
       '<h3>Perks Unlocked</h3>', perksHtml,
+      '<h3>Class Unlocks</h3>', classHtml,
       '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'
     ].join('');
   }

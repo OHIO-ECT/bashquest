@@ -43,15 +43,19 @@
   var HEIGHTEN = {
     grep: { short: { i: 1, n: 1, v: 1, o: 1, c: 1, r: 1, E: 1 },
             long: { 'ignore-case': 'i', 'line-number': 'n', 'invert-match': 'v', 'only-matching': 'o', count: 'c', recursive: 'r', 'extended-regexp': 'E' } },
-    ls:   { short: { l: 1, a: 1, A: 1, R: 1, h: 1 },
-            long: { all: 'a', 'almost-all': 'A', 'human-readable': 'h', recursive: 'R' } },
+    // -l (long) and -h (human sizes) are FREE even in mastery (the basic "look
+    // in detail" that `ll` = `ls -lh` casts); only -a/-A (reveal hidden) and -R
+    // (recurse the tree) stay earned, so hidden rooms + the secret ending remain
+    // a bought power. (user 2026-06-12)
+    ls:   { short: { a: 1, A: 1, R: 1 },
+            long: { all: 'a', 'almost-all': 'A', recursive: 'R' } },
     find: { token: { '-type': 'type', '-maxdepth': 'maxdepth', '-mindepth': 'mindepth', '-exec': 'exec' } },
     sed:  { short: { i: 1 }, long: { 'in-place': 'i' } }
   };
   var HEIGHTEN_DESC = {
     'grep:i': 'ignore case', 'grep:n': 'number the lines', 'grep:v': 'invert the match', 'grep:o': 'print only the match',
     'grep:c': 'count matches', 'grep:r': 'search recursively', 'grep:E': 'extended regexp',
-    'ls:l': 'the long listing', 'ls:a': 'show hidden things', 'ls:A': 'show hidden (no . / ..)', 'ls:R': 'recurse into rooms', 'ls:h': 'human-readable sizes',
+    'ls:a': 'show hidden things', 'ls:A': 'show hidden (no . / ..)', 'ls:R': 'recurse into rooms',
     'find:type': 'filter by type', 'find:maxdepth': 'limit depth', 'find:mindepth': 'skip shallow', 'find:exec': 'run a command on each hit',
     'sed:i': 'edit the file in place'
   };
@@ -762,7 +766,11 @@
     hint:     ['ask the dungeon for guidance',
                'Reads this room\'s hint breadcrumb if there is one, otherwise gives a general nudge. Each hint spends from a limited per-delve budget shown by status (reading a hint scroll with cat hint counts too), so lean on your own wits when you can.'],
     man:      ['consult this very manual',
-               'man <command> prints a short page for any command taught in these catacombs, e.g. man grep. No pager, no SEE ALSO, no apologies.']
+               'man <command> prints a short page for any command taught in these catacombs, e.g. man grep. No pager, no SEE ALSO, no apologies.'],
+    less:     ['read a long scroll a page at a time',
+               'less scroll.txt shows a long text one screenful at a time so it does not all rush past. Space pages forward, Enter creeps a line, G leaps to the end, and q closes it. Pipe into it too: tree | less. (more is the same spell.)'],
+    more:     ['read a long scroll a page at a time',
+               'more is less the elder: it pages a long text forward a screenful at a time. Space for the next page, Enter for the next line, q to quit. See man less for the fuller tale.']
   };
   function manWrap(s) {
     var words = s.split(/\s+/), lines = [], cur = '';
@@ -830,6 +838,40 @@
     if (!r.ok) { out(ctx, p + ': cannot open\n'); return 1; }
     out(ctx, p + ': ' + (NS.vfs.isDir(r.node) ? 'directory' : NS.vfs.isLink(r.node) ? 'symbolic link' : NS.vfs.isExec(r.node) ? 'a bash script, ASCII text executable' : 'ASCII text') + '\n');
     return 0;
+  }
+
+  // ── R75: less / more - a forward pager ───────────────────────────────────
+  // Typed at the prompt (less file, or  cat ... | less ), long text pages a
+  // screenful at a time: Space / f / PageDown = next page, Enter / j / Down =
+  // one line, G = to the end, q = quit. In a script (ctx.interactive false) or
+  // when there is no key channel, it just dumps the text like cat - so scripts
+  // never hang. Because the transcript is append-only, paging reveals MORE text
+  // downward (the `more` model); the pane's own scrollback handles looking back.
+  async function lessC(ctx, args) {
+    var pf = parseFlags(args), src = inputText(ctx, pf.rest);
+    var text = src.text || '';
+    if (!ctx.interactive || !ctx.io || !ctx.io.readKey) { out(ctx, text); return 0; }   // scripts / pipes: dump like cat
+    var all = text.replace(/\n$/, '').split('\n');
+    var PAGE = Math.max(4, parseInt(NS.state.session.env.LINES, 10) || 20);
+    if (all.length <= PAGE) { out(ctx, text); return 0; }            // fits on one screen
+    out(ctx, all.slice(0, PAGE).join('\n') + '\n');
+    var top = PAGE;
+    while (true) {
+      var atEnd = top >= all.length;
+      var pct = Math.min(100, Math.round(top / all.length * 100));
+      var status = atEnd ? '(END)  press q' : 'less  ' + pct + '%   Space=page  Enter=line  q=quit';
+      var k = await ctx.io.readKey(' ' + status + ' ');
+      if (k === 'q' || k === 'Q' || k === 'Escape') { out(ctx, '\n'); return 0; }
+      if (atEnd) { if (k === ' ' || k === 'Enter') { out(ctx, '\n'); return 0; } continue; }
+      if (k === ' ' || k === 'f' || k === 'F' || k === 'PageDown') {
+        out(ctx, all.slice(top, top + PAGE).join('\n') + '\n'); top = Math.min(all.length, top + PAGE);
+      } else if (k === 'Enter' || k === 'j' || k === 'ArrowDown') {
+        out(ctx, all[top] + '\n'); top = Math.min(all.length, top + 1);
+      } else if (k === 'G') {
+        out(ctx, all.slice(top).join('\n') + '\n'); top = all.length;
+      }
+      // any other key: redraw the status and keep waiting
+    }
   }
 
   // ── R56: more text tools to teach ────────────────────────────────────────
@@ -1125,7 +1167,8 @@
     find: find, tree: tree, base64: base64C, sha256sum: sha256sum,
     sleep: sleepC, man: man, file: fileC, chgrp: chgrpC,
     rev: revC, tac: tacC, nl: nlC, fold: foldC, paste: pasteC, comm: commC, tr: trC, awk: awkC, xargs: xargsC, diff: diffC,   // R56
-    uniq: uniqC   // R53/R56
+    uniq: uniqC,   // R53/R56
+    less: lessC, more: lessC   // R75: a forward pager (more is the same engine)
   };
 
   NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };

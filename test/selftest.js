@@ -51,7 +51,7 @@
     check('scroll-colorized', entSc.ok && /\x1b\[1;33mls\x1b\[0m/.test(entSc.content) && entSc.content.indexOf('`') < 0);
 
     // default `ll` alias (= ls -alh) is present from the start
-    check('ll-registered', S.session.aliases.ll === 'ls -alh');
+    check('ll-registered', S.session.aliases.ll === 'ls -lh');
     await T.submit('ll');
     check('ll-lists', /scroll/.test(outText()) && /cellar/.test(outText()));
 
@@ -240,7 +240,7 @@
     check('reset-cleared-I', (S.session.env.I || '') === '');
     check('reset-cleared-probe', !S.session.env.PROBE);
     check('reset-hp-10', S.session.env.HP === '10');
-    check('ll-survives-reset', S.session.aliases.ll === 'ls -alh');
+    check('ll-survives-reset', S.session.aliases.ll === 'ls -lh');
 
     // ── R18: procedurally-generated random dungeon ──────────────────────
     var gA = NS.generator.generate(99, { depth: 5 });
@@ -588,11 +588,17 @@
 
     // potion arithmetic regression: `let HP=HP+(-5)` parens broke the `let`,
     // leaving HP unchanged. A healing potion must actually move HP now.
-    var gp = NS.generator.generate(123, { depth: 9, branch: 0.5 });
-    var heal = gp.entries.filter(function (e) { return /-potion$/.test(e.path) && /let HP=HP\+/.test(e.content || ''); })[0];
+    // Search a spread of seeds for one that plants a healing potion (the exact
+    // seed shifts whenever the generator's RNG draws change, e.g. a new puzzle).
+    var heal = null, healSeed = 123;
+    for (var phs = 123; phs < 170 && !heal; phs++) {
+      heal = NS.generator.generate(phs, { depth: 9, branch: 0.5 }).entries
+        .filter(function (e) { return /-potion$/.test(e.path) && /let HP=HP\+/.test(e.content || ''); })[0];
+      if (heal) healSeed = phs;
+    }
     check('potion-heal-exists', !!heal);
     if (heal) {
-      NS.game.newRandom({ seed: 123, depth: 9, branch: 0.5 });
+      NS.game.newRandom({ seed: healSeed, depth: 9, branch: 0.5 });
       await delay(20);
       var proom = heal.path.slice(0, heal.path.lastIndexOf('/'));
       await T.submit('cd ' + proom);
@@ -601,7 +607,7 @@
       await delay(30); await T.submit('y'); await pp.catch(function () {});
       check('potion-heals-hp', S.hp() > 10);
       // R41: the same potion can instead be POCKETED (effect hidden) then drunk later
-      NS.game.newRandom({ seed: 123, depth: 9, branch: 0.5 });
+      NS.game.newRandom({ seed: healSeed, depth: 9, branch: 0.5 });
       await delay(20);
       await T.submit('cd ' + proom); await T.submit('export HP=10');
       var pname = heal.path.slice(heal.path.lastIndexOf('/') + 1);
@@ -800,6 +806,10 @@
     check('gate-pipe-blocked', /metamagic feat/.test(gPipe) && !/\b1\b/.test(gPipe.replace(/echo hi \| wc -l/, '')));
     var gLsa = await seg('ls -a');
     check('gate-flag-blocked', /heightening for/.test(gLsa) && !/scroll\.txt/.test(gLsa.replace(/ls -a/, '')));
+    // the long/human listing is FREE even in mastery (ll = ls -lh, ls -l); only
+    // -a (reveal hidden) stays earned. Nothing bought yet, so these must work.
+    var mLl = await seg('ll'); var mLsl = await seg('ls -l');
+    check('ll-free-in-mastery', !/heightening for/.test(mLl) && /scroll|shop/.test(mLl) && !/heightening for/.test(mLsl));
     await T.submit('export GOLD=50');                     // afford a flask below
     var bShop = outText().length;
     var shopP2 = T.submit('./shop'); await delay(20);
@@ -1339,6 +1349,84 @@
     await T.submit('$SHELL'); await delay(20);
     check('death-hardcore', NS.game.isRandom() && NS.game.code() !== hcBefore &&
       (parseInt(S.session.env.GOLD, 10) || 0) === 0 && /HARDCORE/.test(outText()));
+
+    // ── R75: less / more pager ────────────────────────────────────────────
+    // less + more are registered and in the coverage list; a short text dumps,
+    // a long one pages (Space reveals the next screen, q quits), driven headless
+    // by terminal.sendKey.
+    var covL = NS.game.commandCoverage();
+    check('r75-registered', !!NS.coreutils.table.less && !!NS.coreutils.table.more &&
+      covL.used.concat(covL.unused).indexOf('less') >= 0);
+    var cwdL = S.session.cwd;
+    var bigLines = []; for (var bi = 1; bi <= 30; bi++) bigLines.push('PGLINE-' + bi);
+    V.writeFile(cwdL + '/bigscroll', bigLines.join('\n') + '\n', { exec: false });
+    var lessStart = outText().length;
+    var lp = T.submit('less bigscroll'); await delay(50);
+    // page 1 only (PAGE=20): lines 1..20 shown, 21..30 still hidden. (No leading
+    // \b on PGLINE-1: outText glues the echo line onto the first page line.)
+    var firstPage = outText().slice(lessStart);
+    check('r75-first-page', /PGLINE-1\n/.test(firstPage) && /PGLINE-20\b/.test(firstPage) && !/PGLINE-21\b/.test(firstPage));
+    T.sendKey(' '); await delay(30);                         // page forward -> reveal 21..30
+    T.sendKey('q'); await delay(30);                         // quit the pager
+    await lp.catch(function () {});
+    var lessAll = outText().slice(lessStart);
+    check('r75-advances', /PGLINE-21\b/.test(lessAll) && /PGLINE-30\b/.test(lessAll));
+
+    // ── R78: Sysadmin class, unlocked by a Totality win ───────────────────
+    if (NS.game.clearTrophies) NS.game.clearTrophies();
+    check('r78-locked', NS.game.classUnlocked('adventurer') && !NS.game.classUnlocked('sysadmin'));
+    NS.game.recordVictory('totality', []);
+    check('r78-unlocks', NS.game.classUnlocked('sysadmin'));
+    NS.game.newRandom({ seed: 5, preset: 'normal', cls: 'sysadmin' }); await delay(20);
+    check('r78-applies', S.session.env.CLASS === 'Sysadmin' && S.session.sudoer === true &&
+      !!S.session.spells.chmod && !!S.session.spells.chown && !!S.session.spells.groups);
+    if (NS.game.clearTrophies) NS.game.clearTrophies();
+    NS.game.newRandom({ seed: 5, preset: 'normal', cls: 'sysadmin' }); await delay(20);   // now locked -> falls back
+    check('r78-fallback', S.session.env.CLASS === 'Adventurer');
+
+    // ── R73: assignment deeds ─────────────────────────────────────────────
+    var asgD = await NS.menu.parseAssignment(await NS.menu.buildAssignment({ title: 'Deeds', preset: 'casual', req: ['ls', 'deed:puzzle'] }));
+    check('r73-builds', !!asgD && asgD.r.indexOf('deed:puzzle') >= 0);
+    NS.game.startAssignment(asgD); await delay(20);
+    await T.submit('ls');
+    var repD0 = NS.game.assignmentReport();
+    check('r73-deed-pending', repD0.items.some(function (i) { return i.cmd === 'deed:puzzle' && !i.ok; }));
+    NS.game.recordDeed('puzzle');
+    var repD1 = NS.game.assignmentReport();
+    check('r73-deed-done', repD1.items.some(function (i) { return i.cmd === 'deed:puzzle' && i.ok; }) && repD1.done === 2);
+    check('r73-artifact', /\[PASS\] deed: solve a command puzzle/.test(NS.menu.buildHistoryText()));
+    await T.submit('$SHELL'); await delay(20);               // a death keeps the assignment + deeds
+    check('r73-survives-death', !!(S.session.deeds && S.session.deeds.puzzle) && !!S.session.assignment);
+
+    // ── R80: mastery curriculum presets ───────────────────────────────────
+    var asgC = await NS.menu.parseAssignment(await NS.menu.buildAssignment({ title: 'Week 3', preset: 'casual', req: ['grep'], feats: ['pipe'], heightenings: ['grep:i'] }));
+    check('r80-builds', !!asgC && asgC.m === 1 && asgC.f.indexOf('pipe') >= 0 && asgC.h.indexOf('grep:i') >= 0);
+    NS.game.startAssignment(asgC); await delay(20);
+    check('r80-grants', S.session.gated === true && S.session.feats.pipe === true && S.session.heightenings['grep:i'] === true);
+    await T.submit('$SHELL'); await delay(20);               // grants survive a death-reset
+    check('r80-survives-death', S.session.gated === true && S.session.feats.pipe === true && S.session.heightenings['grep:i'] === true);
+    var asgP = await NS.menu.parseAssignment(await NS.menu.buildAssignment({ title: 'Plain', preset: 'casual', req: ['ls'] }));
+    NS.game.startAssignment(asgP); await delay(20);
+    check('r80-plain-no-mastery', S.session.gated === false && asgP.m === undefined);
+
+    // R71: the procedural puzzle pool gained the read-and-answer family
+    // (cut/awk/diff/tac/comm). Their checker commands must exist...
+    check('r71-cmds-exist', !!NS.coreutils.table.cut && !!NS.coreutils.table.awk &&
+      !!NS.coreutils.table.diff && !!NS.coreutils.table.tac && !!NS.coreutils.table.comm);
+    // ...and across a spread of seeds the generator plants at least one of them
+    // (each marker file is unique to one new puzzle). Deterministic in the seeds.
+    function collectNames(node, acc) {
+      if (!node || !node.children) return acc;
+      for (var ck in node.children) { acc[ck] = true; collectNames(node.children[ck], acc); }
+      return acc;
+    }
+    var puzzleMarks = {};
+    for (var psd = 1; psd <= 24; psd++) {
+      NS.game.newRandom({ seed: psd, preset: 'hard', mastery: true });
+      collectNames(NS.vfs.getRoot(), puzzleMarks);
+    }
+    var newMarks = ['ledger', 'census', 'seal-true', 'logbook', 'west-roster'].filter(function (m) { return puzzleMarks[m]; });
+    check('r71-new-puzzles-planted', newMarks.length >= 1);
 
     finish(log, null);
   }

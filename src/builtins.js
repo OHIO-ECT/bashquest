@@ -195,13 +195,15 @@
   // The mutation is privileged (the game's own VFS edit), so perms never block it.
   function unlockB(ctx, args) {
     var method = args[0];
+    function deedTrial() { if (NS.game && NS.game.recordDeed) NS.game.recordDeed('trial'); }   // R73
     if (method === 'chown') {
       var p = args[1]; if (!p) return 1;
       NS.vfs.chown(p, 'adventurer', copts()); NS.state.emit();
+      deedTrial();
       ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m  ' + p + '  passes into your hands ( ' + hi('cd ' + p) + ' ).\n');
       return 0;
     }
-    if (method === 'join') return joinB(ctx, args.slice(1));
+    if (method === 'join') { deedTrial(); return joinB(ctx, args.slice(1)); }
     if (method === 'grant') {
       var pp = args[1], g = args[2] || 'adventurer'; if (!pp) return 1;
       NS.vfs.chgrp(pp, g, copts());
@@ -209,6 +211,7 @@
       var rr = NS.vfs.resolve(pp, copts());
       if (rr.ok) NS.vfs.chmod(pp, NS.vfs.modeOf(rr.node) | 0x38, copts());   // | 0070: group rwx
       NS.state.emit();
+      deedTrial();
       ctx.io.write('\x1b[1;33mA seal fades:\x1b[0m the  ' + pp + '  opens to your guild ( ' + hi('cd ' + pp) + ' ).\n');
       return 0;
     }
@@ -514,7 +517,7 @@
        ['Command Substitution $()', 80, 'cmdsub'], ['Globbing * ?', 30, 'glob']].forEach(function (f) {
         w.push({ label: 'Feat: ' + f[0], price: f[1], action: 'bq-feat ' + f[2] });
       });
-      [['ls', 'l', 25], ['ls', 'a', 25], ['grep', 'i', 20], ['grep', 'n', 20], ['find', 'type', 30], ['sed', 'i', 35]].forEach(function (h) {
+      [['ls', 'a', 25], ['grep', 'i', 20], ['grep', 'n', 20], ['find', 'type', 30], ['sed', 'i', 35]].forEach(function (h) {   // ls -l/-h are free now; -a still earned
         w.push({ label: 'Heighten ' + h[0] + ' -' + h[1], price: h[2], action: 'bq-heighten ' + h[0] + ' ' + h[1] });
       });
     }
@@ -800,7 +803,15 @@
   function victoryB(ctx, args) {
     var ending = args[0] || 'amulet';
     if (ending === 'amulet' && !/amulet/.test(ctx.env.I || '')) return 1;
+    if (NS.game && NS.game.recordDeed) NS.game.recordDeed('win');     // R73
     if (NS.menu && NS.menu.showWin) NS.menu.showWin(ending);
+    return 0;
+  }
+  // R73 hidden hook: record an assignment DEED (puzzle/forge/relay/...). The
+  // generated puzzle/forge/relay scripts call this on success; trap-disarm and
+  // bq-victory record their deeds straight from JS.
+  function deedB(ctx, args) {
+    if (args[0] && NS.game && NS.game.recordDeed) NS.game.recordDeed(args[0]);
     return 0;
   }
 
@@ -963,7 +974,8 @@
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
     'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
-    'bq-afflict': afflictB, 'bq-scroll': scrollB
+    'bq-afflict': afflictB, 'bq-scroll': scrollB,
+    'bq-deed': deedB   // R73: record an assignment deed (puzzle/forge/relay/...)
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };

@@ -40,7 +40,7 @@
 
   // Aliases present from the start of every playthrough. Players can add
   // their own with the `alias` builtin (the cellar scroll teaches it).
-  function defaultAliases() { return { ll: 'ls -alh' }; }
+  function defaultAliases() { return { ll: 'ls -lh' }; }   // ls -lh: free even in Spell Mastery (no -a, so hidden stays earned)
 
   var session = {
     env: freshEnv(),
@@ -72,6 +72,7 @@
     tutorial: null,      // R67: guided-tutorial step machine ({step}) when active
     disarmedTraps: {},   // R59: trap rooms already disarmed this run (path -> true)
     assignment: null,    // R64: active faculty assignment {title, req[]} - SURVIVES death
+    deeds: {},           // R73: feat/puzzle accomplishments this delve (puzzle/forge/trap/relay/trial/win) - SURVIVES death like the assignment
     listeners: []
   };
 

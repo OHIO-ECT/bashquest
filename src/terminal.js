@@ -13,6 +13,8 @@
   var history = [], histIdx = 0, pending = '';
   var running = false;
   var awaitingRead = null;     // resolver fn while a script is blocked on read
+  var awaitingKey = null;      // R75: resolver fn while a pager (less/more) waits on ONE key
+  var keyPromptEl = null;      // R75: the ephemeral pager status line, removed when a key arrives
 
   // ── streamed ANSI rendering ─────────────────────────────────────────
   // Ubuntu 24.04 GNOME-Terminal "Tango" palette. 0-7 normal, 8-15 bright.
@@ -174,8 +176,35 @@
       if (prompt) render(String(prompt), '');
       hidePrompt();                                   // hide the $ prompt mid-read
       return new Promise(function (resolve) { awaitingRead = resolve; });
+    },
+    // R75: suspend for ONE key (no echo) - the mechanism behind the less/more
+    // pager. An optional reverse-video status line is shown as a managed element
+    // that is removed the instant a key arrives (so the next page flows in clean).
+    readKey: function (statusText) {
+      if (statusText != null) {
+        clearKeyPrompt();
+        var span = document.createElement('span');
+        span.className = 'bq-pager-prompt';
+        span.style.background = 'var(--bq-term-fg, #D3D7CF)';
+        span.style.color = 'var(--bq-term-bg, #300A24)';
+        span.textContent = String(statusText);
+        outEl.insertBefore(span, cliEl);
+        keyPromptEl = span;
+      }
+      hidePrompt();
+      return new Promise(function (resolve) { awaitingKey = resolve; });
     }
   };
+  function clearKeyPrompt() { if (keyPromptEl) { if (keyPromptEl.parentNode) keyPromptEl.parentNode.removeChild(keyPromptEl); keyPromptEl = null; } }
+  // Feed a key to a waiting pager (used by onKeyDown for real keystrokes, and by
+  // the self-test to drive paging headlessly). Returns true if one was consumed.
+  function sendKey(k) {
+    if (!awaitingKey) return false;
+    clearKeyPrompt();
+    var r = awaitingKey; awaitingKey = null;
+    r(String(k));
+    return true;
+  }
 
   // banners / system lines (used by game.js)
   function sys(s) { render(String(s) + '\n', 'bq-sys'); }
@@ -241,6 +270,7 @@
   // ── submit ──────────────────────────────────────────────────────────
   async function onSubmit(e) {
     if (e) e.preventDefault();
+    if (awaitingKey) return;                          // R75: a pager owns the keyboard
     var val = inputEl.value;
 
     if (awaitingRead) {                               // feed a blocked `read`
@@ -271,6 +301,11 @@
 
   // ── history + Tab ───────────────────────────────────────────────────
   function onKeyDown(e) {
+    if (awaitingKey) {                                // R75: the pager consumes one key, no echo
+      e.preventDefault();
+      sendKey(e.key);
+      return;
+    }
     if (awaitingRead) return;                         // arrows/Tab pass through during read
     if (e.key === 'ArrowUp') {
       e.preventDefault();
@@ -373,6 +408,7 @@
     init: init, io: io, clear: clear, focus: focus, submit: submit,
     write: function (s) { io.write(s); }, writeErr: function (s) { io.writeErr(s); },
     sys: sys, banner: banner, refreshPrompt: refreshPrompt, liveCountdown: liveCountdown,
+    sendKey: sendKey,                                      // R75: drive the less/more pager (also used by the self-test)
     getHistory: function () { return history.slice(); },   // R23: for `history` + download
     // record a non-command marker in the history log (e.g. a Spell Mastery flip).
     // It is a `#` comment, so recalling + running it via Up/Down is a safe no-op.
