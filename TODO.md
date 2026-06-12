@@ -9,14 +9,9 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | --- | --- | --- | --- |
 | R69 | MULTIPLE SAVE SLOTS for Save/Load Quest: named slots (localStorage), not just the single paste/CSV. A small "Manage Saves" panel. | S | - |
 | R57 | CLASSES / archetypes (Warrior / Rogue / Scribe): a New Quest pick that changes starting spells, stats, and a signature command/perk. Big replayability for one config screen. | M | - |
-| R56 | MORE coreutils to teach: `awk`, `cut`, `tr`, `rev`, `paste`, `comm`, `tar`, `gzip` (decompress puzzles), `xargs`, `diff`/`patch`, `nl`/`tac`/`fold`. Each can anchor an R53 puzzle, so this is partly a prereq for richer command-puzzles. | M | R53 |
-| R62 | SCORE / run summary + ACHIEVEMENTS: time, floors, foes, deaths on the win/death screen; badges ("First Blood", "Pacifist = secret ending", "No-hit boss", "Save-scummer"). | M | - |
-| R67 | TUTORIAL / guided first run: a short scripted intro room that teaches `ls` / `cd` / `cat` with checks, skippable, shown once (or via a menu entry). | M | - |
 | R58 | STATUS EFFECTS + SCROLLS: generalise bless/curse/potions into scrolls (teleport, mapping, identify) and TIMED effects (poison/burn ticking via D1 background jobs). | M | D1 |
 | R59 | TRAPS: a room that wounds you each turn until you disarm it with the right command (`chmod -x tripwire`, `rm tripwire`, `mv rune ...`). Pairs with R55 (under-prepared warning). | M | - |
 | R60 | CRAFTING station: generalise the hand-authored forge (`mv blade anvil`) into a reusable "combine items" mechanic the generator can place. | M | - |
-| R63 | UNLOCKABLES: earn a starting class / gear / cosmetic by winning an ending (persisted in localStorage), giving wins lasting weight. | M | R57 |
-| R70 | ACCESSIBILITY: a colorblind-friendly palette toggle (the terminal SGR map + HUD), and optional sound effects (combat/loot/level-up), both off by default. | M | - |
 | R64 | FACULTY ASSIGNMENT mode: a fixed seed + a CHECKLIST of commands/concepts the student must demonstrate, producing a graded report (pass/fail per item + the coverage list). The flagship classroom feature; extends Download History (R23) + R65. | L | R65 |
 | R53 | COMMAND-PUZZLE encounters: monsters/challenges defeated by USING the right command(s), not (only) by combat. Generalise the hand-authored one-offs (vault cp/rm/mv, forge mv, gate `ln -s`, relay base64/sha256, tome grep/find/tree) into a reusable, procedurally-placeable family that each teach a tool: e.g. a foe whose weakness you must `grep` from a scroll then name; a sealed horror you `chmod`/`chown` into harmlessness; a hydra you must `sort`/`uniq`/`wc` to count its heads; a corrupted guardian you `sed`-rewrite; a lock you `cut`/`tr`/`rev` a key out of; a beast you `kill <pid>` from a `ps`-style list. Each: a scroll teaching the command, a `bq-*` check that verifies the player did it, a reward. Wire a few into the generator (like the trial/relay) so they recur. | L | - |
 
@@ -73,6 +68,34 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R56 more coreutils to teach: `tr` (swap/strip/squeeze chars, ranges + classes),
+  `rev`, `tac`, `nl`, `fold`, `paste`, `comm`, a bounded `awk` (`-F`, `pattern
+  { action }`/`/regex/`/`NR<op>n`/`BEGIN`/`END`, `print` of `$0`/`$N`/`NR`/`NF`/
+  strings), `xargs` (builds + runs a command from stdin words), and `diff` (an
+  LCS over the lines; GNU "normal" format, or `-u` unified @@ hunks). Each has a
+  `MAN_PAGES` entry and joins the R65 coverage checklist. (`r56-*` tests.) (M)
+- R62 score / run summary + achievements: per-run stats live at module scope
+  (survive the death-reset). `winSummary` gained time/foes-defeated/deaths/floors-
+  reached; the win window shows them plus badge pills (First Blood, Slayer,
+  Pacifist, Untouched, Deathless/Phoenix, Save-scummer via `game.badges`), and a
+  death drops a red one-line `deathReport` on the reset banner. Foe count hooks
+  `bq-xp`; damage is flagged by a shared state listener. (`r62-*` tests.) (M)
+- R63 unlockables: wins persist to `localStorage` (`game.trophies`/`recordVictory`),
+  shown in a `Trophies` menu modal (endings won, badges, perks). `applyUnlocks`
+  grants GOLD + a cosmetic title at delve start (never HP, so codes stay exact)
+  and is SKIPPED on reproducible starts (entered code / Daily Challenge) so those
+  races stay fair. Cleared by Clear All Local Data. (`r63-*` tests.) (M)
+- R67 guided tutorial: a tiny scripted dungeon with CHECKS - `game.startTutorial`
+  seeds `/entrance` + `chamber` and a step machine; `terminal.submit` calls
+  `game.tutorialStep` after each command, advancing ls -> cat -> cd -> cat (the
+  command still runs for real). `skip` leaves it; a one-time boot pointer + a
+  `Tutorial` menu entry surface it. (`r67-*` tests.) (M)
+- R70 accessibility: a Colorblind Mode toggle (terminal swaps to an Okabe-Ito
+  `SGR_PAL_CB` - red/green remapped to vermilion/bluish-green - and styles.css
+  recolours the HUD bars) and optional Sound Effects (a Web Audio tone engine,
+  no asset files, for hit/heal/loot/level/win); colorblind defaults OFF, sound
+  defaults ON, both persisted. Settings rows + `theme.refreshBadges` sync.
+  (`r70-*` tests.) (M)
 - R55 under-prepared warning: descending into a room too dangerous for your
   stats prints a NON-blocking caution (yellow, or red when severe), once per
   deepening band. The generator stamps a recommended Lvl/AC/Atk/HP per floor

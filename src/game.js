@@ -36,6 +36,171 @@
   function setStarter(entries) { starterEntries = entries; }
   function cloneMap(m) { var o = {}; for (var k in m) o[k] = m[k]; return o; }
 
+  // ── R62: per-run stats + achievements (+ R70 sound triggers) ─────────────
+  // runStats lives at module scope so it SURVIVES the $SHELL death-reset (deaths
+  // accumulate); statsBegin() starts a fresh run only when a NEW dungeon loads.
+  var runStats = null, nowMs = (typeof Date !== 'undefined') ? function () { return Date.now(); } : function () { return 0; };
+  function statsBegin(opts) {
+    opts = opts || {};
+    runStats = { start: nowMs(), foes: 0, deaths: 0, tookDamage: false, loadedSave: !!opts.loaded };
+  }
+  function statFoe() { if (runStats) runStats.foes++; }
+  function statDeath() { if (runStats) runStats.deaths++; }
+  function elapsedStr() {
+    if (!runStats || !runStats.start) return '0:00';
+    var s = Math.max(0, Math.round((nowMs() - runStats.start) / 1000)), m = Math.floor(s / 60);
+    return m + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+  }
+  function maxFloorReached() {
+    var m = current.meta;
+    if (!m || !m.floorOf) return (m && m.floors) || current.depth || 0;
+    var mx = 1; for (var p in discovered) { var f = m.floorOf[p]; if (f && f > mx) mx = f; }
+    return mx;   // the entrance itself is floor 1, so never report 0
+  }
+  // Badges earned by HOW you won. Examples per the backlog: First Blood,
+  // Pacifist, Untouched (no-hit), Save-scummer, plus Deathless/Phoenix/Slayer.
+  function badges(ending) {
+    var st = runStats || {}, b = [];
+    if (st.foes >= 1) b.push('First Blood');
+    if (st.foes >= 15) b.push('Slayer');
+    if (ending === 'secret' && st.foes === 0) b.push('Pacifist');
+    if (!st.tookDamage) b.push('Untouched');
+    b.push((st.deaths || 0) === 0 ? 'Deathless' : 'Phoenix');
+    if (st.loadedSave) b.push('Save-scummer');
+    return b;
+  }
+  // A one-line run report for the death-reset banner (red).
+  function deathReport() {
+    var st = runStats || {};
+    return '\x1b[1;31mYou have fallen.\x1b[0m  \x1b[2mSurvived ' + elapsedStr() + ', reached floor ' +
+      maxFloorReached() + ', ' + (st.foes || 0) + ' foe' + ((st.foes || 0) === 1 ? '' : 's') +
+      ' defeated.  (death #' + (st.deaths || 0) + ')\x1b[0m';
+  }
+
+  // ── R62 + R70: a single state listener: damage tracking + sound triggers ──
+  var sfxArmed = false, prevHp = null, prevGold = null, prevItems = null, prevLvl = null;
+  function sfx(k) { if (NS.theme && NS.theme.playSound) NS.theme.playSound(k); }
+  function armStats() {
+    var e = NS.state.session.env;
+    prevHp = parseInt(e.HP, 10); prevGold = parseInt(e.GOLD, 10) || 0;
+    prevItems = (e.I || '').split(',').filter(Boolean).length; prevLvl = parseInt(e.LVL, 10) || 1;
+    sfxArmed = true;
+  }
+  function statsListener() {
+    if (!sfxArmed) return;
+    var e = NS.state.session.env;
+    var hp = parseInt(e.HP, 10), gold = parseInt(e.GOLD, 10) || 0;
+    var items = (e.I || '').split(',').filter(Boolean).length, lvl = parseInt(e.LVL, 10) || 1;
+    if (prevLvl != null && lvl > prevLvl) sfx('level');
+    if (prevHp != null && !isNaN(hp)) {
+      if (hp < prevHp) { if (runStats) runStats.tookDamage = true; sfx('hit'); }
+      else if (hp > prevHp && lvl === prevLvl) sfx('heal');     // level-ups handled above
+    }
+    if (prevGold != null && gold > prevGold) sfx('loot');
+    else if (prevItems != null && items > prevItems) sfx('loot');
+    if (!isNaN(hp)) prevHp = hp;
+    prevGold = gold; prevItems = items; prevLvl = lvl;
+  }
+
+  // ── R63: unlockables (persisted in localStorage) ─────────────────────────
+  // Winning endings is recorded across sessions; the tally unlocks modest
+  // starting perks applied at the start of each random/starter delve, so wins
+  // carry lasting weight. (Class unlocks wait on R57; these are gear/vigor/title.)
+  var TROPHY_KEY = 'bashquest.trophies';
+  var ALL_ENDINGS = ['amulet', 'boss', 'secret', 'totality'];
+  function trophies() {
+    var def = { wins: {}, total: 0, badges: {} };
+    try { var raw = localStorage.getItem(TROPHY_KEY); if (raw) { var o = JSON.parse(raw); o.wins = o.wins || {}; o.badges = o.badges || {}; o.total = o.total || 0; return o; } } catch (e) {}
+    return def;
+  }
+  function saveTrophies(t) { try { localStorage.setItem(TROPHY_KEY, JSON.stringify(t)); } catch (e) {} }
+  function clearTrophies() { try { localStorage.removeItem(TROPHY_KEY); } catch (e) {} }
+  function endingsWonCount() { var t = trophies(), n = 0; ALL_ENDINGS.forEach(function (k) { if (t.wins[k]) n++; }); return n; }
+  function recordVictory(ending, badgeList) {
+    var t = trophies();
+    t.wins[ending] = (t.wins[ending] || 0) + 1;
+    t.total = (t.total || 0) + 1;
+    (badgeList || []).forEach(function (b) { t.badges[b] = (t.badges[b] || 0) + 1; });
+    saveTrophies(t);
+    return t;
+  }
+  function unlockPerks() {
+    var t = trophies(), e = endingsWonCount(), perks = [];
+    if (t.total >= 1) perks.push("Returning Adventurer's Purse: +25 starting gold");
+    if (e >= 1) perks.push("Veteran's Hoard: +" + (e * 15) + ' more starting gold (per ending mastered)');
+    if (e >= 4) perks.push('Champion of the Catacombs: a title (all four endings won)');
+    return perks;
+  }
+  // Perks are GOLD + a cosmetic title only - never HP - so the starting HP an
+  // adventure code promises is exact. They are also SKIPPED on reproducible
+  // starts (an entered code, the Daily Challenge) so those races stay fair.
+  function applyUnlocks() {
+    if (current.totality || current.fair) return;
+    var t = trophies(), e = NS.state.session.env, won = endingsWonCount();
+    var bonus = (t.total >= 1 ? 25 : 0) + won * 15;
+    if (bonus) e.GOLD = String((parseInt(e.GOLD, 10) || 0) + bonus);
+    if (won >= 4) e.TITLE = 'Champion'; else delete e.TITLE;
+  }
+
+  // ── R67: guided tutorial ─────────────────────────────────────────────────
+  // A tiny scripted dungeon that teaches ls / cd / cat with CHECKS: the player
+  // types the real command, it runs for real, and the tutorial advances when the
+  // right one is used (terminal.submit calls game.tutorialStep after each line).
+  // Skippable with `skip`; shown via the menu (and a one-time boot pointer).
+  var TUT_STEPS = [
+    { cmd: 'ls',  intro: 'Step 1 of 4.  Light your torch to see this room:   ' + cmd('ls') },
+    { cmd: 'cat', intro: 'Step 2 of 4.  Read the scroll at your feet:   ' + cmd('cat scroll.txt') },
+    { cmd: 'cd',  intro: 'Step 3 of 4.  Walk into the next room:   ' + cmd('cd chamber') },
+    { cmd: 'cat', intro: 'Step 4 of 4.  Read what waits there:   ' + cmd('cat scroll.txt') }
+  ];
+  function tutorialEntries() {
+    return [
+      { path: '/entrance', type: 'dir' },
+      { path: '/entrance/scroll.txt', type: 'file', exec: false, content:
+        'TUTORIAL\n\n' +
+        'Welcome, adventurer. The whole game is the Linux command line - you play\n' +
+        'by typing real commands. Rooms are folders; scrolls are files.\n\n' +
+        'Just follow the prompts below the map. Three commands get you everywhere:\n' +
+        '  ' + cmd('ls') + '            light a torch - list what is in this room\n' +
+        '  ' + cmd('cat scroll.txt') + '   read a scroll (a file)\n' +
+        '  ' + cmd('cd chamber') + '     walk into a room ( ' + cmd('cd ..') + '  walks back out )\n\n' +
+        '(Type  ' + cmd('skip') + '  at any time to leave the tutorial.)\n' },
+      { path: '/entrance/chamber', type: 'dir' },
+      { path: '/entrance/chamber/scroll.txt', type: 'file', exec: false, content:
+        'Well done. You walked here yourself, by hand, with cd.\n\n' +
+        'That is the whole trick: ' + cmd('ls') + ' to look, ' + cmd('cd') + ' to move, ' + cmd('cat') + ' to read.\n' +
+        'Everything else in the catacombs builds on these three.\n\n' +
+        'Tutorial complete! Open the menu and choose  ' + cmd('New Quest') + '  for a real delve.\n' }
+    ];
+  }
+  function startTutorial() {
+    current = { random: false, seed: 0, meta: null, code: null, diffName: 'Tutorial', hp: 0, users: null, mastery: false, tutorial: true };
+    NS.vfs.seed(tutorialEntries());
+    statsBegin();
+    afterLoad(null, true);                       // fresh session + banner
+    NS.state.session.tutorial = { step: 0 };     // set AFTER afterLoad (resetSession would clear it)
+    try { localStorage.setItem('bashquest.tutorialSeen', '1'); } catch (e) {}
+    NS.terminal.sys('\n\x1b[1mGuided Tutorial\x1b[0m  -  follow the steps; type  ' + cmd('skip') + '  to leave.');
+    NS.terminal.sys(TUT_STEPS[0].intro);
+  }
+  function tutorialActive() { return !!NS.state.session.tutorial; }
+  function tutorialStep(line) {
+    var T = NS.state.session.tutorial; if (!T) return;
+    if (/^\s*skip\s*$/i.test(line)) { tutEnd(true); return; }
+    var first = ((line || '').trim().split(/\s+/)[0] || '').replace(/^\.\//, '');
+    var want = TUT_STEPS[T.step]; if (!want) return;
+    if (first !== want.cmd) return;              // wrong command: just wait (non-blocking)
+    T.step++;
+    if (T.step >= TUT_STEPS.length) { tutEnd(false); return; }
+    NS.terminal.sys('\x1b[1;32mGood.\x1b[0m  ' + TUT_STEPS[T.step].intro);
+  }
+  function tutEnd(skipped) {
+    NS.state.session.tutorial = null;
+    if (skipped) NS.terminal.sys('\nTutorial left. Open the menu for  ' + cmd('New Quest') + '  when you are ready.');
+    else NS.terminal.sys('\n\x1b[1;33mTutorial complete!\x1b[0m  You know ' + cmd('ls') + ' , ' + cmd('cd') + ' , and ' + cmd('cat') +
+      ' - enough to explore anything. Open the menu and choose  ' + cmd('New Quest') + '  to begin.');
+  }
+
   function resetSession() {
     NS.state.reset();
     NS.state.session.funcs = {};
@@ -150,6 +315,7 @@
   function toggleMastery() { setMastery(!current.mastery); }
 
   function afterLoad(message, clearScreen) {
+    sfxArmed = false;           // R70: no sound during the load's own env churn
     resetSession();
     // R44: in Totality Mode the safe home is the nested ~/entrance, not /entrance,
     // and the cd-seal stays lifted - so a TM death-reset restarts INSIDE the
@@ -181,11 +347,13 @@
     // R66: the hint budget scales with the dungeon's depth (deeper = more help).
     NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
+    applyUnlocks();                      // R63: apply persisted unlockable perks
     updateCodeBox();
     updateMasteryBadge();
     if (message) NS.terminal.sys('\n' + message);
     showBanner(clearScreen);
     NS.terminal.refreshPrompt();
+    armStats();                          // R62/R70: baseline the stat/sound trackers
     if (NS.hud) NS.hud.render();
     NS.terminal.focus();
   }
@@ -193,8 +361,10 @@
   // ── dungeon switching ──────────────────────────────────────────────────
   // $SHELL death / Restart: re-seed the CURRENT dungeon (random or starter).
   function reset(message, clearScreen) {
+    statDeath();                                                  // R62: count the death
+    var msg = deathReport() + (message ? '\n' + message : '');    // run summary on the death banner
     NS.vfs.reseed();
-    afterLoad(message, !!clearScreen);
+    afterLoad(msg, !!clearScreen);
   }
   // Play Original Quest: the hand-authored starter dungeon (fetched in the
   // background at boot; the random dungeon is the default adventure).
@@ -207,6 +377,7 @@
     }
     current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
     NS.vfs.seed(starterEntries);
+    statsBegin();                 // R62: a fresh run
     afterLoad(null, true);
   }
   // New Game / random dungeon (R18). opts: {seed, preset, depth, dmgScale,
@@ -234,8 +405,10 @@
       random: true, seed: gen.meta.seed, meta: gen.meta,
       code: NS.share.encode(cfg), diffName: lv ? lv.name : 'Custom', hp: cfg.hp,
       users: gen.meta.users || null,  // R24: credential store for this dungeon's gates
-      mastery: !!opts.mastery         // R42/R43: Spell-Mastery mode for this delve
+      mastery: !!opts.mastery,        // R42/R43: Spell-Mastery mode for this delve
+      fair: !!opts.fair               // R63: a reproducible start (code/daily) skips unlock perks
     };
+    statsBegin();                     // R62: a fresh run
     afterLoad(null, true);
   }
 
@@ -260,14 +433,17 @@
     if (!s.spells) { var sp = {}; BASIC_SPELLS.forEach(function (x) { sp[x] = true; }); s.spells = sp; }
     s.env.HOME = gen.meta.home;
     var mh = parseInt(s.env.MAXHP, 10) || 10; s.env.HP = String(mh);   // full heal on crossing over
+    s.hints = { used: 0, budget: 5, seen: {} }; s.dangerFloor = 0;   // R66/R55: fresh for TM
     discovered = {};
     visit(gen.meta.homeRoom);
     NS.state.setCwd(gen.meta.homeRoom);      // drop at ~/entrance
+    statsBegin();                            // R62: TM is a fresh run (keeps gear, new stats)
     updateCodeBox();
     if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
     if (NS.terminal) NS.terminal.clear();
     bannerTotality(gen.meta, false);
     NS.terminal.refreshPrompt();
+    armStats();                              // R62/R70: baseline trackers
     if (NS.hud) NS.hud.render();
     NS.terminal.focus();
   }
@@ -281,7 +457,7 @@
       ((parseInt(e.WBONUS, 10) || 0) ? '+' + e.WBONUS : '') + ')' : '  (unarmed, 1d3)';
     var arm = e.ARMOR ? '  (' + tc(e.ARMOR) + (e.SHIELD ? ' + ' + tc(e.SHIELD) : '') + ')' : (e.SHIELD ? '  (' + tc(e.SHIELD) + ')' : '');
     ctx.io.write('\x1b[1m-- Adventurer --\x1b[0m\n');
-    ctx.io.write('  Name:      ' + (e.USER || 'adventurer') + '\n');
+    ctx.io.write('  Name:      ' + (e.USER || 'adventurer') + (e.TITLE ? '  \x1b[1;33mthe ' + e.TITLE + '\x1b[0m' : '') + '\n');   // R63 title
     ctx.io.write('  Level:     ' + (parseInt(e.LVL, 10) || 1) + '   (' + (parseInt(e.XP, 10) || 0) + ' XP)\n');   // R39
     ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '\n');
     ctx.io.write('  Attack:    +' + atk + ' to hit' + wpn + '\n');   // R36/R37/R39
@@ -358,7 +534,12 @@
       fights: foes.reduce(function (a, f) { return a + (f.count || 0); }, 0),
       floors: (current.meta && current.meta.floors) || current.depth || 0,
       diff: current.diffName || 'Normal',
-      code: current.code || ''
+      code: current.code || '',
+      // R62: run-summary stats
+      time: elapsedStr(),
+      foesDefeated: (runStats && runStats.foes) || 0,
+      deaths: (runStats && runStats.deaths) || 0,
+      floorsReached: maxFloorReached()
     };
   }
 
@@ -453,9 +634,12 @@
       discovered = {};
       (save.discovered && save.discovered.length ? save.discovered : [NS.state.ENTRANCE]).forEach(function (p) { discovered[p] = true; });
 
+      statsBegin({ loaded: true });   // R62: a loaded run earns the Save-scummer badge
+
       // 4) Repaint everything.
       updateCodeBox();
       if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
+      armStats();                     // R62/R70: baseline trackers to the restored env
       NS.state.emit();
       if (NS.terminal) {
         NS.terminal.clear();
@@ -521,7 +705,8 @@
   // `status` and folded into the Download History artifact (builds on R23).
   var COVERAGE_CMDS = ['ls', 'cd', 'pwd', 'cat', 'echo', 'printf', 'cp', 'mv', 'rm', 'mkdir', 'touch', 'ln',
     'chmod', 'chown', 'chgrp', 'grep', 'sed', 'cut', 'find', 'tree', 'sort', 'wc', 'head', 'tail',
-    'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups'];
+    'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups',
+    'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff'];   // R56
   function coverageChecklist() {                 // only the commands this build actually has
     var have = {};
     if (NS.builtins) for (var k in NS.builtins.table) have[k] = true;
@@ -574,6 +759,14 @@
     gate: function () { return current.meta && current.meta.gate; },  // R24/R27: a warden gate, for tests/UX
     onEnter: onEnter,                  // R55: under-prepared warning, called from cd
     commandCoverage: commandCoverage,  // R65: taught-command coverage report
-    hintsInfo: hintsInfo               // R66: hint-budget usage
+    hintsInfo: hintsInfo,              // R66: hint-budget usage
+    statFoe: statFoe, badges: badges,  // R62: achievements
+    runStats: function () { return runStats; },
+    recordVictory: recordVictory, trophies: trophies, applyUnlocks: applyUnlocks,   // R63: unlockables
+    unlockPerks: unlockPerks, clearTrophies: clearTrophies,
+    startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive   // R67
   };
+
+  // R62/R70: one state listener drives damage-tracking + sound triggers.
+  if (NS.state && NS.state.onChange) NS.state.onChange(statsListener);
 })(window.bashquest = window.bashquest || {});

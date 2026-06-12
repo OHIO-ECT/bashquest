@@ -51,6 +51,10 @@
       NS.game.loadState(decodeURIComponent(sm[1])).then(function (res) {
         if (!res || !res.ok) NS.terminal.sys('\n(That shared save link could not be loaded - starting a fresh dungeon instead.)');
       });
+    } else {
+      // R67: a one-time, non-blocking nudge toward the guided tutorial.
+      var seen = false; try { seen = !!localStorage.getItem('bashquest.tutorialSeen'); } catch (e) {}
+      if (!seen) NS.terminal.sys('New to the command line? Open the menu (top right) and pick  \x1b[1;33mTutorial\x1b[0m  for a one-minute guided start.');
     }
 
     // Cache the hand-authored original quest for the menu entry.

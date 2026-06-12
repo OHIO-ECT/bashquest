@@ -681,6 +681,26 @@
                "sed 's/lead/gold/' scroll.txt prints the scroll with the first lead on each line turned to gold. With -i the change is etched into the file itself."],
     cut:      ['slice fields from lines',
                "cut -d',' -f2 takes the second comma-separated field of each line. For when you need the marrow, not the bone."],
+    tr:       ['transmute characters',
+               "tr reads its input and swaps or strips letters: echo loud | tr a-z A-Z shouts back LOUD, tr -d aeiou drops the vowels, tr -s ' ' squeezes runs of spaces. It works on the stream you pipe in."],
+    rev:      ['reverse each line',
+               'rev flips every line back to front (echo abc | rev prints cba). Some wards read the same backward; rev shows you.'],
+    tac:      ['cat, but backwards',
+               'tac prints its lines last-first - the mirror of cat. Useful when the end of a scroll should be read first.'],
+    nl:       ['number the lines',
+               'nl numbers each non-blank line of its input (nl -ba numbers every line). Like cat with a tally down the margin.'],
+    fold:     ['wrap long lines',
+               'fold -w 40 breaks long lines so none runs past 40 characters. For taming a scroll too wide to read.'],
+    paste:    ['stitch lines side by side',
+               "paste a b lays two files into columns split by a tab (paste -d, joins with a comma); paste -s folds a file's lines onto one line."],
+    comm:     ['compare two sorted texts',
+               'comm a b shows, in three columns, lines only in a, only in b, and in both. -1/-2/-3 hide a column. Both files must already be sorted.'],
+    awk:      ['a field-wise text engine',
+               "awk '{print $2}' prints the second whitespace field of each line; awk -F: '{print $1}' splits on colons; awk '/rune/{print $1}' acts only on matching lines; awk 'END{print NR}' counts them. A whole language, here in miniature."],
+    xargs:    ['turn input into arguments',
+               'xargs takes the words it reads and hands them as arguments to a command: ls | xargs echo says them all on one line, and find ... | xargs rm removes each. -n1 runs the command once per word.'],
+    diff:     ['compare two texts line by line',
+               'diff old new shows how to turn the first file into the second: < lines belong to the first, > to the second, with a / d / c marking adds, deletes, and changes. diff -u prints the unified @@ format patches use.'],
     base64:   ['encode or decode a cipher',
                'base64 scrambles text into the courier alphabet; base64 -d (or --decode) turns it back. Many sealed messages down here yield to it.'],
     sha256sum: ['fingerprint a text',
@@ -794,12 +814,299 @@
     return 0;
   }
 
+  // ── R56: more text tools to teach ────────────────────────────────────────
+  function tailNL(arr) { return arr.join('\n') + (arr.length ? '\n' : ''); }
+  function readArg(ctx, fn) { return fn === '-' ? (ctx.stdin || '') : (NS.vfs.readFile(fn, co()).content || ''); }
+
+  function revC(ctx, args) {
+    var src = inputText(ctx, parseFlags(args).rest);
+    out(ctx, tailNL(lines(src.text).map(function (l) { return l.split('').reverse().join(''); })));
+    return 0;
+  }
+  function tacC(ctx, args) {
+    var ls = lines(inputText(ctx, parseFlags(args).rest).text); ls.reverse();
+    out(ctx, tailNL(ls)); return 0;
+  }
+  function nlC(ctx, args) {
+    var pf = parseFlags(args), all = !!(pf.flags.b || pf.flags.a), n = 0;
+    var ls = lines(inputText(ctx, pf.rest).text);
+    out(ctx, tailNL(ls.map(function (l) {
+      if (l.trim() === '' && !all) return '      \t' + l;
+      n++; return padL(n, 6) + '\t' + l;
+    })));
+    return 0;
+  }
+  function foldC(ctx, args) {
+    var pf = parseFlags(args, { w: 1 }), w = parseInt(pf.flags.w, 10) || 80;
+    var res = [];
+    lines(inputText(ctx, pf.rest).text).forEach(function (l) {
+      if (l === '') { res.push(''); return; }
+      for (var i = 0; i < l.length; i += w) res.push(l.slice(i, i + w));
+    });
+    out(ctx, tailNL(res)); return 0;
+  }
+  function pasteC(ctx, args) {
+    var pf = parseFlags(args, { d: 1 }), d = (pf.flags.d != null ? String(pf.flags.d) : '\t').charAt(0) || '\t';
+    var files = pf.rest;
+    if (pf.flags.s) {   // -s: each file's lines serialised onto one line
+      out(ctx, tailNL(files.map(function (fn) { return lines(readArg(ctx, fn)).join(d); })));
+      return 0;
+    }
+    var cols = files.length ? files.map(function (fn) { return lines(readArg(ctx, fn)); }) : [lines(ctx.stdin || '')];
+    var rows = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 0), res = [];
+    for (var i = 0; i < rows; i++) res.push(cols.map(function (c) { return c[i] || ''; }).join(d));
+    out(ctx, tailNL(res)); return 0;
+  }
+  function commC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags, r = pf.rest;
+    if (r.length < 2) { err(ctx, 'comm: missing operand\n'); return 1; }
+    var a = lines(readArg(ctx, r[0])), b = lines(readArg(ctx, r[1]));
+    var c1 = !f['1'], c2 = !f['2'], c3 = !f['3'], i = 0, j = 0, res = [];
+    while (i < a.length || j < b.length) {
+      if (j >= b.length || (i < a.length && a[i] < b[j])) { if (c1) res.push(a[i]); i++; }
+      else if (i >= a.length || b[j] < a[i]) { if (c2) res.push('\t' + b[j]); j++; }
+      else { if (c3) res.push('\t\t' + a[i]); i++; j++; }
+    }
+    out(ctx, tailNL(res)); return 0;
+  }
+  function trC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags, r = pf.rest;
+    var del = !!f.d, squeeze = !!f.s, comp = !!f.c;
+    function expandSet(set) {
+      set = set.replace(/\[:alpha:\]/g, 'A-Za-z').replace(/\[:digit:\]/g, '0-9')
+        .replace(/\[:upper:\]/g, 'A-Z').replace(/\[:lower:\]/g, 'a-z').replace(/\[:space:\]/g, ' \t\n');
+      var o = '';
+      for (var i = 0; i < set.length; i++) {
+        if (set[i] === '\\') { var nx = set[i + 1]; o += nx === 'n' ? '\n' : nx === 't' ? '\t' : nx; i++; continue; }
+        if (set[i + 1] === '-' && set[i + 2] != null && set[i + 2] !== '-') {
+          for (var c = set.charCodeAt(i); c <= set.charCodeAt(i + 2); c++) o += String.fromCharCode(c);
+          i += 2; continue;
+        }
+        o += set[i];
+      }
+      return o;
+    }
+    var s1 = expandSet(r[0] || ''), s2 = expandSet(r[1] || ''), text = ctx.stdin || '', res = '';
+    if (del) {
+      var in1 = {}; for (var a = 0; a < s1.length; a++) in1[s1[a]] = true;
+      for (var j = 0; j < text.length; j++) { var ch = text[j], hit = !!in1[ch]; if (comp) hit = !hit; if (!hit) res += ch; }
+    } else {
+      var map = {};
+      for (var k = 0; k < s1.length; k++) map[s1[k]] = s2.charAt(Math.min(k, s2.length - 1)) || s1[k];
+      for (var m = 0; m < text.length; m++) res += (map[text[m]] != null ? map[text[m]] : text[m]);
+    }
+    if (squeeze) {
+      var sq = {}, sset = (s2 || s1); for (var p = 0; p < sset.length; p++) sq[sset[p]] = true;
+      var o2 = '', prev = null;
+      for (var q = 0; q < res.length; q++) { var cc = res[q]; if (sq[cc] && cc === prev) continue; o2 += cc; prev = cc; }
+      res = o2;
+    }
+    out(ctx, res); return 0;
+  }
+  // A bounded awk: optional -F<sep>; rules of `pattern { action }`, `pattern`,
+  // or `{ action }` (plus BEGIN/END). Patterns: empty, /regex/, NR<op>n. Action:
+  // print [items] where an item is $0/$N/NR/NF, a "string", or a number; commas
+  // join with a space. Enough for the common one-liners + R53 puzzles.
+  function splitAwkArgs(s) {
+    var o = [], cur = '', q = null;
+    for (var i = 0; i < s.length; i++) {
+      var c = s[i];
+      if (q) { cur += c; if (c === q) q = null; continue; }
+      if (c === '"' || c === "'") { q = c; cur += c; continue; }
+      if (c === ',') { o.push(cur); cur = ''; continue; }
+      cur += c;
+    }
+    if (cur.trim() !== '') o.push(cur);
+    return o;
+  }
+  function awkVal(tok, line, fields, NR, NF) {
+    tok = tok.trim();
+    if (tok === '$0') return line;
+    var m = /^\$(\d+)$/.exec(tok); if (m) { var idx = +m[1]; return idx === 0 ? line : (fields[idx - 1] || ''); }
+    if (tok === 'NR') return String(NR);
+    if (tok === 'NF') return String(NF);
+    if (/^".*"$/.test(tok) || /^'.*'$/.test(tok)) return tok.slice(1, -1);
+    return tok;
+  }
+  function awkMatch(pattern, line, NR) {
+    pattern = pattern.trim();
+    if (pattern === '') return true;
+    var rm = /^\/(.*)\/$/.exec(pattern);
+    if (rm) { try { return new RegExp(rm[1]).test(line); } catch (e) { return line.indexOf(rm[1]) >= 0; } }
+    var nm = /^NR\s*(==|>=|<=|!=|>|<)\s*(\d+)$/.exec(pattern);
+    if (nm) { var op = nm[1], n = +nm[2]; return op === '==' ? NR === n : op === '>=' ? NR >= n : op === '<=' ? NR <= n : op === '!=' ? NR !== n : op === '>' ? NR > n : NR < n; }
+    return true;
+  }
+  function parseAwkProgram(prog) {
+    var rules = [], i = 0, n = prog.length;
+    while (i < n) {
+      while (i < n && /[\s;]/.test(prog[i])) i++;
+      if (i >= n) break;
+      var pat = '';
+      while (i < n && prog[i] !== '{' && prog[i] !== '\n') { pat += prog[i]; i++; }
+      var action = null;
+      if (prog[i] === '{') {
+        var depth = 0, act = '';
+        while (i < n) {
+          var c = prog[i];
+          if (c === '{') { depth++; i++; if (depth === 1) continue; }
+          else if (c === '}') { depth--; i++; if (depth === 0) break; }
+          else { i++; }
+          act += c;
+        }
+        action = act;
+      }
+      pat = pat.trim();
+      var kind = pat === 'BEGIN' ? 'BEGIN' : pat === 'END' ? 'END' : 'main';
+      if (kind !== 'main') pat = '';
+      rules.push({ kind: kind, pattern: pat, action: action });
+    }
+    if (!rules.length) rules.push({ kind: 'main', pattern: '', action: null });
+    return rules;
+  }
+  function awkAction(action, line, fields, NR, NF, emit) {
+    action = (action == null ? 'print' : action).trim();
+    action.split(';').forEach(function (stmt) {
+      stmt = stmt.trim(); if (!stmt) return;
+      if (stmt === 'print' || stmt === 'print $0') { emit(line); return; }
+      var pm = /^print\s+(.*)$/.exec(stmt);
+      if (pm) { emit(splitAwkArgs(pm[1]).map(function (t) { return awkVal(t, line, fields, NR, NF); }).join(' ')); return; }
+      if (stmt === '') emit(line);
+    });
+  }
+  async function awkC(ctx, args) {
+    var FS = null, prog = null, files = [];
+    for (var i = 0; i < args.length; i++) {
+      var a = args[i];
+      if (a === '-F') { FS = args[++i]; continue; }
+      if (a.indexOf('-F') === 0 && a.length > 2) { FS = a.slice(2); continue; }
+      if (a === '-f') { var pf = NS.vfs.readFile(args[++i], co()); prog = pf.ok ? pf.content : ''; continue; }
+      if (prog === null) { prog = a; continue; }
+      files.push(a);
+    }
+    if (prog === null) { err(ctx, 'awk: no program text\n'); return 2; }
+    var rules = parseAwkProgram(prog), buf = [], emit = function (s) { buf.push(s); };
+    rules.forEach(function (r) { if (r.kind === 'BEGIN') awkAction(r.action, '', [], 0, 0, emit); });
+    var ls = lines(inputText(ctx, files).text), NR = 0;
+    ls.forEach(function (line) {
+      NR++;
+      var fields = FS != null ? line.split(FS) : (line.trim() === '' ? [] : line.trim().split(/\s+/));
+      rules.forEach(function (r) { if (r.kind === 'main' && awkMatch(r.pattern, line, NR)) awkAction(r.action, line, fields, NR, fields.length, emit); });
+    });
+    rules.forEach(function (r) { if (r.kind === 'END') awkAction(r.action, ls.length ? ls[ls.length - 1] : '', [], NR, 0, emit); });
+    out(ctx, tailNL(buf)); return 0;
+  }
+  function shq(s) { s = String(s); return /[^\w/.\-]/.test(s) ? "'" + s.replace(/'/g, "'\\''") + "'" : s; }
+  async function xargsC(ctx, args) {
+    var pf = parseFlags(args, { n: 1 }), tokens = (ctx.stdin || '').split(/\s+/).filter(Boolean);
+    var base = pf.rest.length ? pf.rest : ['echo'], nper = pf.flags.n ? parseInt(pf.flags.n, 10) : 0, batches = [];
+    if (nper > 0) { for (var i = 0; i < tokens.length; i += nper) batches.push(tokens.slice(i, i + nper)); if (!batches.length) batches.push([]); }
+    else batches = [tokens];
+    var status = 0;
+    for (var b = 0; b < batches.length; b++) {
+      var line = base.concat(batches[b]).map(shq).join(' ');
+      status = (await NS.interpreter.runScriptContent(line, ctx, 'xargs', [])) || 0;
+    }
+    return status;
+  }
+
+  // ── R56: diff (line-based; GNU "normal" format, or -u unified) ───────────
+  // An LCS over the two files' lines yields the edit operations; we render them
+  // as classic `LaR`/`RdL`/`LcR` blocks, or unified @@ hunks with -u. Exit 0 if
+  // the files match, 1 if they differ, 2 on a missing operand/file (like GNU).
+  function lcsOps(a, b) {
+    var n = a.length, m = b.length, dp = [];
+    for (var i = 0; i <= n; i++) { dp[i] = []; for (var j = 0; j <= m; j++) dp[i][j] = 0; }
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) dp[i][j] = (a[i] === b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    var ops = []; i = 0; j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { ops.push({ t: '=', a: i, b: j }); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ t: '-', a: i }); i++; }
+      else { ops.push({ t: '+', b: j }); j++; }
+    }
+    while (i < n) { ops.push({ t: '-', a: i }); i++; }
+    while (j < m) { ops.push({ t: '+', b: j }); j++; }
+    return ops;
+  }
+  function rangeStr(x, y) { return x === y ? ('' + x) : (x + ',' + y); }
+  function normalDiff(a, b, ops) {
+    var out = [], aSeen = 0, bSeen = 0, k = 0;
+    while (k < ops.length) {
+      if (ops[k].t === '=') { aSeen++; bSeen++; k++; continue; }
+      var dels = [], adds = [], aStart = aSeen, bStart = bSeen;
+      while (k < ops.length && ops[k].t !== '=') {
+        if (ops[k].t === '-') { dels.push(a[ops[k].a]); aSeen++; } else { adds.push(b[ops[k].b]); bSeen++; }
+        k++;
+      }
+      if (dels.length && adds.length) {
+        out.push(rangeStr(aStart + 1, aSeen) + 'c' + rangeStr(bStart + 1, bSeen));
+        dels.forEach(function (l) { out.push('< ' + l); });
+        out.push('---');
+        adds.forEach(function (l) { out.push('> ' + l); });
+      } else if (dels.length) {
+        out.push(rangeStr(aStart + 1, aSeen) + 'd' + bStart);
+        dels.forEach(function (l) { out.push('< ' + l); });
+      } else {
+        out.push(aStart + 'a' + rangeStr(bStart + 1, bSeen));
+        adds.forEach(function (l) { out.push('> ' + l); });
+      }
+    }
+    return out;
+  }
+  function unifiedDiff(a, b, ops, fa, fb, ctx) {
+    var rows = [], ai = 0, bi = 0;
+    ops.forEach(function (op) {
+      var r = op.t === '=' ? { t: ' ', text: a[op.a] } : op.t === '-' ? { t: '-', text: a[op.a] } : { t: '+', text: b[op.b] };
+      if (r.t !== '+') { ai++; r.aNum = ai; }
+      if (r.t !== '-') { bi++; r.bNum = bi; }
+      rows.push(r);
+    });
+    var n = rows.length, changes = [];
+    for (var i = 0; i < n; i++) if (rows[i].t !== ' ') changes.push(i);
+    if (!changes.length) return [];
+    var merged = [];
+    changes.forEach(function (idx) {
+      var lo = Math.max(0, idx - ctx), hi = Math.min(n - 1, idx + ctx);
+      if (merged.length && lo <= merged[merged.length - 1][1] + 1) merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], hi);
+      else merged.push([lo, hi]);
+    });
+    function ru(s, l) { return l === 1 ? ('' + s) : (s + ',' + l); }
+    var out = ['--- ' + fa, '+++ ' + fb];
+    merged.forEach(function (h) {
+      var aFirst = null, bFirst = null, aLen = 0, bLen = 0;
+      for (var k = h[0]; k <= h[1]; k++) {
+        var r = rows[k];
+        if (r.t !== '+') { if (aFirst === null) aFirst = r.aNum; aLen++; }
+        if (r.t !== '-') { if (bFirst === null) bFirst = r.bNum; bLen++; }
+      }
+      out.push('@@ -' + ru(aLen ? aFirst : (h[0] > 0 ? rows[h[0] - 1].aNum || 0 : 0), aLen) +
+        ' +' + ru(bLen ? bFirst : (h[0] > 0 ? rows[h[0] - 1].bNum || 0 : 0), bLen) + ' @@');
+      for (k = h[0]; k <= h[1]; k++) out.push(rows[k].t + rows[k].text);
+    });
+    return out;
+  }
+  function diffC(ctx, args) {
+    var pf = parseFlags(args), f = pf.flags, r = pf.rest;
+    var unified = !!(f.u || f.unified);
+    if (r.length < 2) { err(ctx, 'diff: missing operand after \'' + (r[0] || '') + '\'\n'); return 2; }
+    function rd(fn) { return fn === '-' ? { ok: true, content: ctx.stdin || '' } : NS.vfs.readFile(fn, co()); }
+    var ra = rd(r[0]), rb = rd(r[1]);
+    if (!ra.ok) { err(ctx, 'diff: ' + r[0] + ': No such file or directory\n'); return 2; }
+    if (!rb.ok) { err(ctx, 'diff: ' + r[1] + ': No such file or directory\n'); return 2; }
+    var a = lines(ra.content), b = lines(rb.content), ops = lcsOps(a, b);
+    if (!ops.some(function (o) { return o.t !== '='; })) return 0;             // identical
+    var res = unified ? unifiedDiff(a, b, ops, r[0], r[1], 3) : normalDiff(a, b, ops);
+    out(ctx, res.join('\n') + (res.length ? '\n' : ''));
+    return 1;
+  }
+
   var table = {
     ls: ls, cat: cat, touch: touch, mkdir: mkdir, rm: rm, cp: cp, mv: mv, ln: ln, unlink: unlinkB, chmod: chmod, chown: chownC,
     grep: grep, sed: sed, cut: cut, basename: basenameC, dirname: dirnameC, seq: seqC,
     head: headTail(true), tail: headTail(false), wc: wc, sort: sortC,
     find: find, tree: tree, base64: base64C, sha256sum: sha256sum,
-    sleep: sleepC, man: man, file: fileC, chgrp: chgrpC
+    sleep: sleepC, man: man, file: fileC, chgrp: chgrpC,
+    rev: revC, tac: tacC, nl: nlC, fold: foldC, paste: pasteC, comm: commC, tr: trC, awk: awkC, xargs: xargsC, diff: diffC   // R56
   };
 
   NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };

@@ -16,6 +16,7 @@
     if (!m) return;
     m.innerHTML = '' +
       '<a href="#" data-act="new-game">New Quest</a>' +
+      '<a href="#" data-act="tutorial" title="A one-minute guided start: ls, cd, cat">Tutorial</a>' +
       '<a href="#" data-act="daily-challenge" title="A fixed seed-of-the-day - everyone races the same dungeon">Daily Challenge</a>' +
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
       '<div class="bq-menu-sub">' +
@@ -51,6 +52,14 @@
             '<span>High Visibility</span>' +
             '<span class="bq-menu-state is-off" data-role="bq-hivis-state">Off</span>' +
           '</a>' +
+          '<a href="#" data-act="colorblind" title="Recolour combat + the HUD with a colorblind-safe palette">' +
+            '<span>Colorblind Mode</span>' +
+            '<span class="bq-menu-state is-off" data-role="bq-cb-state">Off</span>' +
+          '</a>' +
+          '<a href="#" data-act="sound" title="Short tones for combat, loot, and leveling up">' +
+            '<span>Sound Effects</span>' +
+            '<span class="bq-menu-state" data-role="bq-sound-state">On</span>' +
+          '</a>' +
           '<a href="#" data-act="toggle-hud">' +
             '<span>Status Panel</span>' +
             '<span class="bq-menu-state" data-role="bq-hud-state">On</span>' +
@@ -64,6 +73,7 @@
       '</div>' +
       '<a href="#" data-act="getting-started">Getting Started</a>' +
       '<a href="#" data-act="docs">Docs</a>' +
+      '<a href="#" data-act="trophies">Trophies</a>' +
       '<a href="#" data-act="about">About</a>';
   }
 
@@ -87,6 +97,16 @@
     if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
   function menuToggle() { menuOpen(!$('bq-menu').classList.contains('open')); }
+
+  // Flyout submenus (Save/Load, CLI, Settings) are mutually exclusive: opening
+  // one closes any other that is open, so they never overlap. Re-toggling the
+  // same one still closes it.
+  function toggleFlyout(id) {
+    var target = $(id), wasOpen = target && target.classList.contains('open');
+    var subs = document.querySelectorAll('.bq-submenu');
+    for (var i = 0; i < subs.length; i++) subs[i].classList.remove('open');
+    if (target && !wasOpen) target.classList.add('open');
+  }
 
   // ── modal: an ENE-style standalone window (title bar + close, draggable)
   function showModal(title, html) {
@@ -305,19 +325,25 @@
     totality: { title: 'The Sword of Root', grats: 'TOTALITY.',
       text: 'You became root, walked into the lair no other dared, and threw down the Red Dragon Sudozar, Lord of Permissions. The Sword of Root is yours, and with it the whole system. There is nothing left to conquer. You ARE the machine now.' }
   };
-  function winSummaryHtml() {
+  function winSummaryHtml(badgeList) {
     var s = (NS.game && NS.game.winSummary) ? NS.game.winSummary() : null;
     if (!s) return '';
     function row(k, v) { return '<div class="bq-stat"><span class="bq-stat-k">' + k + '</span><span class="bq-stat-v">' + v + '</span></div>'; }
+    var esc = NS.util.escapeHtml;
+    var badgesHtml = (badgeList && badgeList.length)
+      ? '<div class="bq-win-badges">' + badgeList.map(function (b) { return '<span class="bq-badge">' + esc(b) + '</span>'; }).join('') + '</div>'
+      : '';
     return '<div class="bq-win-summary">' +
+      row('Time', s.time) +                                            // R62
       row('Level', s.level + '  (' + s.xp + ' XP)') +
       row('Gold', s.gold + ' gp') +
-      row('Foes', s.foes + ' kinds, ' + s.fights + ' fought') +
+      row('Foes', s.foesDefeated + ' defeated, ' + s.foes + ' kinds') +  // R62
+      row('Deaths', String(s.deaths)) +                                 // R62
       row('Pack', s.items + ' item' + (s.items === 1 ? '' : 's')) +
-      row('Delve', s.floors + ' floors, ' + s.diff) +
-      '</div>';
+      row('Delve', 'floor ' + s.floorsReached + ' of ' + s.floors + ', ' + s.diff) +
+      '</div>' + badgesHtml;
   }
-  function winHtml(ending, code) {
+  function winHtml(ending, code, badgeList) {
     var info = ENDINGS[ending] || ENDINGS.amulet;
     // R44: every win offers continuing into Totality Mode - unless already there.
     var inTM = !!(NS.game && NS.game.isTotality && NS.game.isTotality());
@@ -336,7 +362,7 @@
       '<canvas id="bq-fireworks" class="bq-fireworks" width="560" height="200"></canvas>',
       '<h3 class="bq-winpop-grats">' + info.grats + '</h3>',
       '<p>' + info.text + '</p>',
-      winSummaryHtml(),
+      winSummaryHtml(badgeList),
       codeRow,
       '<div class="bq-winpop-ducky">',
         '<img src="images/ducky-small-canvas-clear-bashquest.png" alt="Ducky">',
@@ -386,7 +412,11 @@
   function showWin(ending) {
     ending = ENDINGS[ending] ? ending : 'amulet';
     var code = (NS.game && NS.game.code) ? NS.game.code() : '';
-    showModal(ENDINGS[ending].title, winHtml(ending, code));
+    // R62/R63: compute badges, persist the victory + badges as trophies.
+    var earned = (NS.game && NS.game.badges) ? NS.game.badges(ending) : [];
+    if (NS.game && NS.game.recordVictory) NS.game.recordVictory(ending, earned);
+    if (NS.theme && NS.theme.playSound) NS.theme.playSound('win');   // R70
+    showModal(ENDINGS[ending].title, winHtml(ending, code, earned));
     var canvas = $('bq-fireworks');
     if (canvas && canvas.getContext) startFireworks(canvas);
     wireCopy($('bq-win-code-copy'), $('bq-win-code-field'));
@@ -475,8 +505,7 @@
         '<label>Foes <select id="bq-ng-dmg">', dmgOpts, '</select></label>',
         '<label>HP <select id="bq-ng-hp">', hpOpts, '</select></label>',
       '</div>',
-      '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery"' +
-        ((NS.game && NS.game.isMastery && NS.game.isMastery()) ? ' checked' : '') + '> ',
+      '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery" checked> ',
         '<b>Spell Mastery</b> - start limited and earn your power: pipes, ',
         'redirection, and command switches must be bought from shops</label>',
       '<h3>Adventure Code</h3>',
@@ -500,6 +529,7 @@
       var dec = NS.share.decode(code);
       if (!dec) { if (err) err.hidden = false; if (codeEl) codeEl.focus(); return; }
       dec.mastery = mastery;        // the code rebuilds the maze; mastery rides on the session
+      dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
       closeModal();
       if (NS.game) NS.game.newRandom(dec);
       return;
@@ -531,7 +561,34 @@
   function startDaily() {
     if (!NS.game || !NS.game.newRandom) return;
     var mastery = !!(NS.game.isMastery && NS.game.isMastery());   // follow the current Spell Mastery setting
-    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery });
+    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery, fair: true });   // R63: fair race, no perks
+  }
+
+  // ── R63: Trophies - endings won, badges earned, and unlocked perks ───────
+  function trophiesHtml() {
+    var esc = NS.util.escapeHtml;
+    var t = (NS.game && NS.game.trophies) ? NS.game.trophies() : { wins: {}, total: 0, badges: {} };
+    var perks = (NS.game && NS.game.unlockPerks) ? NS.game.unlockPerks() : [];
+    var ENDS = [['amulet', 'The Amulet Escape'], ['boss', 'The Pit Boss'], ['secret', 'The Hidden Path'], ['totality', 'The Sword of Root']];
+    var endRows = ENDS.map(function (e) {
+      var n = t.wins[e[0]] || 0;
+      return '<tr><td>' + esc(e[1]) + '</td><td class="bq-troph-n">' + (n ? '&#10004; x' + n : '&#8212;') + '</td></tr>';
+    }).join('');
+    var badgeNames = Object.keys(t.badges || {});
+    var badgesHtml = badgeNames.length
+      ? '<div class="bq-win-badges">' + badgeNames.map(function (b) { return '<span class="bq-badge">' + esc(b) + (t.badges[b] > 1 ? ' x' + t.badges[b] : '') + '</span>'; }).join('') + '</div>'
+      : '<p class="bq-troph-none">No badges yet. Win a delve to start your collection.</p>';
+    var perksHtml = perks.length
+      ? '<ul class="bq-about-list">' + perks.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>'
+      : '<p class="bq-troph-none">No perks unlocked yet. Each ending you win grants a lasting head start.</p>';
+    return [
+      '<p>Wins are remembered between sessions (on this browser) and grant a lasting head start on every new delve.</p>',
+      '<h3>Endings Won  (' + (t.total || 0) + ' total)</h3>',
+      '<table class="bq-bestiary"><tbody>' + endRows + '</tbody></table>',
+      '<h3>Badges</h3>', badgesHtml,
+      '<h3>Perks Unlocked</h3>', perksHtml,
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'
+    ].join('');
   }
 
   // R32: the Bestiary window - foes met this delve (fun name, (type), damage,
@@ -591,7 +648,7 @@
       case 'ng-begin':        beginNewGame(); break;
       case 'daily-challenge': menuOpen(false); startDaily(); break;   // R61: seed-of-the-day
 
-      case 'settings-toggle': { var sm = $('bq-settings-menu'); if (sm) sm.classList.toggle('open'); break; }
+      case 'settings-toggle': toggleFlyout('bq-settings-menu'); break;
       case 'toggle-hud': {                       // R3: show/hide the HUD sidebar
         var hud = document.getElementById('bq-hud');
         if (hud) {
@@ -610,8 +667,8 @@
         else if (NS.game && NS.game.toggleMastery) NS.game.toggleMastery();
         break;
       case 'mastery-off-go':  closeModal(); menuOpen(false); if (NS.game && NS.game.toggleMastery) NS.game.toggleMastery(); break;
-      case 'saveload-toggle': { var qm = $('bq-saveload-menu'); if (qm) qm.classList.toggle('open'); break; }   // R15 flyout
-      case 'cli-toggle':      { var cm = $('bq-cli-menu'); if (cm) cm.classList.toggle('open'); break; }        // CLI flyout
+      case 'saveload-toggle': toggleFlyout('bq-saveload-menu'); break;   // R15 flyout (mutually exclusive)
+      case 'cli-toggle':      toggleFlyout('bq-cli-menu'); break;        // CLI flyout (mutually exclusive)
       case 'save-progress':   menuOpen(false); openSaveQuest(); break;        // R15: Save Quest
       case 'load-progress':   menuOpen(false); showModal('Load Quest', loadQuestHtml()); break;   // R15: Load Quest
       case 'save-csv':        downloadQuestCsv($('bq-save-csv') && $('bq-save-csv').getAttribute('data-code')); break;
@@ -620,9 +677,13 @@
       case 'show-quest':      menuOpen(false); if (NS.game) NS.game.runCommand('quest'); break;
       case 'show-status':     menuOpen(false); if (NS.game) NS.game.runCommand('status'); break;
       case 'bestiary':        menuOpen(false); showModal('Bestiary', bestiaryHtml()); break;   // R32
+      case 'trophies':        menuOpen(false); showModal('Trophies', trophiesHtml()); break;   // R63
       case 'download-history': menuOpen(false); downloadHistory(); break;   // R23: faculty grading
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
       case 'hivis':           NS.theme.toggleHiVis(); break;
+      case 'colorblind':      NS.theme.toggleColorblind(); break;   // R70
+      case 'sound':           NS.theme.toggleSound(); break;        // R70
+      case 'tutorial':        menuOpen(false); if (NS.game && NS.game.startTutorial) NS.game.startTutorial(); break;   // R67
       case 'getting-started': menuOpen(false); showModal('Getting Started', gettingStartedHtml()); break;
       case 'docs':            menuOpen(false); window.open('docs/index.html', '_blank', 'noopener'); break;   // R17
       case 'about':           menuOpen(false); showModal('About Bashquest', aboutHtml()); break;
@@ -630,6 +691,7 @@
       case 'clear-local':
         menuOpen(false);
         NS.theme.clearLocal();
+        if (NS.game && NS.game.clearTrophies) NS.game.clearTrophies();   // R63
         location.reload();
         break;
       default: break;
@@ -640,7 +702,7 @@
     NS.theme.init();
     buildMenu();
     syncBestiaryEntry();          // R32: start hidden until a foe is met
-    NS.theme.refreshDarkBadge();
+    if (NS.theme.refreshBadges) NS.theme.refreshBadges(); else NS.theme.refreshDarkBadge();   // R70: reflect persisted a11y prefs
 
     var btn = $('bq-menu-btn');
     if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); menuToggle(); });

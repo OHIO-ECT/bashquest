@@ -92,7 +92,13 @@ menu main`.
 - [src/builtins.js](src/builtins.js) / [src/coreutils.js](src/coreutils.js) -
   shell builtins vs "external" commands; `evalCond` is shared by `[`/`test`/`[[`.
   `history` (R23) reads the terminal's session history; `man` (R4) prints
-  in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. `su` (R24) prompts
+  in-world `MAN_PAGES`; `sleep` is a real wait capped at 5s. **R56 text tools:**
+  `tr`/`rev`/`tac`/`nl`/`fold`/`paste`/`comm` (string utilities), a bounded `awk`
+  (optional `-F`, `pattern { action }` / `/regex/` / `NR<op>n` / `BEGIN`/`END`,
+  `print` of `$0`/`$N`/`NR`/`NF`/strings), `xargs` (builds + runs a command
+  from stdin words via `interpreter.runScriptContent`), and `diff` (LCS over the
+  lines -> GNU "normal" format or `-u` unified); each has a `MAN_PAGES` entry and
+  is in the R65 coverage list. `hint` (R66) is a builtin. `su` (R24) prompts
   for a password and switches `session.user`; `whoami` (R29) reports it;
   `spells`/`grimoire` (R30) show the spellbook. `groups` (R31) lists the
   player's guild memberships; `sudo` (R41) runs ONE command as root but only
@@ -135,8 +141,9 @@ menu main`.
   adventurer starts with the FREE tier (bare commands + `;` + forgiving forms)
   and BUYS power. **Defaults ON now** (boot is `newRandom({mastery:true})`).
   Sources of truth: `current.mastery` -> `session.gated` + `$MASTERY` env (set in
-  `game.afterLoad`). Controls: the New Quest checkbox (defaults to the current
-  state), and a **live toggle** at **Settings > Spell Mastery** (`game.toggleMastery`
+  `game.afterLoad`). Controls: the New Quest checkbox (ALWAYS opens CHECKED -
+  user 2026-06-11; SM is the intended default), and a **live toggle** at
+  **Settings > Spell Mastery** (`game.toggleMastery`
   -> `setMastery`, flips it for the running delve immediately + refreshes the
   prompt). A read-only header **"SM" badge** (`#bq-mastery-badge`, RED = on /
   WHITE = off, via `is-off` + tooltip, `game.updateMasteryBadge`) shows the state
@@ -455,6 +462,32 @@ menu main`.
     keyed `cwd|fn`). Over budget still helps, just flags it. Shown in `status`
     and the grading artifact. `hint` is in `BASIC_SPELLS` so `help`/`grimoire`
     list it.
+  - **R62 run stats + achievements:** `runStats` is at MODULE scope (survives the
+    `$SHELL` death-reset, so deaths accumulate); `statsBegin()` starts a fresh run
+    ONLY on a new dungeon (newRandom/startStarter/enterTotality/loadState), never
+    in `afterLoad`. `statFoe()` (called from `bq-xp`) counts kills; `statDeath()`
+    fires in `reset()`; a single `state.onChange(statsListener)` flags
+    `tookDamage` on any HP drop. `winSummary()` gained time/foesDefeated/deaths/
+    floorsReached, `badges(ending)` derives the pills (First Blood/Slayer/Pacifist/
+    Untouched/Deathless|Phoenix/Save-scummer), and `reset()` prepends a red
+    `deathReport()` to the death banner. The listener is ARMED only between
+    `armStats()` (end of afterLoad / TM / load) and the next `afterLoad` start, so
+    no spurious sounds/damage fire during a load's env churn.
+  - **R63 unlockables (`game.trophies`/`recordVictory`/`applyUnlocks`):** wins are
+    persisted to `localStorage['bashquest.trophies']` ({wins per ending, total,
+    badges}); `menu.showWin` records the victory + badges. `applyUnlocks()` (in
+    afterLoad) grants GOLD + a cosmetic `$TITLE` only - NEVER HP, so a code's
+    starting HP stays exact - and is SKIPPED when `current.fair` (an entered code
+    or the Daily Challenge) so those races stay even. The `Trophies` menu modal
+    (`menu.trophiesHtml`) shows endings/badges/perks; `clearTrophies` is wired into
+    Clear All Local Data.
+  - **R67 guided tutorial (`game.startTutorial`):** a tiny scripted dungeon
+    (`/entrance` + `chamber`) with a step machine in `session.tutorial`. The four
+    steps (ls -> cat scroll.txt -> cd chamber -> cat scroll.txt) are CHECKED:
+    `terminal.submit` calls `game.tutorialStep(line)` after each command, which
+    advances when the right first-word is used (the command also runs for real).
+    `skip` ends it. A one-time `localStorage['bashquest.tutorialSeen']` flag drives
+    a non-blocking boot pointer (main.js); the `Tutorial` menu entry always works.
   - **R15 Save/Load (`game.saveState`/`loadState`):** `saveState()` serializes
     the WHOLE run - the mutated `vfs.getRoot()` tree PLUS env + session (spells,
     groups, feats, potions, bestiary, credentials, totality) PLUS cwd + the
@@ -621,11 +654,16 @@ menu main`.
   fallback, 1.2s checkmark feedback). Shown for random dungeons only
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
-- **Menu rows (top to bottom, NO dividers):** `New Quest`, `Daily Challenge`,
-  `Play Bashcrawl Quest`, `Save/Load Quest` (flyout), `CLI` (flyout), `Bestiary`,
-  `Settings` (flyout), `Getting Started`, `Docs`, `About` (user 2026-06-10).
-  `Bestiary` only shows once a foe has been catalogued (`syncBestiaryEntry`, on
-  menu open).
+- **Menu rows (top to bottom, NO dividers):** `New Quest`, `Tutorial`,
+  `Daily Challenge`, `Play Bashcrawl Quest`, `Save/Load Quest` (flyout),
+  `CLI` (flyout), `Bestiary`, `Settings` (flyout), `Getting Started`, `Docs`,
+  `Trophies`, `About`. `Tutorial` sits directly below `New Quest`, and `Trophies`
+  directly above `About` (user 2026-06-11).
+  `Bestiary` only shows once a foe has been catalogued
+  (`syncBestiaryEntry`, on menu open). `Trophies` (R63) and `Tutorial` (R67) are
+  always shown. The Settings flyout holds Dark Mode, High Visibility, **Colorblind
+  Mode** (R70), **Sound Effects** (R70), Status Panel, Spell Mastery, and Clear
+  All Local Data.
 - **Daily Challenge (R61):** `menu.startDaily` rolls a fresh dungeon from
   `menu.dailySeed()` - a 32-bit integer hashed from the UTC date (YYYYMMDD), so
   everyone playing the same calendar day races the IDENTICAL dungeon (preset
@@ -647,7 +685,9 @@ menu main`.
   `menu.parseQuestCsv` pulls the `code` row) OR takes the code/link pasted into
   its field. (`menu.buildQuestCsv`/`parseQuestCsv` are exported for tests.)
   Both flyouts close when the main menu closes (`menuOpen` clears every
-  `.bq-submenu`).
+  `.bq-submenu`). The three flyouts (Save/Load, CLI, Settings) are MUTUALLY
+  EXCLUSIVE: `menu.toggleFlyout(id)` closes every open `.bq-submenu` before
+  opening the target, so two never overlap (user 2026-06-11).
 - **Settings is a flyout submenu** opening to the LEFT of the menu (same
   ENE-light surface), holding Dark Mode, High Visibility, Status Panel (R3:
   On/Off pill, hides the HUD sidebar; not persisted), and Clear All Local
@@ -703,6 +743,20 @@ brightens fg 0-7, like GNOME's default); `ls` uses Ubuntu dircolors (dirs
 `01;34`, exec `01;32`, links `01;36`); the prompt is the Ubuntu coloured
 `\u@\h:\w$` (user@host bold-green `.bq-pr-uh`, path bold-blue `.bq-pr-wd`),
 with `HOSTNAME=catacombs`.
+
+**R70 accessibility (theme.js, persisted; Colorblind defaults OFF, Sound
+defaults ON - `applySound(snd !== '0')`, off only if explicitly turned off -
+user 2026-06-11):** *Colorblind Mode*
+toggles `html.bq-cb`; the terminal's `activePal()` then swaps to `SGR_PAL_CB`
+(Okabe-Ito: only red/green remap - red->vermilion, green->bluish-green - so
+combat's your-hit green stays distinct from foe-hit red AND exec-green from
+dir-blue), and styles.css recolours the HUD HP/XP bars under `html.bq-cb`.
+Already-rendered terminal text keeps its baked-in colour; the new palette applies
+to the next command's output. *Sound Effects* uses a tiny Web Audio tone engine
+(`theme.playSound('hit'|'heal'|'loot'|'level'|'win')`, no asset files) driven by
+the shared `game.statsListener` (HP drop -> hit, rise -> heal, gold/item up ->
+loot, level up -> level) plus a `win` fanfare in `menu.showWin`. `theme.refreshBadges()`
+re-syncs the Settings pills after the menu is built (it is built AFTER theme.init).
 
 ## Verification harness
 

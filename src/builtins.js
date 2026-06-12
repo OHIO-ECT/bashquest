@@ -395,6 +395,7 @@
   function xpB(ctx, args) {
     var award = parseInt(args[0], 10) || 0;
     if (award <= 0) return 0;
+    if (NS.game && NS.game.statFoe) NS.game.statFoe();   // R62: an XP award marks a foe defeated
     var env = ctx.env;
     var xp = (parseInt(env.XP, 10) || 0) + award;
     var lvl = parseInt(env.LVL, 10) || 1;

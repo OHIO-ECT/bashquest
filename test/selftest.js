@@ -1121,6 +1121,73 @@
     var warn2 = ''; NS.game.onEnter(deepRoom, { interactive: true, io: { write: function (s) { warn2 += s; }, writeErr: function () {} } });
     check('underprepared-once', warn2 === '');   // once per band: re-entry stays quiet
 
+    // ── R56 / R62 / R63 / R67 / R70 batch ───────────────────────────────────
+    NS.game.newRandom({ seed: 1, preset: 'normal' });   // mastery OFF: pipes are free
+    await delay(20);
+    // R56: the new text tools (the result never appears in the echoed command).
+    check('r56-rev', /cba/.test(await seg('printf "abc\\n" | rev')));
+    check('r56-tr', /hello/.test(await seg('printf "HELLO\\n" | tr A-Z a-z')));
+    check('r56-awk', /yes/.test(await seg("printf \"x yes z\\n\" | awk '{print $2}'")));
+    var nlOut = await seg('printf "x\\ny\\n" | nl');
+    check('r56-nl', /1/.test(nlOut) && /2/.test(nlOut));
+    check('r56-coverage', NS.game.commandCoverage().used.indexOf('awk') >= 0);
+    check('r56-man', /transmute|swaps or strips/i.test(await seg('man tr')));
+    await T.submit('printf "a\\nb\\nc\\n" > f1'); await T.submit('printf "a\\nB\\nc\\n" > f2');
+    var dN = await seg('diff f1 f2');
+    check('r56-diff', /2c2/.test(dN) && /< b/.test(dN) && /> B/.test(dN));
+    var dU = await seg('diff -u f1 f2');
+    check('r56-diff-u', /@@/.test(dU) && /-b/.test(dU) && /\+B/.test(dU));
+
+    // R70: accessibility toggles - colorblind defaults OFF, sound defaults ON.
+    check('r70-defaults', NS.theme.colorblind() === false && NS.theme.soundOn() === true);
+    NS.theme.toggleColorblind();
+    check('r70-cb-on', NS.theme.colorblind() === true && document.documentElement.classList.contains('bq-cb'));
+    NS.theme.toggleColorblind();
+    check('r70-cb-off', NS.theme.colorblind() === false);
+    NS.theme.toggleSound();                                        // ON -> OFF
+    check('r70-sound-off', NS.theme.soundOn() === false);
+    NS.theme.toggleSound();                                        // OFF -> ON
+    var sndThrew = false; try { NS.theme.playSound('level'); } catch (e) { sndThrew = true; }
+    check('r70-sound', NS.theme.soundOn() === true && !sndThrew);
+
+    // R62: run stats + achievements.
+    NS.game.newRandom({ seed: 2, preset: 'normal' });
+    await delay(20);
+    var foes0 = NS.game.runStats().foes;
+    await T.submit('bq-xp 40');                 // an XP award marks a foe defeated
+    check('r62-foe-count', NS.game.runStats().foes === foes0 + 1);
+    var wsum = NS.game.winSummary();
+    check('r62-winsummary', typeof wsum.time === 'string' && typeof wsum.foesDefeated === 'number' &&
+      typeof wsum.deaths === 'number' && typeof wsum.floorsReached === 'number');
+    var bdg = NS.game.badges('secret');
+    check('r62-badges', bdg.indexOf('First Blood') >= 0 && bdg.indexOf('Deathless') >= 0);
+
+    // R63: unlockables persisted in localStorage, applied (gold only) on a normal
+    // start and SKIPPED on a fair (coded/daily) start.
+    NS.game.clearTrophies();
+    check('r63-empty', (NS.game.trophies().total || 0) === 0);
+    NS.game.recordVictory('boss', ['First Blood']);
+    var tr1 = NS.game.trophies();
+    check('r63-record', tr1.total === 1 && tr1.wins.boss === 1 && tr1.badges['First Blood'] === 1);
+    check('r63-perks', NS.game.unlockPerks().length >= 1);
+    NS.game.newRandom({ seed: 3, preset: 'normal' });           // not fair -> perks apply
+    await delay(20);
+    check('r63-perk-applied', (parseInt(S.session.env.GOLD, 10) || 0) >= 25);
+    NS.game.newRandom({ seed: 3, preset: 'normal', fair: true });   // fair -> no perks
+    await delay(20);
+    check('r63-perk-fair-skips', (parseInt(S.session.env.GOLD, 10) || 0) === 0);
+    NS.game.clearTrophies();
+
+    // R67: guided tutorial advances on the right command and ends on completion / skip.
+    NS.game.startTutorial(); await delay(20);
+    check('r67-start', !!S.session.tutorial && S.session.tutorial.step === 0 && V.exists('/entrance/chamber', {}));
+    await T.submit('ls');            check('r67-step1', !!S.session.tutorial && S.session.tutorial.step === 1);
+    await T.submit('cat scroll.txt'); check('r67-step2', !!S.session.tutorial && S.session.tutorial.step === 2);
+    await T.submit('cd chamber');    check('r67-step3', !!S.session.tutorial && S.session.tutorial.step === 3);
+    await T.submit('cat scroll.txt'); check('r67-complete', S.session.tutorial === null);
+    NS.game.startTutorial(); await delay(20);
+    await T.submit('skip');          check('r67-skip', S.session.tutorial === null);
+
     finish(log, null);
   }
 

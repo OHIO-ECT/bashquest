@@ -769,9 +769,7 @@
       'while true; do\n' +
       '  echo\n' +
       '  bq-gear menu\n' +                                                // two columns: rotating (+ live timer) | non-rotating
-      '  echo\n' +                                                        // gap before the action row
       '  echo -e "  (\\e[1;33mS\\e[0m)ell an item from your pack   /   (\\e[1;33mQ\\e[0m)uit Shop"\n' +
-      '  echo\n' +
       '  echo -e "  \\e[2mGold: $GOLD gp\\e[0m"\n' +
       '  echo -ne "  \\e[1;33mSelect Choice\\e[0m: "\n' +
       '  read CH\n' +

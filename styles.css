@@ -190,6 +190,8 @@ html[data-theme="dark"] .ect-nav-menu a { color: var(--bq-accent); }
 
 .ect-nav-menu a[data-act="cycle-dark-mode"],
 .ect-nav-menu a[data-act="hivis"],
+.ect-nav-menu a[data-act="colorblind"],
+.ect-nav-menu a[data-act="sound"],
 .ect-nav-menu a[data-act="toggle-hud"],
 .ect-nav-menu a[data-act="toggle-mastery"] {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -336,6 +338,13 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
    the other stat values (e.g. AC). */
 .bq-hp-num { flex: 0 0 62px; text-align: left; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.82rem; }
 .bq-hp-flash { animation: bq-flash 0.5s ease; }
+/* R70: colorblind-safe HUD bars (Okabe-Ito). Full HP reads bluish-green, crit
+   vermilion - distinguishable for red/green CVD - and the XP bar shifts to
+   purple so it never reads the same as a healthy HP bar. */
+html.bq-cb .bq-hp-fill { background: linear-gradient(90deg, #009E73, #34c9a0); }
+html.bq-cb .bq-hp-fill.warn { background: linear-gradient(90deg, #E69F00, #f0bc4a); }
+html.bq-cb .bq-hp-fill.crit { background: linear-gradient(90deg, #D55E00, #f07f43); }
+html.bq-cb .bq-xp-fill { background: linear-gradient(90deg, #5a3a9a, #8a6fd6); }
 @keyframes bq-flash { 0% { background: var(--bq-err-bg); } 100% { background: transparent; } }
 
 /* R37/R38/R39: combat stat lines under the HP bar (Level / XP bar / Attack / AC) */
@@ -491,6 +500,9 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-win-summary { display: inline-flex; flex-direction: column; gap: 3px; text-align: left; margin: 14px auto 4px; padding: 10px 16px; background: var(--bq-line-soft); border: 1px solid var(--bq-line); border-radius: 8px; min-width: 230px; }
 .bq-win-summary .bq-stat { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
 .bq-win-summary .bq-stat-k { flex: 0 0 auto; }
+/* R62: achievement badges under the win summary */
+.bq-win-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px auto 2px; max-width: 320px; }
+.bq-badge { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; color: #024230; background: var(--bq-sycamore, #E7ECC3); border: 1px solid var(--bq-cutler, #00694E); }
 .bq-winpop-ducky { margin-top: 16px; }
 .bq-winpop-ducky img { height: 64px; display: block; margin: 0 auto 4px; }
 .bq-winpop-phrase { font-weight: 700; font-size: 1.05rem; color: var(--bq-accent); }

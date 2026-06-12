@@ -20,6 +20,17 @@
     '#2E3436', '#CC0000', '#4E9A06', '#C4A000', '#3465A4', '#75507B', '#06989A', '#D3D7CF',
     '#555753', '#EF2929', '#8AE234', '#FCE94F', '#729FCF', '#AD7FA8', '#34E2E2', '#EEEEEC'
   ];
+  // R70: a colorblind-safe palette (Okabe-Ito-derived). Only red/green are
+  // remapped - red -> vermilion, green -> bluish-green - so combat's "your hit"
+  // (green) and "the foe hits" (red) stay distinguishable, and exec-file green
+  // stays clear of directory blue. Everything else keeps the Tango colour.
+  var SGR_PAL_CB = [
+    '#2E3436', '#D55E00', '#009E73', '#C4A000', '#3465A4', '#75507B', '#06989A', '#D3D7CF',
+    '#555753', '#F07F43', '#2CC4A0', '#FCE94F', '#729FCF', '#AD7FA8', '#34E2E2', '#EEEEEC'
+  ];
+  function activePal() {
+    return (NS.theme && NS.theme.colorblind && NS.theme.colorblind()) ? SGR_PAL_CB : SGR_PAL;
+  }
   var CUBE = [0, 95, 135, 175, 215, 255];
   function color256(n) {
     if (n < 16) return { i: n };
@@ -71,7 +82,7 @@
       if (tok.c) return tok.c;
       var idx = tok.i;
       if (isFg && st.bold && idx < 8) idx += 8;
-      return SGR_PAL[idx];
+      return activePal()[idx];
     }
     function spanFor(s) {
       s = s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');   // strip control bytes (keep \t, \n)
@@ -253,6 +264,7 @@
     try { await NS.interpreter.runLine(val, io); }
     catch (err) { io.writeErr('bashquest: ' + (err && err.message || 'error') + '\n'); if (window.console) console.error(err); }
     running = false;
+    if (NS.game && NS.game.tutorialStep) NS.game.tutorialStep(val);   // R67: advance the guided tutorial
     if (!awaitingRead) refreshPrompt();
     if (NS.hud) NS.hud.render();
   }
