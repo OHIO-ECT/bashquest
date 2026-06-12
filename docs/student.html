@@ -19,13 +19,18 @@
     <ul>
       <li><a href="#idea">The big idea</a></li>
       <li><a href="#first">Your first spells</a></li>
+      <li><a href="#newquest">Starting a quest</a></li>
       <li><a href="#look">Look, read, walk</a></li>
       <li><a href="#items">Items and your backpack</a></li>
       <li><a href="#fight">Fighting</a></li>
+      <li><a href="#traps">Traps</a></li>
+      <li><a href="#puzzles">Puzzle rooms and the forge</a></li>
       <li><a href="#gold">Gold and the shop</a></li>
       <li><a href="#locks">Locked doors: su and groups</a></li>
-      <li><a href="#win">Winning</a></li>
+      <li><a href="#win">Winning (three ways, then a fourth)</a></li>
+      <li><a href="#saving">Saving your progress</a></li>
       <li><a href="#hud">The panels on the right</a></li>
+      <li><a href="#settings">Settings and accessibility</a></li>
       <li><a href="#tips">Tips and tricks</a></li>
     </ul>
   </details>
@@ -41,9 +46,10 @@
   <li><strong>Items and monsters are little programs</strong>. You "use" a thing by running it.</li>
 </ul>
 <p>Learn to move around the dungeon and you have learned to move around a Linux filesystem. That is the whole trick.</p>
+<blockquote><p>Brand new to all this? Open the menu (top right) and pick <strong>Tutorial</strong> - a one-minute guided start that walks you through <code>ls</code>, <code>cd</code>, and <code>cat</code> with checks. Type <code>skip</code> at any time to leave it.</p></blockquote>
 
 <h2 id="first">Your first spells</h2>
-<p>Type a command and press Enter. Type <code>help</code> at any time to see what you know, and <code>man &lt;command&gt;</code> for a one-paragraph page on any spell (for example <code>man ls</code>).</p>
+<p>Type a command and press Enter. Type <code>help</code> at any time to see what you know, and <code>man &lt;command&gt;</code> for a one-paragraph page on any spell (for example <code>man ls</code>). Misspell something and the shell will suggest the nearest real command ("Did you mean <code>cd</code>?").</p>
 <table>
   <tr><th>Spell</th><th>What it does</th></tr>
   <tr><td><code>ls</code></td><td>Light a torch: list what is in this room. <code>ls -F</code> marks each thing (a <code>/</code> is a doorway, a <code>*</code> is something you can run).</td></tr>
@@ -51,7 +57,19 @@
   <tr><td><code>cat scroll.txt</code></td><td>Read the scroll on the floor.</td></tr>
   <tr><td><code>./&lt;thing&gt;</code></td><td>Use a thing: <code>./sword</code>, <code>./potion</code>, <code>./shop</code>. The <code>./</code> means "run the thing right here".</td></tr>
   <tr><td><code>pwd</code></td><td>Ask the walls where you stand (your full path from the dungeon root).</td></tr>
+  <tr><td><code>hint</code></td><td>Ask the dungeon for guidance. Hints are limited per delve (the count shows in <code>status</code>), so spend them wisely.</td></tr>
 </table>
+
+<h2 id="newquest">Starting a quest</h2>
+<p>The game boots straight into a fresh random dungeon. The menu's <strong>New Quest</strong> lets you shape the next one:</p>
+<ul>
+  <li><strong>Difficulty</strong> - Casual through Extreme (more floors, fiercer foes, more maze), or a Custom sandbox.</li>
+  <li><strong>Spell Mastery</strong> - start limited and <em>earn</em> your power: pipes, redirection, and command switches must be bought at shops. On by default.</li>
+  <li><strong>Class</strong> (a popdown) - the classic <strong>Adventurer</strong>, a tougher <strong>Warrior</strong> (+5 HP, +1 to hit, a mace), a slippery <strong>Rogue</strong> (+1 AC, +25 gold, +3 hints, knows <code>find</code>), or a learned <strong>Scribe</strong> (knows <code>grep</code>, <code>sed</code>, <code>tree</code>, <code>wc</code> from the start).</li>
+  <li><strong>Death Rules</strong> (a popdown) - <strong>Merciful</strong> is the default: dying returns you to the entrance with HP restored, keeping your pack, gold, XP, and learned spells. <strong>Classic</strong> wipes everything. <strong>Hardcore</strong> discards the whole dungeon and rolls a fresh one.</li>
+  <li><strong>Adventure Code</strong> - paste a code from a friend (or your instructor) to play the exact same dungeon they did.</li>
+</ul>
+<p>The menu also offers a <strong>Daily Challenge</strong>: a fixed dungeon-of-the-day that everyone in the world (or your class) races on equal footing.</p>
 
 <h2 id="look">Look, read, walk</h2>
 <p>A delve usually starts like this:</p>
@@ -60,10 +78,17 @@ ls -F              # see the room (doorways end in /, programs in *)
 cd crypt           # walk into a room
 ls                 # look again
 cat hint           # if a hint is on the floor, read it</code></pre>
-<p>The dungeon is a maze of <strong>floors</strong>. Each floor is a set of rooms hanging off a landing; exactly one room holds the <strong>stairs down</strong> to the next floor, the rest are dead ends. Some rooms hold a <code>hint</code> file that names the way down. Get lost? <code>cd ..</code> climbs back toward the landing, and <code>cd</code> with no room returns you to the safe entrance.</p>
+<p>The dungeon is a maze of <strong>floors</strong>. Each floor is a set of rooms hanging off a landing; exactly one room holds the <strong>stairs down</strong> to the next floor, the rest are dead ends. Some rooms hold a <code>hint</code> file that names the way down (reading it spends from your hint budget). Get lost? <code>cd ..</code> climbs back toward the landing - keep climbing to reach the entrance.</p>
+<blockquote><p>Descend too fast and the dungeon will warn you: a yellow (or red) <strong>caution</strong> compares your level, AC, attack, and HP to what that floor favours. It never blocks you - press on if you dare, or fall back and gear up.</p></blockquote>
 
 <h2 id="items">Items and your backpack</h2>
-<p>Run an item to pick it up or use it. Weapons and armor equip themselves; a potion lets you <code>(d)rink</code> it now, <code>(t)ake</code> it for your pack, or <code>(l)eave</code> it. A pocketed potion can be drunk later with <code>drink &lt;colour&gt;-potion</code> or sold at the shop. A collected item leaves the room (no more clutter in <code>ls</code>), and what you carry shows in the <strong>Backpack</strong> panel and in <code>echo $I</code>.</p>
+<p>Run an item to pick it up or use it. Weapons and armor equip themselves; a potion lets you <code>(d)rink</code> it now, <code>(t)ake</code> it for your pack, or <code>(l)eave</code> it. A pocketed potion can be drunk later with <code>drink &lt;colour&gt;-potion</code> or sold at the shop. A collected item leaves the room, and what you carry shows in the <strong>Backpack</strong> panel and in <code>echo $I</code>.</p>
+<p>Potion colours are shuffled every dungeon - a blue potion that healed you last delve might be poison this time. Survive a poison and it keeps gnawing at you for a few ticks; a healing draught purges it. Watch for one-shot <strong>magic scrolls</strong> on the floor too:</p>
+<ul>
+  <li><code>./scroll-of-mapping</code> - sears this floor's rooms onto your map.</li>
+  <li><code>./scroll-of-passage</code> - teleports you somewhere random (bold, but it may drop you on a trap).</li>
+  <li><code>./scroll-of-seeing</code> - identifies every potion in your pack without tasting them.</li>
+</ul>
 <blockquote><p>Wounded at the entrance? Press <strong>Enter</strong> on an empty line to rest and recover 1 HP a second, up to your maximum. The entrance is the only safe room.</p></blockquote>
 
 <h2 id="fight">Fighting</h2>
@@ -73,38 +98,81 @@ cat hint           # if a hint is on the floor, read it</code></pre>
   <li>type <code>auto</code> to keep swinging on your own until the fight ends,</li>
   <li>type <code>run</code> to flee (the foe gets one free parting shot, and it remembers its wounds if you come back).</li>
 </ul>
-<p>Every foe wears a fun name with its classic creature in parentheses, like <em>Fork-bomb Bat (bat)</em> or <em>Sudo Dragon (dragon)</em>. Lose all your HP and you wake back at the entrance with empty hands - so arm yourself and watch your HP.</p>
+<p>Every foe wears a fun name with its classic creature in parentheses, like <em>Fork-bomb Bat (bat)</em> or <em>Sudo Dragon (dragon)</em>; everything you have faced is catalogued in the <strong>Bestiary</strong> (in the menu, or type <code>bestiary</code>). Under the default Merciful rules, falling in battle returns you to the entrance with your gear and learning intact - under Classic rules you wake with empty hands, and under Hardcore the dungeon itself is gone.</p>
+
+<h2 id="traps">Traps</h2>
+<p>Deeper rooms can be trapped. Step into one and a <code>tripwire</code> (or <code>glyph</code>, or <code>rune-snare</code>) arms itself - and wounds you every few seconds while you stand there. You have three honest outs:</p>
+<pre><code>rm tripwire         # cut it
+chmod -x tripwire   # strip its power
+cd ..               # or just flee (it re-arms if you come back)</code></pre>
+<p>Do not prod the mechanism by running it. It bites.</p>
+
+<h2 id="puzzles">Puzzle rooms and the forge</h2>
+<p>Some rooms are beaten with the right <em>command</em>, not the right sword. Each puzzle room's scroll teaches the tool it wants:</p>
+<ul>
+  <li>A <strong>Riddle-Wisp</strong> whose bane is buried in a long <code>lore</code> file - <code>grep weakness lore</code>.</li>
+  <li>A <strong>Tally-Hydra</strong> that demands a count of its head-kinds - <code>sort heads | uniq | wc -l</code>.</li>
+  <li>A <strong>Sealed Horror</strong> whose power is the execute bit itself - <code>chmod -x horror</code>, then <code>./banish</code>.</li>
+  <li>A <strong>Mirror-Lock</strong> whose pass-word is carved backward - <code>rev keystone</code>.</li>
+  <li>A <strong>Corrupted Guardian</strong> reciting a rotted litany - cleanse it with <code>sed -i</code>.</li>
+</ul>
+<p>And somewhere below waits a <strong>Forge-Shrine</strong>: place both reagents in the crucible (<code>mv iron-shard crucible/</code>, <code>mv dragon-ember crucible/</code>) and <code>./smelt</code> a blade far finer than anything you will find lying about.</p>
 
 <h2 id="gold">Gold and the shop</h2>
 <p>Slain foes and treasure drop <strong>gold</strong> (your running <code>$GOLD</code> total). Spend it at the <code>shop</code> on the first floor:</p>
 <pre><code>./shop             # open the stall
 # then type a number to buy, "s" to sell, or "q" to leave</code></pre>
-<p>The shop opens with a <strong>Rotating Stock</strong> (two weapons, two armor, a shield, and a spell scroll) that refreshes every couple of minutes, with a countdown at the top. Below it the <strong>Non-rotating Stock</strong> holds healing and two rare wares found nowhere else: a tome of <code>find</code> and a crown of <code>sudo</code>. Sell from your pack with <code>s</code> when you need coin; gems and gear fetch different prices.</p>
+<p>The shop opens with a <strong>Rotating Stock</strong> (weapons, armor, a shield, and a spell scroll) that refreshes every couple of minutes, with a live countdown. Beside it the <strong>Non-Rotating Stock</strong> holds a healing flask (it goes into your pack - <code>drink healing-flask</code> when you need it) and rarer wares; in Spell Mastery it also sells the pipes, redirections, and command switches you start without. Sell from your pack with <code>s</code>; gems and gear fetch different prices.</p>
 
 <h2 id="locks">Locked doors: su and groups</h2>
 <p>Some rooms are locked. <code>cd</code> into one and the shell says <strong>Permission denied</strong>. There are two honest ways in, and the dungeon teaches both:</p>
 <ul>
   <li><strong>Become the owner.</strong> Beat the guardian (a <em>warden</em>) and it surrenders a username and password. Open its strongbox by running it <em>as</em> that user: <code>su warden42 ./strongbox</code> (then type the password). You run the one command as them; you do not stay them.</li>
-  <li><strong>Join the guild.</strong> A <strong>Trial Hall</strong> holds two sealed vaults and two guardians. Beat a guardian and one seal breaks: one vault becomes <em>yours</em>, the other admits you to a <em>group</em>. Check your memberships with <code>groups</code>. A folder open to a group you belong to lets you in. Beat both trials to claim both gems.</li>
+  <li><strong>Join the guild.</strong> A <strong>Trial Hall</strong> holds two sealed vaults and two guardians. Beat a guardian and one seal breaks: one vault becomes <em>yours</em>, the other admits you to a <em>group</em>. Check your memberships with <code>groups</code>. Beat both trials to claim both gems.</li>
 </ul>
 
-<h2 id="win">Winning</h2>
-<p>Far below waits the <strong>Amulet of Bash</strong>. Run <code>./amulet</code> to take it, then retrace your steps (<code>cd ..</code>, again and again) back to the entrance and run <code>./stairs</code> to climb out. Escape with the Amulet and you win - fireworks and all.</p>
+<h2 id="win">Winning (three ways, then a fourth)</h2>
+<p>The deepest floor is the endgame hub, and there are <strong>three endings</strong>:</p>
+<ul>
+  <li><strong>Escape</strong> - run <code>./amulet</code> to take the Amulet of Bash, climb back to the entrance (<code>cd ..</code>, again and again), and run <code>./stairs</code>.</li>
+  <li><strong>Slay</strong> - descend the <code>rift</code> into the arena and put down the <strong>Pit Boss</strong>. Its fury grows every round, but every relic you carry saps it.</li>
+  <li><strong>Understand</strong> - a hidden shrine (<code>ls -a</code>) offers a quieter victory for those who find it.</li>
+</ul>
+<p>The win screen shows your run summary (time, foes, deaths) and any <strong>badges</strong> you earned - First Blood, Untouched, Pacifist, Deathless, and more. Wins are remembered between sessions: the menu's <strong>Trophies</strong> window tracks your endings, badges, and the small head-start perks they unlock.</p>
+<p>And then the fourth: every win screen offers <strong>Enter Totality Mode</strong> - the dungeon walls fall away and you stand in a whole living Linux system, your old delve intact under your home directory. Your new quest: become <code>root</code> and claim the Sword of Root from the Red Dragon Sudozar. Everything the catacombs taught you about permissions is about to matter.</p>
+
+<h2 id="saving">Saving your progress</h2>
+<p>A page reload always rolls a fresh dungeon - unless you save. The menu's <strong>Save/Load Quest</strong> offers:</p>
+<ul>
+  <li><strong>Save Quest</strong> - your entire run (rooms, pack, position, everything) packed into one quest code, downloadable as a small CSV file.</li>
+  <li><strong>Load Quest</strong> - paste a code or choose the CSV to pick up exactly where you left off.</li>
+  <li><strong>Manage Saves</strong> - named save slots kept in your browser: save before a boss, load if it goes badly, delete what you no longer need.</li>
+</ul>
 
 <h2 id="hud">The panels on the right</h2>
 <ul>
-  <li><strong>HP</strong> - your health and combat stats (level, attack, armor class).</li>
-  <li><strong>Backpack</strong> - your gold and everything you carry.</li>
+  <li><strong>HP</strong> - your health and combat stats (level, XP progress, attack, armor class).</li>
+  <li><strong>Backpack</strong> - your gold and everything you carry (equipped gear glows green; a Bestiary chip appears once you have met a foe).</li>
   <li><strong>Map</strong> - the rooms you have visited, drawn as a tree. It only shows where you have been, so it never spoils the way down.</li>
 </ul>
 <p>Hide the panels from the menu (Settings &rarr; Status Panel) if you want more room for the terminal.</p>
 
+<h2 id="settings">Settings and accessibility</h2>
+<ul>
+  <li><strong>Dark Mode</strong> - Auto (follow your OS), Dark, or Light. The terminal itself always keeps its Ubuntu look.</li>
+  <li><strong>High Visibility</strong> - large, high-contrast type for projection or low vision.</li>
+  <li><strong>Colorblind Mode</strong> - recolours combat and the HUD with a colorblind-safe palette, so your hits and the foe's stay distinguishable.</li>
+  <li><strong>Sound Effects</strong> - short tones for damage, healing, loot, level-ups, and victory. On by default; toggle it off here.</li>
+  <li><strong>Spell Mastery</strong> - flip the gating on or off mid-delve (turning it off is noted in your command history).</li>
+</ul>
+
 <h2 id="tips">Tips and tricks</h2>
 <ul>
   <li>Press <strong>Tab</strong> to autocomplete a command or a filename. Press the <strong>Up</strong> and <strong>Down</strong> arrows to recall earlier commands.</li>
-  <li><code>status</code> and <code>quest</code> remind you who you are and what to do next.</li>
-  <li><code>ls -a</code> reveals hidden things (names that start with a dot). Secrets hide there.</li>
+  <li><code>status</code> and <code>quest</code> remind you who you are and what to do next - including your class, hint budget, and anything currently gnawing at you.</li>
+  <li><code>ls -a</code> reveals hidden things (names that start with a dot). Secrets hide there - including one whole ending.</li>
   <li><code>spells</code> lists what you know; <code>grimoire</code> lists every spell in the game and marks the ones you have learned.</li>
+  <li>Typo a command and the shell suggests the nearest real one. Truly stuck? Type <code>hint</code>.</li>
 </ul>
 
 </main>

@@ -19,10 +19,11 @@
     <ul>
       <li><a href="#teaches">What it teaches</a></li>
       <li><a href="#deploy">Where it runs</a></li>
-      <li><a href="#newquest">New Quest and difficulty</a></li>
+      <li><a href="#newquest">New Quest: difficulty, class, death rules</a></li>
       <li><a href="#mastery">Spell Mastery mode</a></li>
-      <li><a href="#codes">Adventure Codes</a></li>
-      <li><a href="#grading">Grading: command history</a></li>
+      <li><a href="#codes">Adventure Codes and the Daily Challenge</a></li>
+      <li><a href="#assignments">Assignments (the classroom workflow)</a></li>
+      <li><a href="#grading">Grading: history, coverage, hints</a></li>
       <li><a href="#menu">The menu and settings</a></li>
       <li><a href="#mechanics">Mechanics reference</a></li>
       <li><a href="#commands">Command reference</a></li>
@@ -37,16 +38,18 @@
 <p>Bashquest is a teaching tool disguised as a game. Progress <em>is</em> command-line fluency: a student cannot advance without using the shell correctly. By the end of a delve a player has practised, in context:</p>
 <ul>
   <li><strong>Navigation and inspection</strong> - <code>ls</code> (with <code>-F</code>, <code>-a</code>, <code>-l</code>), <code>cd</code>, <code>pwd</code>, <code>cat</code>, <code>tree</code>, <code>find</code>.</li>
-  <li><strong>Files and pipes</strong> - <code>cp</code>, <code>mv</code>, <code>rm</code>, <code>touch</code>, <code>mkdir</code>, <code>grep</code>, <code>sed</code>, <code>cut</code>, <code>wc</code>, <code>sort</code>, redirection (<code>&gt;</code> <code>&gt;&gt;</code> <code>&lt;</code>), and the pipe (<code>|</code>).</li>
+  <li><strong>Files and pipes</strong> - <code>cp</code>, <code>mv</code>, <code>rm</code>, <code>touch</code>, <code>mkdir</code>, <code>grep</code>, <code>sed</code>, <code>cut</code>, <code>wc</code>, <code>sort</code>, <code>uniq</code>, redirection (<code>&gt;</code> <code>&gt;&gt;</code> <code>&lt;</code>), and the pipe (<code>|</code>).</li>
+  <li><strong>Text processing</strong> - <code>tr</code>, <code>rev</code>, <code>tac</code>, <code>nl</code>, <code>fold</code>, <code>paste</code>, <code>comm</code>, <code>diff</code>, a working miniature <code>awk</code>, and <code>xargs</code>.</li>
   <li><strong>Permissions and identity</strong> - <code>chmod</code>, <code>chown</code>, <code>chgrp</code>, <code>whoami</code>, <code>groups</code>, <code>su</code>, and a teaching <code>sudo</code>.</li>
   <li><strong>Links and encoding</strong> - <code>ln -s</code> symlinks, <code>base64</code>, <code>sha256sum</code>.</li>
-  <li><strong>Scripting ideas</strong> - variables (<code>$HP</code>, <code>$I</code>, <code>$GOLD</code>), <code>echo</code>, arithmetic, and the read-evaluate loop that every encounter is built from.</li>
+  <li><strong>Scripting ideas</strong> - variables (<code>$HP</code>, <code>$I</code>, <code>$GOLD</code>), <code>echo</code>, arithmetic, simple background jobs (<code>&amp;</code>, <code>jobs</code>, <code>wait</code>), and the read-evaluate loop that every encounter is built from.</li>
 </ul>
+<p>For absolute beginners, the menu's <strong>Tutorial</strong> is a one-minute guided start (<code>ls</code> &rarr; <code>cat</code> &rarr; <code>cd</code> &rarr; <code>cat</code>, each step checked); a one-time pointer at boot steers new players to it.</p>
 
 <h2 id="deploy">Where it runs</h2>
-<p>Bashquest is a single web app with no build step and no server-side state. It is deployed at <a href="https://www.its.ohio.edu/tools/bashquest" target="_blank" rel="noopener noreferrer">its.ohio.edu/tools/bashquest</a> and also runs from a local copy. A page reload always resets to a fresh dungeon (handy for a clean start each class). Only the colour theme and high-visibility setting persist between sessions.</p>
+<p>Bashquest is a single web app with no build step and no server-side state. It is deployed at <a href="https://www.its.ohio.edu/tools/bashquest" target="_blank" rel="noopener noreferrer">its.ohio.edu/tools/bashquest</a> and also runs from a local copy. A page reload rolls a fresh dungeon, but students are not stuck losing work: <strong>Save/Load Quest</strong> packs a whole run into a code or CSV, and <strong>Manage Saves</strong> keeps named slots in the browser. Preferences (theme, high visibility, colorblind mode, sound) and Trophies also persist; <em>Clear All Local Data</em> wipes everything.</p>
 
-<h2 id="newquest">New Quest and difficulty</h2>
+<h2 id="newquest">New Quest: difficulty, class, death rules</h2>
 <p>The menu's <strong>New Quest</strong> opens a setup screen. Pick a difficulty, then <em>Begin the Delve</em>.</p>
 <table>
   <tr><th>Difficulty</th><th>Floors</th><th>Character</th></tr>
@@ -57,45 +60,73 @@
   <tr><td>Extreme</td><td>13</td><td>A labyrinth. Death around every corner.</td></tr>
   <tr><td>Custom</td><td>1-15</td><td>A sandbox: choose depth, foe damage, and starting HP yourself.</td></tr>
 </table>
+<p>Two popdowns refine the start:</p>
+<ul>
+  <li><strong>Class</strong> - Adventurer (default), Warrior (+5 HP, +1 to hit, a mace), Rogue (+1 AC, +25 gold, +3 hints, knows <code>find</code>), or Scribe (knows <code>grep</code>/<code>sed</code>/<code>tree</code>/<code>wc</code>; in Spell Mastery also starts with the pipe and <code>grep -i</code>).</li>
+  <li><strong>Death Rules</strong> - <strong>Merciful</strong> (the default): death returns the student to the entrance with HP restored, keeping pack, gold, XP, and learned spells. <strong>Classic</strong>: the traditional full wipe. <strong>Hardcore</strong>: death discards the dungeon and rolls a fresh one. For assessment runs the choice does not affect grading (grading reads the command history), so Merciful keeps frustration low; pick Classic if you want consequences to sting.</li>
+</ul>
 <p>Booting the game (or reloading) starts a fresh Normal dungeon immediately, with no modal - a frictionless start for students who just want to play.</p>
 
 <h2 id="mastery">Spell Mastery mode</h2>
-<p>The setup screen has a <strong>Spell Mastery</strong> checkbox (off by default). With it on, the adventurer starts limited and <em>earns</em> command power, which is excellent for a structured lesson where you want students to discover composition rather than be handed it.</p>
+<p>The setup screen's <strong>Spell Mastery</strong> checkbox (checked by default; the boot dungeon also starts with it on) makes the adventurer start limited and <em>earn</em> command power - excellent for a structured lesson where you want students to discover composition rather than be handed it.</p>
 <ul>
-  <li><strong>Free from the start</strong> - bare commands and the most forgiving forms: <code>ls</code>, <code>ls -F</code>, <code>grep &lt;pattern&gt; &lt;file&gt;</code>, <code>find -name</code>, <code>sed s///</code>, and sequencing with <code>;</code>.</li>
+  <li><strong>Free from the start</strong> - bare commands and the most forgiving forms: <code>ls</code>, <code>ls -F</code>, <code>grep &lt;pattern&gt; &lt;file&gt;</code>, <code>sed s///</code>, and sequencing with <code>;</code>.</li>
   <li><strong>Metamagic feats, bought at a shop</strong> - the pipe <code>|</code>, conditional chaining <code>&amp;&amp;</code> / <code>||</code>, redirection <code>&gt;</code> <code>&gt;&gt;</code> <code>&lt;</code>, command substitution <code>$()</code>, and globbing <code>*</code> <code>?</code>.</li>
   <li><strong>Command heightenings, bought at a shop</strong> - the power switches: <code>grep -i/-n/-v/-o/-c</code>, <code>ls -l/-a</code>, <code>find -type/-maxdepth</code>, <code>sed -i</code>, and more.</li>
+  <li><strong>Map-reveal spells</strong> - an unlearned <code>find</code> or <code>tree</code> runs an apprentice form that sees only visited rooms; tomes and spellstones teach the full version.</li>
 </ul>
-<p>Gating applies <strong>only to what a student types</strong>. The dungeon's own scripts run unrestricted, so nothing breaks. Off-mode (and the default boot) is wholly unrestricted, so existing labs are unaffected.</p>
+<p>Gating applies <strong>only to what a student types</strong>. The dungeon's own scripts run unrestricted, so nothing breaks. A header <strong>SM badge</strong> shows the state; Settings &rarr; Spell Mastery flips it live (turning it off is logged in the command history, so it shows in the grading artifact).</p>
 
-<h2 id="codes">Adventure Codes</h2>
-<p>Every random dungeon has a 12-character <strong>Adventure Code</strong> (shown at the entrance, in <code>status</code>, and in the header widget with a copy button). Because the generator is deterministic in its seed, entering a code rebuilds the <em>identical</em> dungeon. Hand the same code to a whole class and everyone races the same maze; collect codes back to see exactly what each student played. Decoding is forgiving of case and dashes.</p>
-<blockquote><p>An Adventure Code captures the maze and difficulty. Spell Mastery is a per-session choice that rides alongside the code, not inside it - tick the box yourself when you enter someone else's code if you want the limited mode.</p></blockquote>
+<h2 id="codes">Adventure Codes and the Daily Challenge</h2>
+<p>Every random dungeon has a 12-character <strong>Adventure Code</strong> (shown at the entrance, in <code>status</code>, and in the header widget with a copy button). Because the generator is deterministic in its seed, entering a code rebuilds the <em>identical</em> dungeon. Hand the same code to a whole class and everyone races the same maze. Decoding is forgiving of case and dashes.</p>
+<p>The menu's <strong>Daily Challenge</strong> is the zero-effort version: a fixed dungeon-of-the-day derived from the date, identical for everyone who plays it that day.</p>
+<blockquote><p>Runs started from a shared code or the Daily Challenge are <em>fair</em>: the small head-start perks players earn from past wins (see Trophies) are not applied, so races stay even. An Adventure Code captures the maze and difficulty; Spell Mastery, class, and death rules are per-session choices that ride alongside it.</p></blockquote>
 
-<h2 id="grading">Grading: command history</h2>
-<p>The menu's <strong>Download History</strong> saves the student's full, numbered command history as a <code>.txt</code> file, with a header carrying the date and the Adventure Code. Have students download and submit it, and you can read exactly which commands they used to solve each puzzle. The same list is available in-game with the <code>history</code> command, and <code>history &gt; log.txt</code> writes it to a file inside the dungeon.</p>
+<h2 id="assignments">Assignments (the classroom workflow)</h2>
+<p>The menu's <strong>Assignment</strong> window is the flagship classroom feature - a fixed dungeon plus a checklist of commands each student must demonstrate, graded automatically.</p>
+<ol>
+  <li><strong>Create</strong> (faculty): name the assignment, pick a difficulty, and tick the required commands - any taught command, plus the concepts <code>pipe</code> and <code>redirect</code>. The window produces a single <strong>assignment code</strong> (it starts with <code>BQA1.</code>); share it with the class.</li>
+  <li><strong>Start</strong> (students): paste the code into the same window. It launches the exact dungeon for everyone (perks off, Spell Mastery off) and begins tracking. Progress shows in <code>status</code> ("Assignment: Lab 3 - 2 / 5 demonstrated, missing: ...").</li>
+  <li><strong>Grade</strong>: students hand in the file from <strong>Download History</strong>. It now ends with the assignment report - one <code>[PASS]</code> line per requirement and a final tally - above the full numbered command history, so you can verify how each requirement was met.</li>
+</ol>
+<p>Grading counts only commands typed <em>after</em> the assignment started, and the assignment survives in-game deaths (students keep working in the same dungeon). Starting any other quest abandons it.</p>
+
+<h2 id="grading">Grading: history, coverage, hints</h2>
+<p>The menu's <strong>Download History</strong> saves the student's full, numbered command history as a <code>.txt</code> file, with a header carrying the date and the Adventure Code, plus three appendices:</p>
+<ul>
+  <li><strong>Command coverage</strong> - which of the taught commands the student actually used this session, and which they never touched (also live in <code>status</code>).</li>
+  <li><strong>Hints used</strong> - hints are budgeted per delve (the <code>hint</code> command and <code>cat hint</code> breadcrumbs both count), so you can see how much help a student leaned on.</li>
+  <li><strong>The assignment report</strong> - when an assignment is active (above).</li>
+</ul>
+<p>The same list is available in-game with the <code>history</code> command, and <code>history &gt; log.txt</code> writes it to a file inside the dungeon.</p>
 
 <h2 id="menu">The menu and settings</h2>
 <ul>
-  <li><strong>New Quest</strong> - the difficulty and Adventure Code setup screen.</li>
+  <li><strong>New Quest</strong> - difficulty, Spell Mastery, class, death rules, Adventure Code.</li>
+  <li><strong>Tutorial</strong> - the one-minute guided start.</li>
+  <li><strong>Daily Challenge</strong> - the dungeon-of-the-day.</li>
   <li><strong>Play Bashcrawl Quest</strong> - a hand-authored starter dungeon with a fixed, guided set of puzzles (a gentle, repeatable tour rather than a random delve).</li>
-  <li><strong>Show Quest / Show Status</strong> - print the current goal and character sheet.</li>
-  <li><strong>Download History</strong> - the grading artifact above.</li>
-  <li><strong>Settings</strong> - Dark Mode (Auto / Dark / Light), High Visibility (large, high-contrast type for projection or low vision), Status Panel on/off, and Clear All Local Data.</li>
-  <li><strong>Getting Started / About / Docs</strong> - the in-app primer, credits, and this documentation.</li>
+  <li><strong>Save/Load Quest</strong> - Save Quest (code + CSV), Load Quest, and Manage Saves (named browser slots).</li>
+  <li><strong>CLI</strong> - Show Status, Show Quest, Download History (each row shows its underlying command).</li>
+  <li><strong>Bestiary</strong> - every foe met this delve (appears once one has been).</li>
+  <li><strong>Settings</strong> - Dark Mode (Auto / Dark / Light), High Visibility, Colorblind Mode, Sound Effects, Status Panel on/off, Spell Mastery, and Clear All Local Data.</li>
+  <li><strong>Assignment</strong> - the classroom workflow above.</li>
+  <li><strong>Getting Started / Docs / Trophies / About</strong> - the in-app primer, this documentation, the trophy case, and credits.</li>
 </ul>
 
 <h2 id="mechanics">Mechanics reference</h2>
 <h3>Floors, rooms, and the goal</h3>
-<p>A delve is a stack of <strong>floors</strong>; each floor is a set of sibling <strong>rooms</strong> off a landing, exactly one of which is the stairs down. The deepest floor holds the Amulet of Bash. Take it and climb back to <code>./stairs</code> at the entrance to win.</p>
+<p>A delve is a stack of <strong>floors</strong>; each floor is a set of sibling <strong>rooms</strong> off a landing, exactly one of which is the stairs down. The deepest floor holds the Amulet of Bash - and the endgame hub: escape with the Amulet via <code>./stairs</code>, slay the <strong>Pit Boss</strong> in the rift's arena, or find the hidden shrine (<code>ls -a</code>) for the secret ending. Every win offers <strong>Totality Mode</strong>: a new-game-plus inside a small but believable Ubuntu filesystem, where the goal is to become <code>root</code> (via a found <code>sudo</code>, <code>/etc/shadow</code>, and <code>su root</code>) and slay the Red Dragon Sudozar - the whole permissions curriculum in one finale.</p>
 <h3>Combat</h3>
-<p>Every fight is dice-based (d20 to hit versus armour class, then weapon damage versus an HP pool). Weapons raise your attack and damage; armour and shields raise your armour class; experience raises your level, max HP, and to-hit. Type <code>auto</code> to auto-resolve a fight, or <code>run</code> to flee (a fled foe keeps its wounds for next time).</p>
-<h3>Monsters</h3>
-<p>Foes are the classic Rogue A-to-Z line-up wearing bash-flavoured names, with the original creature as the parenthetical <em>type</em> (for example <em>Grep Griffin (griffin)</em>, <em>Mutex Medusa (medusa)</em>). Deadlier foes lurk on deeper floors.</p>
+<p>Every fight is dice-based (d20 to hit versus armour class, then weapon damage versus an HP pool). Weapons raise attack and damage; armour and shields raise armour class; experience raises level, max HP, and to-hit. Type <code>auto</code> to auto-resolve a fight, or <code>run</code> to flee (a fled foe keeps its wounds). The win screen tallies the run (time, foes, deaths) and awards badges; wins persist in the <strong>Trophies</strong> window and unlock small starting perks (gold and a title only - never stats, and never on fair runs).</p>
+<h3>Monsters, traps, and afflictions</h3>
+<p>Foes are the classic Rogue A-to-Z line-up wearing bash-flavoured names (<em>Grep Griffin (griffin)</em>); deadlier foes lurk deeper, and the dungeon warns under-prepared players as they descend. Deeper rooms may be <strong>trapped</strong>: a mechanism file wounds the player every few seconds until it is removed (<code>rm</code>) or stripped (<code>chmod -x</code>) - or they flee. Surviving a poison leaves it ticking for a few rounds; healing purges it. One optional foe, the <strong>prowler</strong>, hunts the player across rooms once woken.</p>
+<h3>Command puzzles and crafting</h3>
+<p>Every random dungeon guarantees at least one <strong>command-puzzle room</strong> - beaten with <code>grep</code>, <code>sort | uniq | wc -l</code>, <code>chmod -x</code>, <code>rev</code>, or <code>sed -i</code> rather than dice - and one <strong>Forge-Shrine</strong> (move two reagents into a crucible with <code>mv</code>, then smelt a superior blade). A relay/spire puzzle (symlinks, <code>base64</code>, <code>sha256sum</code>) and magic scrolls (mapping, teleport, identify) round out the non-combat content.</p>
 <h3>Locked content: owners, groups, and trials</h3>
-<p>The filesystem has a real owner / group / other permission model. A <em>warden gate</em> hands you credentials for <code>su</code>; a <em>Trial Hall</em> holds two sealed vaults opened by two guardians - one by transferring ownership to you, one by admitting you to a group (see <code>groups</code>). No treasure in a trial is reachable until its seal breaks, so all the loot requires all the trials.</p>
+<p>The filesystem has a real owner / group / other permission model. A <em>warden gate</em> hands you credentials for <code>su</code>; a <em>Trial Hall</em> holds two sealed vaults opened by two guardians - one by transferring ownership to you, one by admitting you to a group (see <code>groups</code>). No treasure in a trial is reachable until its seal breaks.</p>
 <h3>The shop</h3>
-<p>A first-floor <code>shop</code> buys and sells against your gold total. It stocks gear, healing, and spell scrolls, the rare shop-only <code>find</code> and <code>sudo</code>, and (in Spell Mastery mode) the metamagic feats and command heightenings above.</p>
+<p>A first-floor <code>shop</code> buys and sells against the gold total. It stocks rotating gear, a pocketable healing flask, rare wares, and (in Spell Mastery) the metamagic feats and command heightenings above. Totality Mode adds a premium upper-world shop with end-game gear.</p>
 
 <h2 id="commands">Command reference</h2>
 <p>Every command below is real and behaves like its Linux counterpart to the extent a student is likely to use it. Use <code>man &lt;command&gt;</code> in-game for a short page on any of them.</p>
@@ -103,18 +134,18 @@
   <tr><th>Group</th><th>Commands</th></tr>
   <tr><td>Navigation</td><td><code>ls</code> <code>cd</code> <code>pwd</code> <code>cat</code> <code>tree</code> <code>find</code> <code>file</code></td></tr>
   <tr><td>Files</td><td><code>cp</code> <code>mv</code> <code>rm</code> <code>touch</code> <code>mkdir</code> <code>ln</code> <code>unlink</code></td></tr>
-  <tr><td>Text</td><td><code>grep</code> <code>sed</code> <code>cut</code> <code>head</code> <code>tail</code> <code>wc</code> <code>sort</code> <code>basename</code> <code>dirname</code> <code>seq</code> <code>echo</code> <code>printf</code></td></tr>
+  <tr><td>Text</td><td><code>grep</code> <code>sed</code> <code>cut</code> <code>head</code> <code>tail</code> <code>wc</code> <code>sort</code> <code>uniq</code> <code>tr</code> <code>rev</code> <code>tac</code> <code>nl</code> <code>fold</code> <code>paste</code> <code>comm</code> <code>diff</code> <code>awk</code> <code>xargs</code> <code>basename</code> <code>dirname</code> <code>seq</code> <code>echo</code> <code>printf</code></td></tr>
   <tr><td>Encoding</td><td><code>base64</code> <code>sha256sum</code></td></tr>
   <tr><td>Permissions / identity</td><td><code>chmod</code> <code>chown</code> <code>chgrp</code> <code>whoami</code> <code>groups</code> <code>su</code> <code>sudo</code></td></tr>
-  <tr><td>Shell</td><td><code>export</code> <code>unset</code> <code>alias</code> <code>read</code> <code>let</code> <code>test</code> / <code>[</code> <code>source</code> <code>type</code> <code>history</code> <code>clear</code></td></tr>
-  <tr><td>Game</td><td><code>help</code> <code>status</code> <code>quest</code> <code>spells</code> <code>grimoire</code> <code>man</code></td></tr>
-  <tr><td>Control flow</td><td><code>if</code> / <code>while</code> / <code>for</code> / <code>case</code>, functions, <code>&amp;&amp;</code> <code>||</code> <code>|</code>, redirections, <code>$(...)</code>, <code>$((...))</code></td></tr>
+  <tr><td>Shell</td><td><code>export</code> <code>unset</code> <code>alias</code> <code>read</code> <code>let</code> <code>test</code> / <code>[</code> <code>source</code> <code>type</code> <code>history</code> <code>clear</code> <code>jobs</code> <code>wait</code></td></tr>
+  <tr><td>Game</td><td><code>help</code> <code>status</code> <code>quest</code> <code>hint</code> <code>spells</code> <code>grimoire</code> <code>bestiary</code> <code>drink</code> <code>man</code></td></tr>
+  <tr><td>Control flow</td><td><code>if</code> / <code>while</code> / <code>for</code> / <code>case</code>, functions, <code>&amp;&amp;</code> <code>||</code> <code>|</code> <code>&amp;</code>, redirections, <code>$(...)</code>, <code>$((...))</code></td></tr>
 </table>
 
 <h2 id="notes">Notes and limits</h2>
 <ul>
-  <li>The shell is a faithful subset, not a full bash: flags are supported to the extent the dungeon and a curious student use them. Arrays and backgrounded jobs are intentionally out of scope.</li>
-  <li>All state is in memory. A reload starts fresh; there is no autosave of progress (share an Adventure Code to replay a maze).</li>
+  <li>The shell is a faithful subset, not a full bash: flags are supported to the extent the dungeon and a curious student use them. Arrays are intentionally out of scope; background jobs exist in a simple, teachable form (<code>cmd &amp;</code>, <code>jobs</code>, <code>wait</code>).</li>
+  <li>Game state is in memory; a reload starts a fresh dungeon. Progress is preserved deliberately, not implicitly: Save Quest / Manage Saves for runs, Trophies for wins, Adventure Codes for mazes.</li>
   <li>The terminal keeps the Ubuntu GNOME-Terminal look regardless of the app's light or dark theme, so the shell always reads like a real one.</li>
 </ul>
 

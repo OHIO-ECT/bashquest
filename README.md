@@ -28,6 +28,15 @@ Type `help` for the spell list, `quest` for your current aim, and `status` to
 check your HP and backpack. The right-hand panels track your HP, what you
 carry, and a map of where you have been.
 
+Beyond the basics: procedurally generated dungeons with shareable Adventure
+Codes and a Daily Challenge, d20 combat with classes and gear, command-puzzle
+rooms and traps disarmed with real commands, a shop economy, an opt-in Spell
+Mastery mode where pipes and switches are earned, save slots, trophies, a
+guided tutorial, and a faculty Assignment mode that grades a student's command
+history against a checklist. Win, and Totality Mode drops your delve inside a
+whole small Ubuntu filesystem with `root` itself as the final boss. The `docs/`
+folder has a student guide and a faculty guide.
+
 ## Run locally
 
 It is a static site - no build step. Serve the **parent** folder (so the shared

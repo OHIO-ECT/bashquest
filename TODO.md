@@ -5,10 +5,9 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Remaining (ranked S -> L; best pick first)
 
-The backlog is CLEAR - every ranked feature has shipped. New ideas go here.
-
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
+| R71 | MORE R53-STYLE command puzzles, extending the pool in `generator.addPuzzle` (each: teaching scroll + checker + reward, deterministic per seed): a beast you `kill <pid>` from a `ps`-style roster file; a key you `cut`/`tr` out of a ciphered ledger; a pair of manifests you `diff` to spot the forgery; a census you `awk '{print $N}'` a column from; a torn scroll you `paste`/`comm` back together; a beacon you `base64` an answer to; a logbook you `tac`/`nl` to find the LAST entry of; a gate that wants a `tr a-z A-Z` shout. Also wire 1-2 into the hand-authored starter. | M | - |
 
 ## Deferred (intentionally not now)
 
