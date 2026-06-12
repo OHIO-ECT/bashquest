@@ -108,13 +108,16 @@
     }
     await sf.catch(function () {});
     check('statue-defeated', V.exists('/entrance/cellar/armoury/chamber/rubble', {}) && !V.exists('/entrance/cellar/armoury/chamber/statue', {}));
-    // R36: combat is d20-vs-AC with HP attrition; each round shows a HP summary
+    // R36: combat is d20-vs-AC with HP attrition; each round opens with a
+    // labelled "You ... - Foe ..." status line (HP-first, readable layout).
     var sfText = outText().slice(sfStart);
-    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) && /AC \d+, HP \d+\/\d+, Atk \+\d/.test(sfText) && /Stone Sentinel AC \d+, HP \d+\/\d+, Atk \+\d/.test(sfText));
-    // the foe respects $AC: at AC 99 every foe roll (max d20+th) falls short, so
-    // it always MISSES and we take zero damage (regression for the `-ge AC` ->
-    // `-ge $AC` fix - a foe used to always hit).
-    check('combat-foe-respects-ac', S.session.env.HP === '999' && /->  miss\./.test(sfText));
+    check('combat-d20', /d20=\d/.test(sfText) && /vs AC \d/.test(sfText) &&
+      /You HP \d+\/\d+\s+AC \d+\s+Atk \+\d/.test(sfText) && /Stone Sentinel HP \d+\/\d+\s+AC \d+\s+Atk \+\d/.test(sfText));
+    // the foe respects $AC on NORMAL rolls: at AC 99 every non-crit roll falls
+    // short, so the foe MISSES (regression for the `-ge AC` -> `-ge $AC` fix - a
+    // foe used to ALWAYS hit). A natural-20 crit still lands (it ignores AC), so
+    // we no longer assert zero damage taken.
+    check('combat-foe-respects-ac', /Stone Sentinel misses/.test(sfText));
     await T.submit('export AC=12');                  // restore the default AC for later assertions
 
     if (V.exists('/entrance/cellar/armoury/chamber/treasure', {})) {
@@ -407,7 +410,7 @@
     var firstRound = outText().slice(b45);
     await T.submit('run'); await flee.catch(function () {});
     check('combat-flee', V.exists(gate.room + '/warden', {}) && !V.exists(gate.room + '/carcass', {}));
-    check('foe-keeps-damage', /Warden AC \d+, HP 3\/10/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
+    check('foe-keeps-damage', /Warden HP 3\/10\b/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
     // R47: defeat the warden via AUTO-ATTACK -- type `auto` once and the fight
     // resolves itself, no more input. (Also exercises warden victory + cleanup.)
     var wf = T.submit('./warden'); await delay(30);
@@ -634,6 +637,11 @@
     var gmon = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries
       .filter(function (e) { return /MHP=\d/.test(e.content || '') && /RANDOM % 20/.test(e.content || ''); })[0];
     check('monster-d20-stats', !!gmon && /vs AC \d/.test(gmon.content));
+    // crits/fumbles: a natural 20 is a CRITICAL HIT (auto-hit, double damage), a
+    // natural 1 an automatic miss - wired for BOTH the player ($ROLL) and the
+    // foe ($MROLL) in every d20 body.
+    check('crit-wired', !!gmon && /if \[ "\$ROLL" = "20" \]/.test(gmon.content) && /CRITICAL HIT!/.test(gmon.content) &&
+      /if \[ "\$MROLL" = "20" \]/.test(gmon.content) && /natural 1/.test(gmon.content));
     // R33: a roster foe wears a bash-flavoured fun name (a hyphenated slug file)
     // and announces the original Rogue creature as its (type).
     var gfoe = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries

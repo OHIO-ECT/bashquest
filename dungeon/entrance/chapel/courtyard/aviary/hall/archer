@@ -25,7 +25,8 @@ gameover() {
 }
 
 duel() {
-  echo -e "\e[2mAC \e[0m\e[1;36m$AC\e[0m\e[2m, HP \e[0m\e[1;32m$HP/$MAXHP\e[0m\e[2m, Atk \e[0m\e[1;35m+$(( ATK + ${WHIT:-0} ))\e[0m     -     \e[2mSocket Archer HP\e[0m \e[1;31m$FOE/6\e[0m"
+  echo
+  echo -e "\e[2mYou \e[0m\e[1;32mHP $HP/$MAXHP\e[0m\e[2m  AC $AC  Atk +$(( ATK + ${WHIT:-0} ))\e[0m     -     \e[2mSocket Archer \e[0m\e[1;31mHP $FOE/6\e[0m"
   if [ "$AUTO" = "1" ]; then
     echo -e "  \e[2m(auto-firing aim $LASTAIM...)\e[0m"
     sleep 0.4
@@ -52,15 +53,16 @@ duel() {
     ;;
   esac
   LASTAIM="$AIM"
+  echo
   WIND=$(( RANDOM % 3 + 1 ))
   if [ "$AIM" = "$WIND" ]; then
     FOE=$(( FOE - 3 ))
-    echo -e "\e[1;32mYou read the wind true! Your arrow bites deep.\e[0m"
+    echo -e "  \e[1;32mYou read the wind ($WIND) true -- your arrow bites for 3!\e[0m"
   else
     HURT=$(( RANDOM % 4 + 1 ))
     let HP=HP-HURT
     export HP
-    echo -e "Your shaft drifts on the wind (\e[36m$WIND\e[0m); \e[1;31mthe archer answers for $HURT.\e[0m"
+    echo -e "  \e[1;31mThe archer answers for $HURT\e[0m   \e[2m(your shaft drifted; the wind was $WIND)\e[0m"
     if [ "$HP" -le 0 ]; then gameover; return; fi
   fi
   if [ "$FOE" -le 0 ]; then

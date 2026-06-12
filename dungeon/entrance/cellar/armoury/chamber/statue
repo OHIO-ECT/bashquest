@@ -27,7 +27,8 @@ gameover() {
 }
 
 fight() {
-  echo -e "\e[2mAC \e[0m\e[1;36m$AC\e[0m\e[2m, HP \e[0m\e[1;32m$HP/$MAXHP\e[0m\e[2m, Atk \e[0m\e[1;35m+$BON\e[0m     -     \e[2mStone Sentinel AC \e[0m\e[1;36m12\e[0m\e[2m, HP \e[0m\e[1;31m$MHP/18\e[0m\e[2m, Atk \e[0m\e[1;35m+3\e[0m"
+  echo
+  echo -e "\e[2mYou \e[0m\e[1;32mHP $HP/$MAXHP\e[0m\e[2m  AC $AC  Atk +$BON\e[0m     -     \e[2mStone Sentinel \e[0m\e[1;31mHP $MHP/18\e[0m\e[2m  AC 12  Atk +3\e[0m"
   if [ "$AUTO" = "1" ]; then
     echo -e "  \e[2m(auto-attacking...)\e[0m"
     sleep 0.4
@@ -56,14 +57,20 @@ fight() {
       echo -e "\e[1;33mYou settle into a relentless rhythm -- striking until it shatters or you fall.\e[0m"
     ;;
   esac
+  echo
   ROLL=$(( RANDOM % 20 + 1 ))
   TOTAL=$(( ROLL + BON ))
-  if [ "$TOTAL" -ge 12 ]; then
-    HIT=$(( RANDOM % 6 + 1 ))
+  HIT=$(( RANDOM % 6 + 1 ))
+  if [ "$ROLL" = "20" ]; then
+    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))
+    echo -e "  \e[1;33mCRITICAL HIT! You strike for $HIT\e[0m   \e[2m(natural 20)\e[0m"
+  elif [ "$ROLL" = "1" ]; then
+    echo -e "  \e[2mYou fumble and miss   (natural 1)\e[0m"
+  elif [ "$TOTAL" -ge 12 ]; then
     MHP=$(( MHP - HIT ))
-    echo -e "You roll \e[36md20=$ROLL\e[0m +$BON = $TOTAL vs AC 12  \e[1;32m->  HIT for $HIT!\e[0m"
+    echo -e "  \e[1;32mYou hit for $HIT\e[0m   \e[2m(d20=$ROLL +$BON = $TOTAL vs AC 12)\e[0m"
   else
-    echo -e "You roll \e[36md20=$ROLL\e[0m +$BON = $TOTAL vs AC 12  \e[2m->  miss.\e[0m"
+    echo -e "  \e[2mYou miss   (d20=$ROLL +$BON = $TOTAL vs AC 12)\e[0m"
   fi
   if [ "$MHP" -le 0 ]; then
     echo
@@ -88,13 +95,20 @@ RUB
   fi
   MROLL=$(( RANDOM % 20 + 1 ))
   MTOTAL=$(( MROLL + 3 ))
-  if [ "$MTOTAL" -ge $AC ]; then
+  if [ "$MROLL" = "20" ]; then
+    let HP=HP-10
+    export HP
+    echo -e "  \e[1;31mCRITICAL! The Stone Sentinel hits you for 10\e[0m   \e[2m(natural 20)\e[0m"
+    if [ "$HP" -le 0 ]; then gameover; return; fi
+  elif [ "$MROLL" = "1" ]; then
+    echo -e "  \e[2mThe Stone Sentinel fumbles and misses   (natural 1)\e[0m"
+  elif [ "$MTOTAL" -ge $AC ]; then
     let HP=HP-5
     export HP
-    echo -e "The Stone Sentinel rolls \e[36md20=$MROLL\e[0m +3 = $MTOTAL vs your AC $AC  \e[1;31m->  HIT for 5!\e[0m"
+    echo -e "  \e[1;31mThe Stone Sentinel hits you for 5\e[0m   \e[2m(d20=$MROLL +3 = $MTOTAL vs AC $AC)\e[0m"
     if [ "$HP" -le 0 ]; then gameover; return; fi
   else
-    echo -e "The Stone Sentinel rolls \e[36md20=$MROLL\e[0m +3 = $MTOTAL vs your AC $AC  \e[2m->  miss.\e[0m"
+    echo -e "  \e[2mThe Stone Sentinel misses   (d20=$MROLL +3 = $MTOTAL vs AC $AC)\e[0m"
   fi
   fight
 }

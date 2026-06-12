@@ -784,7 +784,8 @@
       intro +
       'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
-      '  echo -e "' + DIM + 'AC ' + RST + BCY + '$AC' + RST + DIM + ', HP ' + RST + GRN + '$HP/$MAXHP' + RST + DIM + ', Atk ' + RST + BMA + '+$BON' + RST + '     -     ' + DIM + cap(name) + ' AC ' + RST + BCY + st.ac + RST + DIM + ', HP ' + RST + RED + '$MHP/' + st.hp + RST + DIM + ', Atk ' + RST + BMA + '+' + st.th + RST + '"\n' +
+      '  echo\n' +                                          // blank line: separate each round so the log scans
+      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + cap(name) + ' ' + RST + RED + 'HP $MHP/' + st.hp + RST + DIM + '  AC ' + st.ac + '  Atk +' + st.th + RST + '"\n' +
       // R47: auto-attack -- once on, skip the prompt and keep swinging
       '  if [ "$AUTO" = "1" ]; then\n' +
       '    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n' +
@@ -817,16 +818,22 @@
       '      echo -e "' + YEL + 'You settle into a relentless rhythm -- attacking until the ' + name + ' falls or you do.' + RST + '"\n' +
       '    ;;\n' +
       '  esac\n' +
+      '  echo\n' +                                          // blank line: the prompt ends, the blows land
       '  ROLL=$(( RANDOM % 20 + 1 ))\n' +
       '  TOTAL=$(( ROLL + BON ))\n' +
-      '  if [ "$TOTAL" -ge ' + st.ac + ' ]; then\n' +
-      '    HIT=0; RN=0\n' +                                  // R37: roll the equipped weapon dice (WDICE d WSIDES + WBONUS)
-      '    while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n' +
-      '    HIT=$(( HIT + WBONUS ))\n' +
+      '  HIT=0; RN=0\n' +                                    // R37: roll the equipped weapon dice (WDICE d WSIDES + WBONUS)
+      '  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n' +
+      '  HIT=$(( HIT + WBONUS ))\n' +
+      '  if [ "$ROLL" = "20" ]; then\n' +                    // R: natural 20 = CRITICAL HIT (auto-hit, double damage)
+      '    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))\n' +
+      '    echo -e "  ' + YEL + 'CRITICAL HIT! You strike for $HIT' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n' +
+      '  elif [ "$ROLL" = "1" ]; then\n' +                   // R: natural 1 = automatic miss (fumble)
+      '    echo -e "  ' + DIM + 'You fumble and miss   (natural 1)' + RST + '"\n' +
+      '  elif [ "$TOTAL" -ge ' + st.ac + ' ]; then\n' +
       '    MHP=$(( MHP - HIT ))\n' +
-      '    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + st.ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n' +
+      '    echo -e "  ' + GRN + 'You hit for $HIT' + RST + '   ' + DIM + '(d20=$ROLL +$BON = $TOTAL vs AC ' + st.ac + ')' + RST + '"\n' +
       '  else\n' +
-      '    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + st.ac + '  ' + DIM + '->  miss.' + RST + '"\n' +
+      '    echo -e "  ' + DIM + 'You miss   (d20=$ROLL +$BON = $TOTAL vs AC ' + st.ac + ')' + RST + '"\n' +
       '  fi\n' +
       '  if [ "$MHP" -le 0 ]; then\n' +
       '    echo\n' +
@@ -836,14 +843,20 @@
       '  fi\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n' +
       '  MTOTAL=$(( MROLL + ' + st.th + ' ))\n' +
-      '  if [ "$MTOTAL" -ge $AC ]; then\n' +
-      '    WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
+      '  WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
+      '  if [ "$MROLL" = "20" ]; then\n' +                   // foe crit
+      '    WOUND=$(( WOUND * 2 )); let HP=HP-WOUND; export HP\n' +
+      '    echo -e "  ' + RED + 'CRITICAL! The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n' +
+      '    if [ "$HP" -le 0 ]; then gameover; return; fi\n' +
+      '  elif [ "$MROLL" = "1" ]; then\n' +                  // foe fumble
+      '    echo -e "  ' + DIM + 'The ' + name + ' fumbles and misses   (natural 1)' + RST + '"\n' +
+      '  elif [ "$MTOTAL" -ge $AC ]; then\n' +
       '    let HP=HP-WOUND\n' +
       '    export HP\n' +
-      '    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + st.th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '"\n' +
+      '    echo -e "  ' + RED + 'The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(d20=$MROLL +' + st.th + ' = $MTOTAL vs AC $AC)' + RST + '"\n' +
       '    if [ "$HP" -le 0 ]; then gameover; return; fi\n' +
       '  else\n' +
-      '    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + st.th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n' +
+      '    echo -e "  ' + DIM + 'The ' + name + ' misses   (d20=$MROLL +' + st.th + ' = $MTOTAL vs AC $AC)' + RST + '"\n' +
       '  fi\n' +
       '  fight\n' +
       '}\n' +
@@ -1262,7 +1275,8 @@
       'echo -e "' + DIM + 'The ' + name + ' (pit boss) heaves up from the rift. Its fury will only grow.' + RST + '"\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + 'The ' + name + ' overwhelms you in the arena. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
-      '  echo -e "' + DIM + 'AC ' + RST + BCY + '$AC' + RST + DIM + ', HP ' + RST + GRN + '$HP/$MAXHP' + RST + DIM + '     -     ' + name + ' HP ' + RST + RED + '$MHP/$BMAX' + RST + DIM + ', Rage ' + RST + BMA + '+$RAGE' + RST + '"\n' +
+      '  echo\n' +
+      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  Rage +$RAGE' + RST + '"\n' +
       '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
       '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
       '  case "$SWING" in\n' +
@@ -1272,14 +1286,15 @@
       '      echo -n "$MHP" > "$HPF"\n      echo -e "' + YEL + 'You retreat up the rift. The ' + name + ' still rages below.' + RST + '"\n      return\n    ;;\n' +
       '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
       '  esac\n' +
-      '  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
-      '  if [ "$TOTAL" -ge ' + ac + ' ]; then\n    HIT=0; RN=0\n    while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n    HIT=$(( HIT + WBONUS ))\n    MHP=$(( MHP - HIT ))\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n  else\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  echo\n  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
+      '  HIT=0; RN=0\n  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n  HIT=$(( HIT + WBONUS ))\n' +
+      '  if [ "$ROLL" = "20" ]; then\n    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))\n    echo -e "  ' + YEL + 'CRITICAL HIT! You strike for $HIT' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n  elif [ "$ROLL" = "1" ]; then\n    echo -e "  ' + DIM + 'You fumble and miss   (natural 1)' + RST + '"\n  elif [ "$TOTAL" -ge ' + ac + ' ]; then\n    MHP=$(( MHP - HIT ))\n    echo -e "  ' + GRN + 'You hit for $HIT' + RST + '   ' + DIM + '(d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  else\n    echo -e "  ' + DIM + 'You miss   (d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  fi\n' +
       '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + 'The ' + name + ' shatters into static and is gone. The arena falls silent.' + RST + '"\n    bq-xp ' + (1500 + floors * 200) + '\n    rm -f "$HPF"\n' +
       corpse('carcass', 'Here lies the ' + name + ' (pit boss), undone in its own arena.\nThe rift it crawled from has sealed for good.') +
       '    rm -f pitboss\n    bq-victory boss\n    return\n  fi\n' +
       '  RAGE=$(( RAGE + 1 ))\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n  MTOTAL=$(( MROLL + ' + th + ' ))\n' +
-      '  if [ "$MTOTAL" -ge $AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '  ' + DIM + '(rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "The ' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n  if [ "$MROLL" = "20" ]; then\n    WOUND=$(( WOUND * 2 )); let HP=HP-WOUND; export HP\n    echo -e "  ' + RED + 'CRITICAL! The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(natural 20, rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  elif [ "$MROLL" = "1" ]; then\n    echo -e "  ' + DIM + 'The ' + name + ' fumbles and misses   (natural 1)' + RST + '"\n  elif [ "$MTOTAL" -ge $AC ]; then\n    let HP=HP-WOUND\n    export HP\n    echo -e "  ' + RED + 'The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(d20=$MROLL +' + th + ' = $MTOTAL vs AC $AC, rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "  ' + DIM + 'The ' + name + ' misses   (d20=$MROLL +' + th + ' = $MTOTAL vs AC $AC)' + RST + '"\n  fi\n' +
       '  fight\n}\nfight\n';
   }
   function strongboxScript(reward, guard) {
@@ -1565,7 +1580,8 @@
       'echo -e "' + DIM + 'The Red Dragon ' + name + ' (Lord of Permissions) uncoils, wings spread. Its fury will only grow.' + RST + '"\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + name + ' burns you to ash upon the throne. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
-      '  echo -e "' + DIM + 'AC ' + RST + BCY + '$AC' + RST + DIM + ', HP ' + RST + GRN + '$HP/$MAXHP' + RST + DIM + '     -     ' + name + ' HP ' + RST + RED + '$MHP/$BMAX' + RST + DIM + ', Rage ' + RST + BMA + '+$RAGE' + RST + '"\n' +
+      '  echo\n' +
+      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  Rage +$RAGE' + RST + '"\n' +
       '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
       '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
       '  case "$SWING" in\n' +
@@ -1575,8 +1591,9 @@
       '      echo -n "$MHP" > "$HPF"\n      echo -e "' + YEL + 'You retreat from the throne. ' + name + ' still coils over the Sword.' + RST + '"\n      return\n    ;;\n' +
       '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
       '  esac\n' +
-      '  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
-      '  if [ "$TOTAL" -ge ' + ac + ' ]; then\n    HIT=0; RN=0\n    while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n    HIT=$(( HIT + WBONUS ))\n    MHP=$(( MHP - HIT ))\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + GRN + '->  HIT for $HIT!' + RST + '"\n  else\n    echo -e "You roll ' + CYN + 'd20=$ROLL' + RST + ' +$BON = $TOTAL vs AC ' + ac + '  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  echo\n  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
+      '  HIT=0; RN=0\n  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n  HIT=$(( HIT + WBONUS ))\n' +
+      '  if [ "$ROLL" = "20" ]; then\n    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))\n    echo -e "  ' + YEL + 'CRITICAL HIT! You strike for $HIT' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n  elif [ "$ROLL" = "1" ]; then\n    echo -e "  ' + DIM + 'You fumble and miss   (natural 1)' + RST + '"\n  elif [ "$TOTAL" -ge ' + ac + ' ]; then\n    MHP=$(( MHP - HIT ))\n    echo -e "  ' + GRN + 'You hit for $HIT' + RST + '   ' + DIM + '(d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  else\n    echo -e "  ' + DIM + 'You miss   (d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  fi\n' +
       '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + name + ' shudders, its scales going dark. The Lord of Permissions is overthrown.' + RST + '"\n    bq-xp 5000\n    rm -f "$HPF"\n' +
       '    if grep --quiet sword-of-root <<< "$I"; then :; else export I="sword-of-root,$I"; fi\n' +
       '    echo -e "' + YEL + 'You prise the  Sword of Root  free of its claw. The whole system answers to you now.' + RST + '"\n' +
@@ -1584,7 +1601,7 @@
       '    rm -f sudozar\n    bq-victory totality\n    return\n  fi\n' +
       '  RAGE=$(( RAGE + 1 ))\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n  MTOTAL=$(( MROLL + ' + th + ' ))\n' +
-      '  if [ "$MTOTAL" -ge $AC ]; then\n    WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n    let HP=HP-WOUND\n    export HP\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + RED + '->  HIT for $WOUND!' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "' + name + ' rolls ' + CYN + 'd20=$MROLL' + RST + ' +' + th + ' = $MTOTAL vs your AC $AC  ' + DIM + '->  miss.' + RST + '"\n  fi\n' +
+      '  WOUND=$(( RANDOM % ' + dmg + ' + 1 + RAGE ))\n  if [ "$MROLL" = "20" ]; then\n    WOUND=$(( WOUND * 2 )); let HP=HP-WOUND; export HP\n    echo -e "  ' + RED + 'CRITICAL! ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(natural 20, rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  elif [ "$MROLL" = "1" ]; then\n    echo -e "  ' + DIM + name + ' fumbles and misses   (natural 1)' + RST + '"\n  elif [ "$MTOTAL" -ge $AC ]; then\n    let HP=HP-WOUND\n    export HP\n    echo -e "  ' + RED + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(d20=$MROLL +' + th + ' = $MTOTAL vs AC $AC, rage +$RAGE)' + RST + '"\n    if [ "$HP" -le 0 ]; then gameover; return; fi\n  else\n    echo -e "  ' + DIM + name + ' misses   (d20=$MROLL +' + th + ' = $MTOTAL vs AC $AC)' + RST + '"\n  fi\n' +
       '  fight\n}\nfight\n';
   }
 

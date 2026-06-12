@@ -318,6 +318,15 @@ menu main`.
   HP <= 0. `monsterScript`/`wardenScript` and the hand-authored `statue` use
   this; the `archer` (R8) deliberately keeps its DISTINCT ranged-duel mechanic,
   and `griffon` is a feed puzzle, not combat.
+  - **Crits + fumbles (user 2026-06-12):** a **natural 20** (the raw `$ROLL`/
+    `$MROLL` before bonuses) is a CRITICAL HIT - it AUTO-hits (ignores AC) and
+    DOUBLES the rolled damage, shown as a bold `CRITICAL HIT!`/`CRITICAL!`; a
+    **natural 1** is an automatic miss ("fumble"). Branch order in every body is
+    `ROLL==20 -> ROLL==1 -> TOTAL>=AC -> miss`, keyed on the bare d20 (not the
+    total). Wired for BOTH the player and the foe across `d20Body`, the pit boss
+    + Sudozar, the `statue`, and the JS `stalkerFight`; the `archer` is aim-vs-
+    wind (no d20) so it has none. (`crit-wired` test; the F10-regression
+    `combat-foe-respects-ac` now allows a nat-20 to land at AC 99.)
   - **Corpse on death:** victory writes a plain-TEXT `carcass` (statue: `rubble`)
     describing the dead foe and `rm`s the live creature file. It must NOT be the
     renamed combat script (the old `mv name carcass` was re-runnable: `./carcass`
@@ -369,11 +378,17 @@ menu main`.
     There is no mid-auto break (the blocking `read` model can't poll a keypress)
     - committing to auto is the trade. Wired into `d20Body`, the `statue`, and
     the `archer` (which repeats `LASTAIM`).
-  Output is COLOURISED via `echo -e` ANSI
-  (cyan die, green your hits, red the foe's, dim misses), and each round opens
-  with an `AC $AC, HP X/$MAXHP  -  <Foe> AC <ac>, HP A/B` summary line (the
-  archer is a ranged duel with no AC, so it shows only the player's AC). `$MAXHP` (env, set
-  at dungeon load, clamped up at combat start) drives the player's X/Y.
+  Output is COLOURISED and laid out to **scan quickly** (user 2026-06-12): each
+  round is separated by a blank line and opens with a labelled status line
+  `You HP X/$MAXHP  AC ..  Atk +..     -     <Foe> HP A/B  AC ..  Atk +..` (your
+  HP green, the foe's red, the rest dim), then a blank line, then the two action
+  lines which lead with the OUTCOME in colour and trail the dice math dim in
+  parens: `  You hit for N   (d20=R +B = T vs AC ac)` (green) / `  You miss
+  (...)` (dim) and `  The <Foe> hits you for W   (d20=...)` (red) / `misses`.
+  This layout is shared across `d20Body`, the pit boss + Sudozar, the
+  hand-authored `statue`, the JS `stalkerFight`, and the `archer` (a ranged
+  aim-vs-wind duel, so it shows the player's AC only). `$MAXHP` (env, set at
+  dungeon load, clamped up at combat start) drives the player's X/Y.
   **R45 RUN AWAY!:** typing `run` (a `case` on the read input) provokes one free
   Attack of Opportunity (the foe's d20 vs `$AC`) then returns - the foe is NOT
   defeated (the AoO is the cost). **A fled foe KEEPS its wounds:** the script

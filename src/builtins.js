@@ -844,27 +844,41 @@
     while (NS.state.session.stalker && st.active) {
       var hp = parseInt(E.HP, 10) || 0, maxhp = parseInt(E.MAXHP, 10) || hp;
       var atk = (parseInt(E.ATK, 10) || 0) + (parseInt(E.WHIT, 10) || 0), ac = parseInt(E.AC, 10) || 10;
-      ctx.io.write(DIM + 'AC ' + RST + (parseInt(E.AC, 10) || 10) + DIM + ', HP ' + RST + GRN + hp + '/' + maxhp + RST + DIM + '     -     ' + st.name + ' AC ' + st.ac + ', HP ' + RST + RED + st.cur + '/' + st.max + RST + '\n');
+      ctx.io.write('\n' + DIM + 'You ' + RST + GRN + 'HP ' + hp + '/' + maxhp + RST + DIM + '  AC ' + (parseInt(E.AC, 10) || 10) + RST + '     -     ' + DIM + st.name + ' ' + RST + RED + 'HP ' + st.cur + '/' + st.max + RST + DIM + '  AC ' + st.ac + RST + '\n');
       var swing;
       if (auto) { ctx.io.write('  ' + DIM + '(auto-attacking...)' + RST + '\n'); await stkSleep(400); swing = ''; }
       else { ctx.io.write('Attack ' + st.name + '   ' + GRN + '[Enter]' + RST + ' = ' + (E.WEAPON || 'unarmed') + ', ' + CYN + 'auto' + RST + ', ' + RED + 'run' + RST + ': '); swing = await ctx.io.readLine(); }
       if (/^(run|r|flee)$/i.test(String(swing))) { st.fighting = false; ctx.io.write(YEL + 'You break away into the dark. The ' + st.name + ' will keep coming.' + RST + '\n'); return 0; }
       if (/^(auto|a)$/i.test(String(swing))) { auto = true; ctx.io.write(YEL + 'You commit - trading blows until one of you falls.' + RST + '\n'); }
       var wd = parseInt(E.WDICE, 10) || 1, ws = parseInt(E.WSIDES, 10) || 3, wb = parseInt(E.WBONUS, 10) || 0;
+      ctx.io.write('\n');                              // blank line: the prompt ends, the blows land
       var roll = stkRint(20) + 1, total = roll + atk;
-      if (total >= st.ac) {
-        var hit = 0; for (var d = 0; d < wd; d++) hit += stkRint(ws) + 1; hit += wb;
+      var hit = 0; for (var d = 0; d < wd; d++) hit += stkRint(ws) + 1; hit += wb;
+      if (roll === 20) {                              // natural 20 = CRITICAL HIT (auto-hit, double damage)
+        hit *= 2; st.cur -= hit; NS.state.emit();
+        ctx.io.write('  ' + YEL + 'CRITICAL HIT! You strike for ' + hit + RST + '   ' + DIM + '(natural 20)' + RST + '\n');
+      } else if (roll === 1) {                        // natural 1 = automatic miss
+        ctx.io.write('  ' + DIM + 'You fumble and miss   (natural 1)' + RST + '\n');
+      } else if (total >= st.ac) {
         st.cur -= hit; NS.state.emit();
-        ctx.io.write('You roll ' + CYN + 'd20=' + roll + RST + ' +' + atk + ' = ' + total + ' vs AC ' + st.ac + '  ' + GRN + '->  HIT for ' + hit + '!' + RST + '\n');
-      } else { ctx.io.write('You roll ' + CYN + 'd20=' + roll + RST + ' +' + atk + ' = ' + total + ' vs AC ' + st.ac + '  ' + DIM + '->  miss.' + RST + '\n'); }
+        ctx.io.write('  ' + GRN + 'You hit for ' + hit + RST + '   ' + DIM + '(d20=' + roll + ' +' + atk + ' = ' + total + ' vs AC ' + st.ac + ')' + RST + '\n');
+      } else { ctx.io.write('  ' + DIM + 'You miss   (d20=' + roll + ' +' + atk + ' = ' + total + ' vs AC ' + st.ac + ')' + RST + '\n'); }
       if (st.cur <= 0) { ctx.io.write('\n'); stalkerKill(ctx, st); return 0; }
       var mroll = stkRint(20) + 1, mtotal = mroll + st.th;
-      if (mtotal >= ac) {
-        var wound = stkRint(st.dmg) + 1, nhp = (parseInt(E.HP, 10) || 0) - wound;
-        ctx.io.write('The ' + st.name + ' rolls ' + CYN + 'd20=' + mroll + RST + ' +' + st.th + ' = ' + mtotal + ' vs your AC ' + ac + '  ' + RED + '->  HIT for ' + wound + '!' + RST + '\n');
+      var wound = stkRint(st.dmg) + 1, nhp;
+      if (mroll === 20) {                             // foe crit
+        wound *= 2; nhp = (parseInt(E.HP, 10) || 0) - wound;
+        ctx.io.write('  ' + RED + 'CRITICAL! The ' + st.name + ' hits you for ' + wound + RST + '   ' + DIM + '(natural 20)' + RST + '\n');
         if (nhp <= 0) { E.HP = String(nhp); st.fighting = false; stalkerDeath(ctx, st, 'The ' + st.name + ' tears you down. The dark claims you...'); return 0; }
         E.HP = String(nhp); NS.state.emit();
-      } else { ctx.io.write('The ' + st.name + ' rolls ' + CYN + 'd20=' + mroll + RST + ' +' + st.th + ' = ' + mtotal + ' vs your AC ' + ac + '  ' + DIM + '->  miss.' + RST + '\n'); }
+      } else if (mroll === 1) {                       // foe fumble
+        ctx.io.write('  ' + DIM + 'The ' + st.name + ' fumbles and misses   (natural 1)' + RST + '\n');
+      } else if (mtotal >= ac) {
+        nhp = (parseInt(E.HP, 10) || 0) - wound;
+        ctx.io.write('  ' + RED + 'The ' + st.name + ' hits you for ' + wound + RST + '   ' + DIM + '(d20=' + mroll + ' +' + st.th + ' = ' + mtotal + ' vs AC ' + ac + ')' + RST + '\n');
+        if (nhp <= 0) { E.HP = String(nhp); st.fighting = false; stalkerDeath(ctx, st, 'The ' + st.name + ' tears you down. The dark claims you...'); return 0; }
+        E.HP = String(nhp); NS.state.emit();
+      } else { ctx.io.write('  ' + DIM + 'The ' + st.name + ' misses   (d20=' + mroll + ' +' + st.th + ' = ' + mtotal + ' vs AC ' + ac + ')' + RST + '\n'); }
     }
     st.fighting = false;
     return 0;
