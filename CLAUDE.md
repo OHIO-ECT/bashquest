@@ -1149,6 +1149,12 @@ with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked); and
   entities either (they render as the banned characters). Use a hyphen "-" or
   rewrite the sentence.
 - **Never commit/push** - the user always does it. (See top of file.)
+- **D20 rules reference (user 2026-06-13):** for any D&D 3.5e / Pathfinder 1e
+  information (ability scores, saves, monster stat blocks, magic items, item
+  slots), use **https://www.d20pfsrd.com** as the canonical source - it is the
+  OGL System Reference. Reproduce MECHANICS clean-room (never paste its prose),
+  and surface the appropriate OGL/ORC licence in the About box (see backlog
+  R106-R110, the d20-ruleset initiative).
 - **Auto mode = make the reasonable call and keep going.** Don't ask clarifying
   questions; the user will redirect.
 - Bias toward small, focused edits with concrete file-path/line references. The
