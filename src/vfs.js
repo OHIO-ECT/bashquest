@@ -325,6 +325,13 @@
     notify();
   }
 
+  // R82 (SSH portals): snapshot BOTH the live tree AND the pristine baseline, so a
+  // whole world can be pushed onto the realm stack and restored EXACTLY on return
+  // (death in the popped world still reseeds ITS own pristine). No notify on
+  // snapshot (read-only); restore notifies once.
+  function snapshot() { return { root: clone(root), pristine: pristine ? clone(pristine) : null }; }
+  function restore(snap) { root = clone(snap.root); pristine = snap.pristine ? clone(snap.pristine) : null; notify(); }
+
   NS.vfs = {
     resolve: resolve,
     resolveParent: resolveParent,
@@ -336,6 +343,7 @@
     readFile: readFile, listDir: listDir,
     writeFile: writeFile, appendFile: appendFile, touch: touch, chmodX: chmodX,
     rm: rm, mkdirp: mkdirp, symlink: symlink, mv: mv, cp: cp,
-    seed: seed, reseed: reseed, getRoot: getRoot, setRoot: setRoot
+    seed: seed, reseed: reseed, getRoot: getRoot, setRoot: setRoot,
+    snapshot: snapshot, restore: restore   // R82: push/pop a whole world (ssh realm stack)
   };
 })(window.bashquest = window.bashquest || {});

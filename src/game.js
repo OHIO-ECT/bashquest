@@ -735,6 +735,9 @@
     NS.state.session.heightenings = {};
     NS.state.session.sudoer = false;
     NS.state.session.env.MASTERY = current.mastery ? '1' : '';
+    // R81: the themed hostname (greenwood / ravenmoor / ...); catacombs for the
+    // starter, Totality, and the default theme. Drives the prompt + who/uname.
+    NS.state.session.env.HOSTNAME = (current.random && current.meta && current.meta.host) ? current.meta.host : 'catacombs';
     // Mastery-aware `ll`: it uses `-a` (reveal dotfiles) WHENEVER `-a` is
     // available - outside Spell Mastery (always free) OR once the `ls -a`
     // heightening is owned. While `-a` is still an earned switch it falls back to
@@ -805,6 +808,7 @@
     NS.vfs.seed(starterEntries);
     NS.state.session.assignment = null;   // R64: the starter is not an assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
+    NS.state.session.realmStack = [];     // R82: leave any ssh realms
     statsBegin();                 // R62: a fresh run
     afterLoad(null, true);
   }
@@ -826,7 +830,8 @@
       lootScale: opts.lootScale || (lv ? lv.lootScale : 1),
       branch: (opts.branch != null) ? opts.branch : (lv ? lv.branch : 0.3),   // R25 maze complexity
       mastery: !!opts.mastery,      // R42/R43: gate command power at shops this delve
-      gameMode: opts.gameMode || 'guru'   // Game Mode: how deep the challenges go (guru = full gamut, the legacy default)
+      gameMode: opts.gameMode || 'guru',   // Game Mode: how deep the challenges go (guru = full gamut, the legacy default)
+      theme: opts.theme | 0         // R81: vocabulary theme (0 = catacombs)
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
@@ -838,18 +843,87 @@
       users: gen.meta.users || null,  // R24: credential store for this dungeon's gates
       mastery: !!opts.mastery,        // R42/R43: Spell-Mastery mode for this delve
       gameMode: cfg.gameMode,         // Game Mode rides the code (decode -> opts.gameMode)
+      theme: cfg.theme,               // R81: vocabulary theme rides the code
       fair: !!opts.fair,              // R63: a reproducible start (code/daily) skips unlock perks
       cls: opts.cls || 'adventurer',  // R57: the chosen class
       startGold: lv ? lv.startGold : (opts.startGold != null ? opts.startGold : 20),   // R91: per-preset opening purse
       respawn: !!opts.respawn,        // R89: opt-in random/respawning monsters
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
+    NS.state.session.realmStack = [];     // R82: a new quest leaves any ssh realms
     statsBegin();                     // R62: a fresh run
     afterLoad(null, true);
+  }
+
+  // ── R82: SSH portals - travel to another (themed) realm and back ─────────
+  // `ssh` (builtins) calls enterRealm: it pushes the WHOLE current world (tree +
+  // pristine + cwd + discovered + the `current` record + the prompt user/host)
+  // onto session.realmStack, then generates a deterministic themed realm and
+  // drops the player at its entrance. The pack/gold/XP/spells (env + session)
+  // RIDE ACROSS untouched - you carry your loot between worlds. `exit`/`logout`
+  // pops back to the exact world you left. Death in a realm reseeds THAT realm
+  // (vfs.seed set its pristine), never the home world, and leaves the stack.
+  var REALMS = {
+    'greenwood.realm': { theme: 1, preset: 'normal' },
+    'glamoure.realm':  { theme: 2, preset: 'hard' },
+    'ravenmoor.realm': { theme: 3, preset: 'hard' },
+    'perdition.realm': { theme: 4, preset: 'brutal' }
+  };
+  function realmList() { return Object.keys(REALMS); }
+  function realmDepth() { var S = NS.state.session; return (S.realmStack && S.realmStack.length) || 0; }
+  function realmSeed(host) {                 // deterministic per (home seed, host)
+    var h = ((current.seed >>> 0) ^ 0x5bd1e995) >>> 0;
+    for (var i = 0; i < host.length; i++) h = (((h << 5) - h) + host.charCodeAt(i)) >>> 0;
+    return h >>> 0;
+  }
+  function enterRealm(host, user) {
+    var r = REALMS[host]; if (!r || !current.random || current.totality) return false;
+    var S = NS.state.session;
+    if (!S.realmStack) S.realmStack = [];
+    clearAfflictions(); stopRespawn();       // nothing carries across the wire but YOU
+    S.realmStack.push({ vfs: NS.vfs.snapshot(), cwd: S.cwd, discovered: cloneMap(discovered),
+      current: current, user: S.env.USER, host: S.env.HOSTNAME, users: cloneMap(S.users || {}) });
+    if (user) S.env.USER = user;             // user@host in the prompt for the realm
+    var lv = NS.share.level(r.preset), seed = realmSeed(host);
+    var cfg = { seed: seed, preset: r.preset, depth: lv.depth, dmgScale: lv.dmgScale, hp: lv.hp,
+      encScale: lv.encScale, lootScale: lv.lootScale, branch: lv.branch, mastery: !!current.mastery,
+      gameMode: current.gameMode || 'guru', theme: r.theme };
+    var gen = NS.generator.generate(seed, cfg);
+    NS.vfs.seed(gen.entries);                 // realm tree + its own pristine
+    current = { random: true, realm: host, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
+      diffName: lv.name, hp: cfg.hp, preset: cfg.preset, users: gen.meta.users || null,
+      mastery: !!current.mastery, gameMode: cfg.gameMode, theme: cfg.theme, fair: true,
+      cls: current.cls, deathMode: current.deathMode || 'merciful', startGold: 0, respawn: false };
+    S.users = cloneMap(gen.meta.users || {});
+    discovered = {}; visit(NS.state.ENTRANCE); NS.state.setCwd(NS.state.ENTRANCE);
+    S.env.HOSTNAME = gen.meta.host;
+    NS.state.session.dangerFloor = 0;         // R55: re-arm the realm's caution band
+    updateCodeBox(); updateMasteryBadge();
+    if (NS.terminal) NS.terminal.refreshPrompt();
+    if (NS.hud) NS.hud.render();
+    NS.state.emit();
+    return true;
+  }
+  function exitRealm() {
+    var S = NS.state.session;
+    if (!S.realmStack || !S.realmStack.length) return false;
+    clearAfflictions(); stopRespawn();
+    var snap = S.realmStack.pop();
+    NS.vfs.restore(snap.vfs);
+    current = snap.current; discovered = snap.discovered;
+    S.users = snap.users; S.cwd = snap.cwd; NS.state.setCwd(snap.cwd);
+    S.env.HOSTNAME = snap.host || ((current.meta && current.meta.host) || 'catacombs');
+    if (snap.user != null) S.env.USER = snap.user; else delete S.env.USER;
+    updateCodeBox(); updateMasteryBadge();
+    startRespawn();                           // re-arm the home world's respawn engine
+    if (NS.terminal) NS.terminal.refreshPrompt();
+    if (NS.hud) NS.hud.render();
+    NS.state.emit();
+    return true;
   }
 
   // ── R44: Totality Mode (new-game-plus) ───────────────────────────────────
@@ -871,6 +945,7 @@
     };
     var s = NS.state.session;
     s.totality = true;
+    s.realmStack = [];     // R82: crossing into Totality leaves any ssh realms
     s.user = 'adventurer'; s.userStack = [];
     s.users = cloneMap(gen.meta.users || {});
     if (!s.spells) { var sp = {}; BASIC_SPELLS.forEach(function (x) { sp[x] = true; }); s.spells = sp; }
@@ -1015,6 +1090,7 @@
       code: current.code || null,
       mastery: !!current.mastery,
       gameMode: current.gameMode || 'guru',                          // Game Mode (also in the code, kept for clarity)
+      theme: current.theme || 0,                                     // R81: vocabulary theme (also in the code)
       seed: current.seed || 0,
       totality: !!current.totality,                                  // R44: a TM save
       homeRoom: current.homeRoom || null, homeDir: current.homeDir || null,
@@ -1059,14 +1135,15 @@
         var cfg = {
           seed: dec.seed, preset: dec.preset, depth: dec.depth, dmgScale: dec.dmgScale, hp: dec.hp,
           encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery,
-          gameMode: dec.gameMode || save.gameMode || 'guru'   // Game Mode rides the code; rebuild the same dungeon
+          gameMode: dec.gameMode || save.gameMode || 'guru',   // Game Mode rides the code; rebuild the same dungeon
+          theme: (dec.theme != null ? dec.theme : (save.theme || 0))   // R81: theme rides the code
         };
         var gen = NS.generator.generate(dec.seed, cfg);
         NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
         current = {
           random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
           diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
-          gameMode: cfg.gameMode, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend ride the code
+          gameMode: cfg.gameMode, theme: cfg.theme, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme ride the code
         };
         NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
       } else if (starterEntries) {
@@ -1098,7 +1175,7 @@
       current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, cls: current.cls, deathMode: current.deathMode, respawn: !!save.respawn };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), cls: current.cls, deathMode: current.deathMode, respawn: !!save.respawn };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1181,7 +1258,9 @@
     'base64', 'sha256sum', 'man', 'history', 'export', 'alias', 'read', 'test', 'su', 'sudo', 'groups',
     'tr', 'rev', 'tac', 'nl', 'fold', 'paste', 'comm', 'awk', 'xargs', 'diff', 'uniq', 'less',   // R56 + R53 + R75
     'stat', 'who', 'which', 'rmdir', 'umask', 'tee', 'xxd', 'strings', 'tar', 'gzip', 'gunzip',   // R83 + R87 + R86
-    'systemctl', 'journalctl', 'shutdown', 'ip', 'ping', 'traceroute', 'dig', 'arp'];   // R85 + R88
+    'systemctl', 'journalctl', 'shutdown', 'ip', 'ping', 'traceroute', 'dig', 'arp',   // R85 + R88
+    'ps', 'top', 'kill', 'free', 'df', 'du', 'uptime', 'uname', 'lscpu', 'lsblk', 'dmesg', 'env',   // R84
+    'ssh'];   // R82
   function coverageChecklist() {                 // only the commands this build actually has
     var have = {};
     if (NS.builtins) for (var k in NS.builtins.table) have[k] = true;
@@ -1246,6 +1325,10 @@
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
     classUnlocked: classUnlocked,                                                   // R78: gated on a trophy
     GAMEMODES: GAMEMODES, gameMode: function () { return current.gameMode || 'guru'; },   // Game Mode (challenge depth)
+    theme: function () { return current.theme || 0; },                                     // R81 theme index
+    themeName: function () { return (current.meta && current.meta.themeName) || 'Catacombs'; },
+    enterRealm: enterRealm, exitRealm: exitRealm, realmList: realmList, realmDepth: realmDepth,   // R82 SSH portals
+    inRealm: function () { return !!current.realm; },
     deathMode: function () { return current.deathMode || 'classic'; },              // death rules
     afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
     respawnTick: respawnTick, respawnInfo: respawnInfo,                              // R89: random/respawning monsters

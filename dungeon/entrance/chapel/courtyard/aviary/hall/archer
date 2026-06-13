@@ -12,7 +12,7 @@ HPF=".hp-$(basename $0)"                 # R45: per-creature wound file
 FOE=6
 AUTO=0; LASTAIM=2                        # R47: auto-fire flag + last aim called
 if [ -f "$HPF" ]; then FOE=$(cat "$HPF"); fi   # R45: resume an archer you wounded then fled
-if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
+if [ -z "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
 bq-seen "archer" "Socket Archer" 4   # R32: record in the bestiary
 echo -e "\e[2mA Socket Archer (archer) nocks an arrow across the hall.\e[0m Loose your own!"
 
@@ -32,7 +32,7 @@ duel() {
     sleep 0.4
     AIM="$LASTAIM"
   else
-    echo -ne "Call your aim -- \e[1;32m1\e[0m high, \e[1;32m2\e[0m level, \e[1;32m3\e[0m low ( \e[1;36mauto\e[0m = autofire, \e[1;31mrun\e[0m = flee): "
+    echo -ne "Call your aim -- \e[1;32m1\e[0m high, \e[1;32m2\e[0m level, \e[1;32m3\e[0m low ( \e[1;32m[Enter]\e[0m = aim $LASTAIM, \e[1;36mauto\e[0m = autofire, \e[1;31mrun\e[0m = flee): "
     read AIM
   fi
   case "$AIM" in
@@ -52,6 +52,7 @@ duel() {
       echo -e "\e[1;33mYou loose arrow after arrow, holding aim $LASTAIM until the duel is done.\e[0m"
     ;;
   esac
+  if [ -z "$AIM" ]; then AIM="$LASTAIM"; fi   # D5: [Enter] FIRES the last aim (a real shot), matching melee Enter = attack
   LASTAIM="$AIM"
   echo
   WIND=$(( RANDOM % 3 + 1 ))

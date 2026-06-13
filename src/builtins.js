@@ -133,7 +133,75 @@
     NS.state.emit();
     return r !== 0 ? 0 : 1;
   }
-  function exitB(ctx, args) { throw { __ctl: 'exit', code: args.length ? (parseInt(args[0], 10) || 0) : (ctx.status || 0) }; }
+  // ── R82: SSH portals ─────────────────────────────────────────────────────
+  // `ssh <user>@<realm>` travels to another themed realm (game.enterRealm pushes
+  // the whole world onto the realm stack); `exit`/`logout` returns. First connect
+  // shows a host-key fingerprint (yes/no, remembered); auth is the shared
+  // wayfarers' pass (man ssh) OR a carried key via `ssh -i <key>`.
+  var REALM_PW = 'wayfarer';
+  function fakeFingerprint(host) {
+    var s = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV0123456789', out = '';
+    var h = 0; for (var i = 0; i < host.length; i++) h = (h * 131 + host.charCodeAt(i)) >>> 0;
+    for (var k = 0; k < 43; k++) { h = (h * 1103515245 + 12345) >>> 0; out += s.charAt(h % s.length); }
+    return out;
+  }
+  function realmExit(ctx) {
+    var host = NS.state.session.env.HOSTNAME;
+    if (NS.game && NS.game.exitRealm && NS.game.exitRealm()) {
+      ctx.io.write('\x1b[2mlogout\x1b[0m\n\x1b[1;32mConnection to ' + host + ' closed.\x1b[0m  You are back on ' + NS.state.session.env.HOSTNAME + '.\n');
+      return true;
+    }
+    return false;
+  }
+  function logoutB(ctx) {
+    if (NS.state.session.realmStack && NS.state.session.realmStack.length) { realmExit(ctx); return 0; }
+    ctx.io.write('logout: not in an ssh session (you are already home).\n'); return 0;
+  }
+  async function sshB(ctx, args) {
+    var keyItem = null, target = null;
+    for (var i = 0; i < args.length; i++) { if (args[i] === '-i') keyItem = args[++i]; else if (args[i].charAt(0) !== '-') target = args[i] || target; }
+    var realms = (NS.game && NS.game.realmList) ? NS.game.realmList() : [];
+    if (!target) {
+      ctx.io.write('usage: ssh [-i identity] user@host\n\nReachable realms (known_hosts):\n');
+      realms.forEach(function (h) { ctx.io.write('  \x1b[1;36m' + h + '\x1b[0m\n'); });
+      ctx.io.write('\nTry  \x1b[1;33mssh adventurer@' + (realms[0] || 'greenwood.realm') + '\x1b[0m   ( \x1b[1;33mman ssh\x1b[0m for the wayfarers\' pass ).\n');
+      return 0;
+    }
+    if (!(NS.game && NS.game.isRandom && NS.game.isRandom()) || (NS.game.isTotality && NS.game.isTotality())) {
+      ctx.io.writeErr('ssh: no network reaches here. (Travel by ssh from a generated dungeon.)\n'); return 1;
+    }
+    var at = target.indexOf('@'), user = at >= 0 ? target.slice(0, at) : (ctx.env.USER || 'adventurer'), host = at >= 0 ? target.slice(at + 1) : target;
+    if (realms.indexOf(host) < 0) { ctx.io.writeErr('ssh: Could not resolve hostname ' + host + ': Name or service not known\n'); return 1; }
+    var S = NS.state.session; if (!S.knownHosts) S.knownHosts = {};
+    if (!S.knownHosts[host]) {
+      ctx.io.write("The authenticity of host '" + host + "' can't be established.\n" +
+        'ED25519 key fingerprint is SHA256:' + fakeFingerprint(host) + '.\n' +
+        'Are you sure you want to continue connecting (yes/no)? ');
+      var ans = String(await ctx.io.readLine()).trim().toLowerCase();
+      if (ans !== 'yes' && ans !== 'y') { ctx.io.write('Host key verification failed.\n'); return 1; }
+      S.knownHosts[host] = true;
+      ctx.io.write("Warning: Permanently added '" + host + "' to the list of known hosts.\n");
+    }
+    if (keyItem) {
+      if (!NS.state.hasItem(keyItem)) { ctx.io.writeErr('ssh: no such identity: ' + keyItem + ': No such file\n'); return 1; }
+      ctx.io.write('\x1b[2mAuthenticated with the ' + keyItem + '.\x1b[0m\n');
+    } else {
+      var ok = false;
+      for (var t = 0; t < 3 && !ok; t++) {
+        ctx.io.write(user + '@' + host + "'s password: ");
+        if (String(await ctx.io.readLine()) === REALM_PW) ok = true; else ctx.io.write('Permission denied, please try again.\n');
+      }
+      if (!ok) { ctx.io.writeErr('ssh: Permission denied (password).\n'); return 1; }
+    }
+    ctx.io.write('\x1b[1;32mWelcome to ' + host + '.\x1b[0m  Your pack travels with you. Type  \x1b[1;33mexit\x1b[0m  (or \x1b[1;33mlogout\x1b[0m) to return.\n');
+    NS.game.enterRealm(host, user);
+    return 0;
+  }
+  function exitB(ctx, args) {
+    // R82: a TYPED top-level `exit` inside an ssh realm returns home, not a script exit.
+    if (ctx.interactive && NS.state.session.realmStack && NS.state.session.realmStack.length) { if (realmExit(ctx)) return 0; }
+    throw { __ctl: 'exit', code: args.length ? (parseInt(args[0], 10) || 0) : (ctx.status || 0) };
+  }
   function returnB(ctx, args) { throw { __ctl: 'return', code: args.length ? (parseInt(args[0], 10) || 0) : (ctx.status || 0) }; }
   function breakB() { throw { __ctl: 'break' }; }
   function continueB() { throw { __ctl: 'continue' }; }
@@ -677,9 +745,11 @@
   // R12 hidden hook: the relics you carry sap the pit boss. Sets $BOSS_DEBUFF
   // (3 HP per item in $I) for the boss script to subtract from its HP pool.
   function bossprepB(ctx) {
-    var n = NS.state.inventory().length, debuff = n * 3;
+    // D5: cap the relic debuff so a hoarder cannot trivialise the boss (it used to
+    // be an unbounded items x3). 5 relics still help; a stuffed pack does no more.
+    var n = NS.state.inventory().length, debuff = Math.min(30, n * 3);
     ctx.env.BOSS_DEBUFF = String(debuff);
-    if (n > 0) ctx.io.write('\x1b[2mThe ' + n + ' relic' + (n === 1 ? '' : 's') + ' you bear flare and sap the beast (-' + debuff + ' HP).\x1b[0m\n');
+    if (n > 0) ctx.io.write('\x1b[2mThe ' + n + ' relic' + (n === 1 ? '' : 's') + ' you bear flare and sap the beast (-' + debuff + ' HP' + (n * 3 > 30 ? ', capped' : '') + ').\x1b[0m\n');
     NS.state.emit();
     return 0;
   }
@@ -1050,6 +1120,7 @@
     pushd: pushdB, popd: popdB, dirs: dirsB, type: typeB, whoami: whoami, groups: groupsB, su: suB, sudo: sudoB,
     clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB, hint: hintB, steal: stealB,
     equip: equipItemB, wield: equipItemB, wear: equipItemB,   // swap to a weapon/armor/shield you already carry
+    ssh: sshB, logout: logoutB,   // R82: SSH portals (travel to a themed realm and back)
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,

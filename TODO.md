@@ -7,9 +7,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R84 | SYSTEM-INFO SIMULATION (a live /proc + process table): a JS-backed process table (PID/name/cpu/mem/state) surfaced via `ps`, `top` (a refreshing snapshot using the R75 paged/`sleep` machinery), `kill <pid>` (terminate one), plus `free`/`df`/`du` (memory/disk gauges) and the mostly-static `uptime`/`uname`/`env`/`lscpu`/`lsblk`/`dmesg` readouts. Extends Totality Mode's existing static `/proc/*`,`/dev/*` fakes with a DYNAMIC table. Powers IT Admin + Guru puzzles (the R71-noted `kill <pid>` from a `ps` roster; find the memory hog with `free`/`top`). The marquee sysadmin subsystem; pairs with the R78 Sysadmin class + Game Mode. | L | - |
-| R81 | THEME PACKS (user decisions 2026-06-12): the generator's vocabulary pools (ROOM_NAMES, ATMOS/SENSE, MONSTERS fun-names, gems/loot, trap kinds, scroll/banner prose, HOSTNAME) become a swappable THEME object; mechanics unchanged. Theme RIDES THE ADVENTURE CODE (the 3 spare bits + a codec version bump = 8 slots; old codes decode as catacombs). Roster: 0 catacombs (default), 1 outdoors/greenwood, 2 fey wilds, 3 gothic horror/ravenmoor, 4 hellscape/perdition, 5-7 proposed: infinite archive, derelict starship, drowned abyss. Picked via a New Quest popdown; Daily Challenge could rotate theme by date. Bestiary needs no rework (fun-name vs canonical (type) already split). v1 themes the high-frequency surfaces (rooms, atmosphere, monsters, banner, entrance scroll); the full per-theme voice (floor/gate/trial/puzzle prose) is v2. Starter stays catacombs; TM stays Ubuntu. | L | - |
-| R82 | SSH PORTALS (user decisions 2026-06-12): `ssh <user>@<realm>` travels to another themed adventure and `exit`/`logout` returns - a SESSION STACK reusing the R15 save machinery (push the whole current world: tree+pristine+cwd+discovered; generate the remote realm seeded from hash(seed, hostname) so it is deterministic per delve; pop restores exactly). PACK, GOLD, AND STATS CARRY ACROSS (env rides; each world keeps its own rooms/progress). Teach the real liturgy: first-connect host-key fingerprint yes/no, password auth (su machinery) or a planted key item via `ssh -i rusted-key`, `user@host` in the prompt (HOSTNAME is already env-driven). Beacon rooms placed like the trial/relay carry a `known_hosts` of reachable realms; Totality Mode's `/etc/hosts` lists destinations too. Ships TOGETHER with R81 (themes selectable at New Quest AND reachable as ssh realms). | L | R81 |
+| - | (Remaining backlog cleared - R81/R82/R84 shipped 2026-06-12. New ideas go here.) | - | - |
 
 ## Deferred (intentionally not now)
 
@@ -19,7 +17,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | D2 | A full bash here-string / array layer (`IFS`, `arr=(...)`, `${arr[*]}`). The interpreter doesn't parse bare array literals; clean-room content avoids them. Add only if a room needs arrays to teach them. | M | - |
 | D3 | WASM / real-bash backend. Against the no-build-step deployment; the JS interpreter is the chosen path. | L | - |
 | D4 | Deep system introspection (`strace`, `lsof`, `ss`) and an in-game editor (`nano`): high effort, low teaching value, and `nano` clashes with the `echo >`/here-doc file-write model the game teaches. Not planned. | L | - |
-| D5 | COMBAT HARDENING (low priority, from the 2026-06-12 combat audit; none are real bugs in normal play): a round-cap so a god-mode stalemate cannot hang the recursive `d20Body` `fight()`; stop the `MAXHP=$HP` auto-bump from raising MAXHP above its true value; reconsider the unbounded pit-boss `BOSS_DEBUFF` (items x3, min 15 HP) that a hoarder can cheese; make the archer treat Enter as "fire last aim" so it matches melee combat (where Enter = attack). | S | - |
 
 ## Fixes (cleanups noticed while building)
 
@@ -82,6 +79,42 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R84 SYSTEM-INFO SIMULATION (coreutils.js, STANDALONE faked /proc + process
+  table): a lazily-seeded `session.procs` (with a CPU/mem hog at PID 666) drives
+  `ps` (`aux` = all / bare = yours), `top` (sorted snapshot), `kill` (`-9`; PID 1
+  refuses); `free`/`df` (faked gauges), `du` (walks the REAL vfs subtree summing
+  bytes), and static `uptime`/`uname`/`lscpu`/`lsblk`/`dmesg`/`env`. MAN_PAGES +
+  COVERAGE_CMDS. (Full R84 system-model integration with TM stays future; this is
+  the standalone command layer.)
+- R81 THEME PACKS (generator.THEMES + share.js codec + New Quest dropdown): a
+  theme swaps the generator VOCABULARY only (rooms/atmosphere/sense/hostname/
+  entrance-blurb + monster name prefixes); the maze, mechanics, and monster
+  stats/canonical type are untouched. 5 themes (catacombs/greenwood/fey/ravenmoor/
+  perdition). Theme 0 is byte-identical (reuses ROOM_NAMES/ATMOS/SENSE), so old
+  codes reproduce. Theme rides the adventure code via LENGTH (theme 0 = legacy
+  12-char, theme>0 = 13-char with a 3-bit top field; decode branches on length) +
+  Save/Load. `meta.host` -> `env.HOSTNAME` (prompt/who/uname). v1 themes the
+  high-frequency surfaces; per-theme floor/gate/trial/puzzle prose is v2. Starter
+  stays catacombs; TM stays Ubuntu.
+- R82 SSH PORTALS (game.enterRealm/exitRealm + builtins ssh/logout + vfs.snapshot/
+  restore): `ssh <user>@<realm>` travels to a deterministic themed realm and
+  `exit`/`logout` returns - a SESSION STACK (`session.realmStack`). The whole
+  world (tree + pristine + cwd + discovered + the `current` record + prompt user/
+  host) is pushed; the realm is generated from hash(home seed, host) with the
+  realm's theme; PACK/GOLD/STATS RIDE ACROSS (env not reset). Death in a realm
+  reseeds the realm (its own pristine). The liturgy: first-connect host-key
+  fingerprint (yes/no -> session.knownHosts), then the shared wayfarers' pass
+  (`man ssh` reveals `wayfarer`) OR `ssh -i <key>`. A typed top-level `exit` in a
+  realm pops (guarded on ctx.interactive, so scripts are safe). Realm hosts are in
+  the R88 HOSTS map. (v1: Save inside a realm saves it standalone - the stack is
+  not serialized; beacon-room known_hosts placement is a future nicety.)
+- D5 COMBAT HARDENING (from the 2026-06-12 audit): (1) a 300-round cap on every
+  recursive d20 `fight()` (`d20Body` + the `statue`) so a god-mode stalemate can
+  never hang the recursion; (2) MAXHP is only SEEDED if unset, never bumped up
+  from HP (all 4 bash bodies + archer); (3) the pit-boss relic debuff
+  (`bossprepB`) is capped at 30 (was unbounded items x3); (4) the archer's
+  `[Enter]` now FIRES the last aim (a real shot) instead of a guaranteed miss,
+  matching melee Enter = attack. (`d5-*` tests.)
 - Gear + XP polish (user 2026-06-12, from a string of questions):
   - `equip`/`wield`/`wear <name>` builtin (`builtins.equipItemB`): swap to a
     weapon/armor/shield you ALREADY carry (the pickup prompt was the only chance

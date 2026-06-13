@@ -14,7 +14,8 @@ MHP=18
 if [ -f "$HPF" ]; then MHP=$(cat "$HPF"); fi   # R45: resume a guardian you wounded then fled
 BON=$(( ATK + 2 ))     # the short sword grants +2 to hit
 AUTO=0                 # R47: auto-attack flag
-if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
+ROUNDS=0               # D5: round counter (stalemate guard)
+if [ -z "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi
 bq-seen "golem" "Stone Sentinel" 5   # R32: record in the bestiary
 echo -e "\e[2mA Stone Sentinel (golem) grinds awake.\e[0m  (A potion in the armoury mends you to 15.)"
 
@@ -27,6 +28,13 @@ gameover() {
 }
 
 fight() {
+  ROUNDS=$(( ROUNDS + 1 ))   # D5: hard round-cap so a god-mode stalemate cannot hang the recursion
+  if [ "$ROUNDS" -gt 300 ]; then
+    echo
+    echo -e "  \e[2mNeither of you can land a telling blow. You back away, spent.\e[0m"
+    echo -n "$MHP" > "$HPF"
+    return
+  fi
   echo
   echo -e "\e[2mYou \e[0m\e[1;32mHP $HP/$MAXHP\e[0m\e[2m  AC $AC  Atk +$BON\e[0m     -     \e[2mStone Sentinel \e[0m\e[1;31mHP $MHP/18\e[0m\e[2m  AC 12  Atk +3\e[0m"
   if [ "$AUTO" = "1" ]; then

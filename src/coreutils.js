@@ -810,7 +810,33 @@
     dig:      ['ask the name-oracle for an address',
                'dig host asks DNS to turn a name into an address and prints the answer in full, in its ANSWER SECTION. The oracle down here always answers with SOMETHING (a known address, or a fabricated one for a name it does not recognise). The lookup behind every ping.'],
     arp:      ['list the near neighbours',
-               'arp (or arp -a) shows the table tying nearby addresses to their hardware (MAC) marks - the machines this one has spoken to directly, on the same length of wire.']
+               'arp (or arp -a) shows the table tying nearby addresses to their hardware (MAC) marks - the machines this one has spoken to directly, on the same length of wire.'],
+    ps:       ['list the running spirits',
+               'ps shows the processes (running programs) alive on this machine - your own by default, or every one with ps aux. Each has a PID (its number), an owner, and how hard it works the engine (%CPU). The first thing a warden checks when the machine drags.'],
+    top:      ['watch the engine live',
+               'top paints the whole machine at a glance: uptime and load up top, then every process ranked by the CPU it burns. The hog sits at the head of the list. (ps is the still photograph; top is the moving picture.)'],
+    kill:     ['strike a process down',
+               'kill 666 sends a process the signal to stop; kill -9 666 is the blow it cannot dodge. You need its PID (ask ps or top first). PID 1 is the deathless init - it will not fall.'],
+    free:     ['weigh the machine\'s memory',
+               'free shows how much memory the machine has, how much is spent, and how much remains; free -h writes it in human sizes (Gi/Mi). A process gone mad eats it - watch "available" sink.'],
+    df:       ['measure the disk\'s fullness',
+               'df lists each mounted store, its size, and how full it is; df -h in human sizes. "Use%" near 100 is the sysadmin\'s nightmare. (df is the whole disk; du is one tree within it.)'],
+    du:       ['add up what a tree weighs',
+               'du tallies the disk a room and everything inside it consumes, branch by branch; du -sh thing gives one human-sized total. Walks the REAL tree here, so it answers honestly. The tool that finds where the space went.'],
+    uptime:   ['ask how long it has stood',
+               'uptime tells how long since the machine last woke, who walks it, and the load average - how many tasks press for the engine. Three numbers: the last 1, 5, and 15 minutes.'],
+    uname:    ['name the machine itself',
+               'uname says Linux; uname -a tells the whole tale - kernel, host-name, version, architecture; uname -r just the kernel. The first question you ask a strange box.'],
+    lscpu:    ['read the engine\'s make',
+               'lscpu lays out the processor - how many cores, the model, the cache. What is under the hood of this machine.'],
+    lsblk:    ['chart the disks',
+               'lsblk draws the block devices (disks and their partitions) as a little tree, with sizes and where each is mounted. Where df shows what is mounted, lsblk shows what COULD be.'],
+    dmesg:    ['read the kernel\'s own diary',
+               'dmesg pours out the kernel ring buffer - the machine\'s lowest-level mutterings since boot, hardware and drivers and warnings. When something is wrong beneath the daemons, dmesg saw it first.'],
+    env:      ['list the shell\'s bindings',
+               'env prints every environment variable and its value - the whole set of names the shell carries (your HP, GOLD, WEAPON, and the rest). echo $NAME reads one; env shows them all at once.'],
+    ssh:      ['step through to another realm',
+               'ssh user@realm opens a door to another world and walks you into it; your whole pack, gold, and learning travel WITH you. The first visit shows the host\'s key fingerprint - answer  yes  to trust it. Then it wants a password: wayfarers all share the pass  wayfarer  (or carry a key and use  ssh -i <key>  to skip it). Type  ssh  alone to see which realms you can reach, and  exit  (or logout) to come home. The first real liturgy of the networked world.']
   };
   function manWrap(s) {
     var words = s.split(/\s+/), lines = [], cur = '';
@@ -1436,7 +1462,7 @@
   // ── R88: network diagnostics (a small standalone faked network) ──────────
   // NOTE: faked hosts; the real realm graph arrives with R82 (SSH portals).
   var HOSTS = { localhost: '127.0.0.1', catacombs: '10.0.0.1', gateway: '10.0.0.254',
-    'shrine.realm': '10.7.0.7', 'greenwood.realm': '10.7.0.12', 'ravenmoor.realm': '10.7.0.66' };
+    'greenwood.realm': '10.7.0.12', 'glamoure.realm': '10.7.0.23', 'ravenmoor.realm': '10.7.0.66', 'perdition.realm': '10.7.0.99' };
   function resolveHost(h) { return HOSTS[h] || (/^\d+\.\d+\.\d+\.\d+$/.test(h) ? h : null); }
   function ipC(ctx, args) {
     var sub = (args[0] || '').replace(/^-+/, '');                 // tolerate `ip a`, `ip addr`, even `ip -a`
@@ -1491,6 +1517,149 @@
     return 0;
   }
 
+  // ── R84: system-info simulation (a standalone faked /proc + process table) ─
+  // A believable Linux box: a mutable process table (ps/top/kill), memory + disk
+  // gauges (free/df/du), and the static readouts (uptime/uname/lscpu/lsblk/dmesg/
+  // env). The hog at PID 666 is the find-and-kill-it puzzle target.
+  var MEM_TOTAL_KB = 16384000;   // 16 GiB, matching Totality's /proc/meminfo
+  function procs() {
+    var S = NS.state.session;
+    if (!S.procs) {
+      S.procs = [
+        { pid: 1, user: 'root', cpu: 0.0, mem: 0.1, stat: 'Ss', time: '0:04', cmd: '/sbin/init' },
+        { pid: 142, user: 'root', cpu: 0.0, mem: 0.2, stat: 'Ss', time: '0:00', cmd: '/usr/sbin/sshd -D' },
+        { pid: 188, user: 'root', cpu: 0.0, mem: 0.1, stat: 'Ss', time: '0:01', cmd: '/usr/sbin/cron -f' },
+        { pid: 203, user: 'www-data', cpu: 0.3, mem: 1.2, stat: 'S', time: '0:00', cmd: 'nginx: worker process' },
+        { pid: 211, user: 'root', cpu: 0.0, mem: 0.4, stat: 'Ss', time: '0:00', cmd: '/lib/systemd/systemd-journald' },
+        { pid: 666, user: 'root', cpu: 98.7, mem: 41.5, stat: 'R', time: '6:13', cmd: 'cryptominer --stratum dark-pool.onion' },
+        { pid: 1337, user: 'adventurer', cpu: 0.0, mem: 0.5, stat: 'Ss', time: '0:02', cmd: '-bash' },
+        { pid: 1402, user: 'adventurer', cpu: 0.1, mem: 0.2, stat: 'R+', time: '0:00', cmd: 'ps aux' }
+      ];
+    }
+    return S.procs;
+  }
+  function memUsedKb() { var p = procs(), u = 0; for (var i = 0; i < p.length; i++) u += p[i].mem; return Math.round(MEM_TOTAL_KB * u / 100); }
+  function psC(ctx, args) {
+    var p = procs(), all = args.some(function (a) { return /a/.test(a) || a === '-e' || a === '-ef' || a === '-A'; });
+    var rows = all ? p : p.filter(function (x) { return x.user === (NS.state.session.user || 'adventurer'); });
+    out(ctx, 'USER       PID %CPU %MEM STAT  TIME    COMMAND\n');
+    rows.forEach(function (x) {
+      out(ctx, padR(x.user, 9) + ' ' + lpadN(x.pid, 4) + ' ' + lpadN(x.cpu.toFixed(1), 4) + ' ' + lpadN(x.mem.toFixed(1), 4) + ' ' + padR(x.stat, 5) + ' ' + padR(x.time, 6) + '  ' + x.cmd + '\n');
+    });
+    return 0;
+  }
+  function lpadN(s, n) { s = String(s); while (s.length < n) s = ' ' + s; return s; }
+  function topC(ctx) {
+    var p = procs().slice().sort(function (a, b) { return b.cpu - a.cpu; });
+    var usedPct = 0; p.forEach(function (x) { usedPct += x.mem; });
+    var running = p.filter(function (x) { return x.stat.charAt(0) === 'R'; }).length;
+    out(ctx, 'top - 06:13:37 up 18:43,  1 user,  load average: ' + (running > 1 ? '1.42, 0.98, 0.61' : '0.08, 0.10, 0.09') + '\n' +
+      'Tasks: ' + lpadN(p.length, 3) + ' total,   ' + running + ' running, ' + (p.length - running) + ' sleeping\n' +
+      '%Cpu(s): ' + p[0].cpu.toFixed(1) + ' us,  0.3 sy,  0.0 ni, ' + (100 - p[0].cpu).toFixed(1) + ' id\n' +
+      'MiB Mem : ' + (MEM_TOTAL_KB / 1024).toFixed(0) + ' total, ' + lpadN(((MEM_TOTAL_KB * (100 - usedPct) / 100) / 1024).toFixed(0), 8) + ' free, ' + lpadN((memUsedKb() / 1024).toFixed(0), 8) + ' used\n\n');
+    out(ctx, '  PID USER       %CPU %MEM    TIME+ COMMAND\n');
+    p.forEach(function (x) { out(ctx, lpadN(x.pid, 5) + ' ' + padR(x.user, 9) + ' ' + lpadN(x.cpu.toFixed(1), 5) + ' ' + lpadN(x.mem.toFixed(1), 4) + ' ' + lpadN(x.time, 8) + ' ' + x.cmd + '\n'); });
+    return 0;
+  }
+  function killC(ctx, args) {
+    var pf = parseFlags(args), pid = parseInt(pf.rest[0], 10);
+    if (!pf.rest.length) { err(ctx, 'kill: usage: kill [-9] <pid>\n'); return 1; }
+    if (isNaN(pid)) { err(ctx, 'kill: ' + pf.rest[0] + ': arguments must be process ids\n'); return 1; }
+    if (pid === 1) { err(ctx, 'kill: (1): Operation not permitted\n'); return 1; }
+    var p = procs(), idx = -1; for (var i = 0; i < p.length; i++) if (p[i].pid === pid) idx = i;
+    if (idx < 0) { err(ctx, 'kill: (' + pid + '): No such process\n'); return 1; }
+    var dead = p.splice(idx, 1)[0];
+    out(ctx, '');   // real kill is silent on success
+    if (NS.game && NS.game.recordDeed) NS.game.recordDeed('kill');   // R73: an assignment can require a kill
+    NS.state.emit();
+    return 0;
+  }
+  function freeC(ctx, args) {
+    var h = args.some(function (a) { return a === '-h' || a === '--human'; });
+    var used = memUsedKb(), free = MEM_TOTAL_KB - used, avail = Math.round(free * 0.92);
+    function f(kb) { return h ? (kb / 1024 / 1024).toFixed(1) + 'Gi' : String(Math.round(kb / 1024)); }
+    out(ctx, '               total        used        free      shared  buff/cache   available\n' +
+      'Mem:    ' + lpadN(f(MEM_TOTAL_KB), 12) + lpadN(f(used), 12) + lpadN(f(free), 12) + lpadN(f(0), 12) + lpadN(f(Math.round(MEM_TOTAL_KB * 0.05)), 12) + lpadN(f(avail), 12) + '\n' +
+      'Swap:   ' + lpadN(f(2097152), 12) + lpadN(f(0), 12) + lpadN(f(2097152), 12) + '\n');
+    return 0;
+  }
+  function dfC(ctx, args) {
+    var h = args.some(function (a) { return a === '-h' || a === '--human'; });
+    out(ctx, 'Filesystem     ' + (h ? 'Size  Used Avail Use%' : '1K-blocks      Used  Available Use%') + ' Mounted on\n' +
+      '/dev/sda1      ' + (h ? ' 80G   23G   54G  30%' : ' 83886080  24117248   55518208  30%') + ' /\n' +
+      'tmpfs          ' + (h ? '7.8G  1.2M  7.8G   1%' : '  8192000      1228    8190772   1%') + ' /dev/shm\n' +
+      'tmpfs          ' + (h ? '1.6G  2.1M  1.6G   1%' : '  1638400      2148    1636252   1%') + ' /run\n');
+    return 0;
+  }
+  function duC(ctx, args) {
+    var pf = parseFlags(args), summary = !!(pf.flags.s), human = !!(pf.flags.h);
+    var start = pf.rest[0] || '.';
+    var r = NS.vfs.resolve(start, { cwd: cwd(), followFinal: true });
+    if (!r.ok) { err(ctx, "du: cannot access '" + start + "': No such file or directory\n"); return 1; }
+    var lines = [];
+    function blocks(bytes) { return Math.max(1, Math.ceil((bytes || 0) / 1024)); }   // 1K blocks, min 1
+    function human1(kb) { return kb >= 1048576 ? (kb / 1048576).toFixed(1) + 'G' : kb >= 1024 ? (kb / 1024).toFixed(1) + 'M' : kb + 'K'; }
+    function walk(node, path) {                          // returns total KB in this subtree
+      var total = 0;
+      if (NS.vfs.isDir(node)) {
+        var ch = node.children || {};
+        Object.keys(ch).forEach(function (k) { total += walk(ch[k], path + '/' + k); });
+        total += 1;                                      // the directory entry itself
+        if (!summary) lines.push((human ? human1(total) : total) + '\t' + path);
+      } else {
+        total = blocks((node.content || '').length);
+        if (!summary) lines.push((human ? human1(total) : total) + '\t' + path);
+      }
+      return total;
+    }
+    var grand = walk(r.node, start.replace(/\/$/, ''));
+    if (summary) lines.push((human ? human1(grand) : grand) + '\t' + start.replace(/\/$/, ''));
+    out(ctx, lines.join('\n') + (lines.length ? '\n' : ''));
+    return 0;
+  }
+  function uptimeC(ctx) {
+    var running = procs().filter(function (x) { return x.stat.charAt(0) === 'R'; }).length;
+    out(ctx, ' 06:13:37 up 18:43,  1 user,  load average: ' + (running > 1 ? '1.42, 0.98, 0.61' : '0.08, 0.10, 0.09') + '\n');
+    return 0;
+  }
+  function unameC(ctx, args) {
+    var host = NS.state.session.env.HOSTNAME || 'catacombs';
+    var parts = { s: 'Linux', n: host, r: '6.8.0-catacombs', v: '#1 SMP', m: 'x86_64', o: 'GNU/Linux' };
+    if (args.some(function (a) { return a === '-a' || a === '--all'; })) { out(ctx, parts.s + ' ' + parts.n + ' ' + parts.r + ' ' + parts.v + ' ' + parts.m + ' ' + parts.o + '\n'); return 0; }
+    var key = 's';
+    args.forEach(function (a) { if (a === '-n') key = 'n'; else if (a === '-r') key = 'r'; else if (a === '-m') key = 'm'; else if (a === '-v') key = 'v'; else if (a === '-o') key = 'o'; });
+    out(ctx, parts[key] + '\n');
+    return 0;
+  }
+  function lscpuC(ctx) {
+    out(ctx, 'Architecture:            x86_64\n  CPU op-mode(s):        32-bit, 64-bit\nCPU(s):                  8\n' +
+      'Model name:              Spectral Core i7 @ 6.66GHz\n  Thread(s) per core:    2\n  Core(s) per socket:    4\n' +
+      '  Socket(s):             1\nVirtualization:          none\nL3 cache:                16 MiB\n');
+    return 0;
+  }
+  function lsblkC(ctx) {
+    out(ctx, 'NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS\n' +
+      'sda      8:0    0   80G  0 disk\n' +
+      '├─sda1   8:1    0   79G  0 part /\n' +
+      '└─sda2   8:2    0    2G  0 part [SWAP]\n' +
+      'sr0     11:0    1 1024M  0 rom\n');
+    return 0;
+  }
+  function dmesgC(ctx) {
+    out(ctx, '[    0.000000] Linux version 6.8.0-catacombs (root@catacombs)\n' +
+      '[    0.142000] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-catacombs ro quiet\n' +
+      '[    0.661300] Memory: 16384000K available\n' +
+      '[    1.337000] systemd[1]: Detected architecture x86_64.\n' +
+      '[    6.130000] cryptominer[666]: WARNING unauthorised mining daemon spinning all cores\n' +
+      '[   18.430000] eth0: link up, 1000 Mbps full duplex\n');
+    return 0;
+  }
+  function envC(ctx) {
+    var e = ctx.env, keys = Object.keys(e).sort();
+    keys.forEach(function (k) { out(ctx, k + '=' + e[k] + '\n'); });
+    return 0;
+  }
+
   var table = {
     ls: ls, cat: cat, touch: touch, mkdir: mkdir, rm: rm, cp: cp, mv: mv, ln: ln, unlink: unlinkB, chmod: chmod, chown: chownC,
     grep: grep, sed: sed, cut: cut, basename: basenameC, dirname: dirnameC, seq: seqC,
@@ -1504,7 +1673,9 @@
     xxd: xxdC, hexdump: xxdC, strings: stringsC,   // R87
     tar: tarC, gzip: gzipC, gunzip: gunzipC,   // R86
     systemctl: systemctlC, journalctl: journalctlC, shutdown: shutdownC,   // R85
-    ip: ipC, ping: pingC, traceroute: tracerouteC, dig: digC, arp: arpC   // R88
+    ip: ipC, ping: pingC, traceroute: tracerouteC, dig: digC, arp: arpC,   // R88
+    ps: psC, top: topC, kill: killC, free: freeC, df: dfC, du: duC,        // R84
+    uptime: uptimeC, uname: unameC, lscpu: lscpuC, lsblk: lsblkC, dmesg: dmesgC, env: envC   // R84
   };
 
   NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };

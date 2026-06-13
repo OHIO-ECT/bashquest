@@ -117,8 +117,15 @@ menu main`.
   (list / `status` / `start`|`stop`|`restart` / `--failed`), `journalctl`
   (`-u`/`-g`/`-n`), and root-only `shutdown` (flavour refusal). **R88 network
   (STANDALONE faked hosts; full R82 is future):** a static `HOSTS` map ->
-  `ip a`, `ping` (`-c`), `traceroute`, `dig` (A / NXDOMAIN), `arp`. All of
-  R83-R88 carry a `MAN_PAGES` entry + join `COVERAGE_CMDS`. `hint` (R66) is a builtin. `su` (R24) prompts
+  `ip a` (bare `ip` prints usage pointing at `ip a`), `ping` (`-c`), `traceroute`,
+  `dig` (always answers: a known IP or a deterministic BOGUS A record, never
+  NXDOMAIN), `arp`. **R84 system-info (STANDALONE faked /proc + process table):**
+  a lazily-seeded `session.procs` (with a CPU/mem hog at PID 666) drives `ps`
+  (`aux` = all, bare = yours), `top` (a sorted snapshot), `kill` (`-9`; PID 1
+  refuses); `free`/`df` (faked gauges), `du` (walks the REAL vfs subtree summing
+  content bytes), and the static `uptime`/`uname`(`-a`/`-r`/...)/`lscpu`/`lsblk`/
+  `dmesg`/`env` (dumps `ctx.env`). All of R83-R88 + R84 carry a `MAN_PAGES` entry
+  + join `COVERAGE_CMDS`. `hint` (R66) is a builtin. `su` (R24) prompts
   for a password and switches `session.user`; `whoami` (R29) reports it;
   `spells`/`grimoire` (R30) show the spellbook. `groups` (R31) lists the
   player's guild memberships; `sudo` (R41) runs ONE command as root but only
@@ -346,6 +353,18 @@ menu main`.
     + Sudozar, the `statue`, and the JS `stalkerFight`; the `archer` is aim-vs-
     wind (no d20) so it has none. (`crit-wired` test; the F10-regression
     `combat-foe-respects-ac` now allows a nat-20 to land at AC 99.)
+  - **D5 combat hardening (from the 2026-06-12 audit):** (1) every recursive d20
+    `fight()` now has a **round-cap** - `ROUNDS` inits to 0, increments at the top
+    of `fight()`, and at `> 300` the fight breaks off (writes the foe's `.hp-*` and
+    returns), so a god-mode stalemate can never hang the recursion (`d20Body` + the
+    hand-authored `statue`; the boss/Sudozar rely on escalating RAGE). (2) MAXHP is
+    now only **SEEDED if unset** (`if [ -z "$MAXHP" ]`) - the old `|| [ "$HP" -gt
+    "$MAXHP" ]` auto-bump that could raise MAXHP above its true value is gone
+    (all 4 bash bodies + the archer). (3) the pit-boss relic debuff
+    (`builtins.bossprepB`) is **capped at 30** (was unbounded items x3), so a
+    hoarder cannot trivialise the boss. (4) the `archer`'s **`[Enter]` now FIRES
+    the last aim** (a real shot, `if [ -z "$AIM" ]; then AIM="$LASTAIM"`) instead
+    of a guaranteed miss - matching melee where Enter = attack. (`d5-*` tests.)
   - **Corpse on death:** victory writes a plain-TEXT `carcass` (statue: `rubble`)
     describing the dead foe and `rm`s the live creature file. It must NOT be the
     renamed combat script (the old `mv name carcass` was re-runnable: `./carcass`
@@ -703,6 +722,25 @@ menu main`.
     lets you enter `/root`, and slaying Sudozar exports `sword-of-root` then fires
     `bq-victory totality` (the `'totality'` ending, title "The Sword of Root", in
     `menu.js` `ENDINGS`).
+  - **R82 SSH portals (`game.enterRealm`/`exitRealm` + builtins `ssh`/`logout`):**
+    `ssh <user>@<realm>` travels to another themed realm and `exit`/`logout`
+    returns - a SESSION STACK. `vfs.snapshot()`/`restore()` (new) capture BOTH the
+    live tree AND the pristine baseline, so `enterRealm` pushes
+    `{vfs snapshot, cwd, discovered, the `current` record, prompt user/host, users}`
+    onto `session.realmStack`, then `generate()`s a deterministic themed realm
+    (seed = hash(home seed, host); theme/preset from the `REALMS` map) and seeds it
+    (its OWN pristine, so a realm death reseeds the realm, not home). The player's
+    ENV + session (HP/GOLD/XP/$I/spells) is NOT reset - **your pack rides across**.
+    `exitRealm` pops + `vfs.restore`s the exact world. The `ssh` builtin does the
+    liturgy: first-connect host-key fingerprint (yes/no -> `session.knownHosts`),
+    then the shared wayfarers' pass (`man ssh` reveals `wayfarer`) OR `ssh -i <key>`
+    if you carry that item. A TYPED top-level `exit` inside a realm pops instead of
+    exiting (guarded on `ctx.interactive && realmStack.length`, so scripts are
+    unaffected). The realm hosts are in the R88 `HOSTS` map too (so `ping
+    greenwood.realm` works). `realmStack` is cleared by newRandom/starter/TM.
+    Save/Load inside a realm saves that realm standalone (the stack is not
+    serialized - a v1 limitation; you are not stranded, the realm is a normal
+    winnable dungeon).
   - **TM is POPULATED + REPLAYABLE (seed-driven):** `generator.totality(seed)`
     seeds a believable Ubuntu (system files across `/etc /var /usr /boot`) and
     scatters seed-randomized content through `/opt /usr/local /usr/share
@@ -817,8 +855,28 @@ menu main`.
   every PRE-mode code, so old codes decode as `guru` (index 0 = the full-gamut
   behavior they were built under) with all other fields + checksum intact, and a
   new guru code packs byte-identically to the old encoder. So the same code +
-  mode rebuilds the same dungeon. (Only 1 spare bit remains; R81 themes will need
-  a 12th data char or to share the field.)
+  mode rebuilds the same dungeon. **R81 theme rides the code via LENGTH:** theme 0
+  (catacombs) keeps the legacy **12-char** code byte-for-byte (`encode` early-returns
+  the old layout); a non-zero theme adds a 3-bit top field (`THEMED_BITS = [3].concat
+  (BITS)`, 57 bits) and renders a **13-char** code (`XXXX-XXXX-XXXXX`). `decode`
+  tells them apart by length (12 -> theme 0, 13 -> read the theme), so old codes +
+  default codes never move and only themed codes are longer.
+- **R81 theme packs (`generator.THEMES`):** a theme swaps the generator's
+  VOCABULARY only - the maze, mechanics, and the monster STATS/canonical `type`
+  are untouched. THEMES[0] (catacombs) reuses the existing `ROOM_NAMES`/`ATMOS`/
+  `SENSE` arrays, so its rng draws + output are byte-identical (back-compat). A
+  module-level `activeTheme` is set at the top of `generate()` (and reset to
+  THEMES[0] in `totality()`); the module-level scroll/monster helpers read it.
+  `rng.pick(activeTheme.atmos/sense)` is one draw regardless of length, so
+  atmosphere/sense never shift the maze; themes 1+ have shorter `rooms` arrays so
+  their `rng.shuffle(rooms)` gives them their OWN deterministic maze (cross-theme
+  same-seed mazes differ - acceptable; same code = same theme = same maze).
+  Monster names: theme 0 keeps the hand-authored bash name; others compose
+  `monPrefix[tier % len] + ' ' + titleType(type)` (the Bestiary still groups by
+  the unchanged `type`). v1 themes rooms/atmos/sense/hostname/entrance-blurb +
+  monster prefixes; per-theme floor/gate/trial/puzzle prose is v2. The theme rides
+  the code + Save/Load; `meta.host` -> `env.HOSTNAME` (prompt/who/uname) in
+  `afterLoad`; New Quest has a **Theme** dropdown (built from `THEMES`).
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play

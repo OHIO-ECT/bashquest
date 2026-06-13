@@ -114,6 +114,58 @@
     'A scratch on the wall, then nothing: "dead end ahead".',
     'Cold and still, with no draft at all. The way down is not here.'];
 
+  // ── R81: theme packs ─────────────────────────────────────────────────────
+  // A theme swaps the generator's VOCABULARY only - the maze, mechanics, and the
+  // monster STATS/canonical type are untouched, so a seed reproduces the same
+  // dungeon in any theme. Theme 0 (catacombs) reuses the existing pools verbatim,
+  // so old codes + direct generate() calls are byte-identical. v1 themes the
+  // high-frequency surfaces (room names, atmosphere, sensory prose, hostname,
+  // banner/entrance flavour) + monster name PREFIXES (the creature noun comes
+  // from the canonical `type`, so the Bestiary still groups correctly). The full
+  // per-theme voice (floor/gate/trial/puzzle prose) is v2. `monPrefix` is indexed
+  // by tier mod length, so a short list still covers all 28 tiers.
+  var THEMES = [
+    { key: 'catacombs', name: 'Catacombs', host: 'catacombs', rooms: ROOM_NAMES, atmos: ATMOS, sense: SENSE, monPrefix: null,
+      blurb: 'a lightless warren of crypts and old bone' },
+    { key: 'greenwood', name: 'Greenwood', host: 'greenwood',
+      rooms: ['glade', 'thicket', 'hollow', 'dell', 'copse', 'bower', 'grove', 'briar', 'fen', 'glen', 'covert', 'spinney', 'holt', 'dingle', 'weald', 'clearing', 'brake', 'fernway', 'root-cellar', 'mossbank'],
+      atmos: ['dappled with green light', 'thick with pollen', 'woven through with roots', 'humming with bees', 'carpeted in soft moss', 'tangled with bramble', 'fragrant with loam', 'overgrown and wild', 'veiled in spore-mist', 'warm with summer rot'],
+      sense: ['A bird calls, then falls silent.', 'Something rustles in the undergrowth.', 'The air is sweet with sap.', 'Leaves whisper overhead.', 'A twig snaps somewhere close.', 'Sunlight needles through the canopy.', 'Far off, a stag bellows.'],
+      monPrefix: ['Bramble', 'Thornback', 'Hollow', 'Briarborn', 'Mossback', 'Fenwild', 'Rotbark', 'Nettle', 'Antlered', 'Hoarfrost', 'Bracken', 'Gloomroot', 'Hexbloom', 'Sapthorn', 'Oldgrowth', 'Greenwarden'],
+      blurb: 'a sunken wood where the ruins have gone to root and thorn' },
+    { key: 'fey', name: 'Fey Wilds', host: 'glamoure',
+      rooms: ['ringfort', 'glamour', 'mirrorpool', 'mound', 'wisp-walk', 'moonglade', 'thornring', 'hush', 'dreamfen', 'gossamer', 'starwell', 'foxglove', 'silvermere', 'twilight', 'nevergreen', 'lullaby', 'will-o-way', 'dewfall', 'faewarren', 'mothlight'],
+      atmos: ['lit by no moon yet glowing', 'sweet and wrong-smelling', 'humming a tune you half-know', 'hung with cobweb-silver', 'too quiet by half', 'shimmering at the edges', 'cool and dream-thick', 'scattered with toadstool rings', 'bright with cold faerie-fire', 'folded oddly in on itself'],
+      sense: ['A bell rings with no bell to ring it.', 'Something laughs, small and silver.', 'The air tastes of honey and iron.', 'Lights drift past at the corner of your eye.', 'A voice almost says your name.', 'Petals fall upward.', 'Time feels loose here.'],
+      monPrefix: ['Glamour', 'Wisp', 'Thorn', 'Moonlit', 'Gossamer', 'Dreaming', 'Hush', 'Silvertongue', 'Nevermore', 'Foxglove', 'Mothwing', 'Starlit', 'Twilight', 'Faewrought', 'Glimmer', 'Coldlight'],
+      blurb: 'a glamoured otherworld where nothing is quite what it seems' },
+    { key: 'gothic', name: 'Ravenmoor', host: 'ravenmoor',
+      rooms: ['chancel', 'crypt', 'belfry', 'sacristy', 'mausoleum', 'cloister', 'nave', 'charnel', 'reliquary', 'vault', 'gallery', 'oratory', 'undercroft', 'rookery', 'sepulchre', 'transept', 'lychgate', 'ossuary', 'cellar', 'garret'],
+      atmos: ['draped in moth-eaten velvet', 'cold and candle-lit', 'reeking of grave-lilies', 'hung with cobwebbed portraits', 'silent but for dripping wax', 'thick with funeral incense', 'lined with cracked marble', 'shuttered against the moon', 'furred with grey dust', 'echoing with old hymns'],
+      sense: ['A clock ticks somewhere unseen.', 'A raven croaks beyond the glass.', 'The air is cold as a coffin.', 'A portrait\'s eyes seem to follow.', 'Wax drips and hisses.', 'A floorboard groans overhead.', 'Wind moans in the chimney.'],
+      monPrefix: ['Pallid', 'Grave', 'Sanguine', 'Mourning', 'Cobweb', 'Crimson', 'Hollow', 'Wretched', 'Funeral', 'Moonpale', 'Ashen', 'Sepulchral', 'Raven', 'Withered', 'Nightshade', 'Dread'],
+      blurb: 'a moonlit estate of crypts, belfries, and patient hungers' },
+    { key: 'hellscape', name: 'Perdition', host: 'perdition',
+      rooms: ['forge', 'pit', 'brimstone', 'ashfall', 'cinderhall', 'slagway', 'embergate', 'furnace', 'crucible', 'magma-vent', 'scoria', 'firebreak', 'cauldron', 'sulphur-fen', 'charpit', 'gehenna', 'flue', 'clinker', 'pyre', 'smeltway'],
+      atmos: ['glowing with banked coals', 'choked with sulphur-smoke', 'roaring with distant flame', 'paved in cracked obsidian', 'shimmering with heat-haze', 'raining soft grey ash', 'hot enough to blister', 'lit blood-red from below', 'reeking of brimstone', 'streaked with cooling slag'],
+      sense: ['Something vast shifts in the magma.', 'Cinders sting your eyes.', 'The air sears your lungs.', 'A chain rattles in the smoke.', 'Rock cracks with the heat.', 'A whip-crack echoes far below.', 'The floor is hot underfoot.'],
+      monPrefix: ['Cinder', 'Brimstone', 'Ashen', 'Molten', 'Sulphur', 'Emberforged', 'Slag', 'Charred', 'Infernal', 'Pyre', 'Scorched', 'Magma', 'Hellforged', 'Cauterized', 'Soot', 'Damned'],
+      blurb: 'a forge-pit of brimstone, slag, and things that will not cool' }
+  ];
+  function titleType(t) { return String(t).split(/[\s-]+/).map(cap).join(' '); }
+  // The fun-name for monster tier `i` under the active theme: theme 0 keeps the
+  // hand-authored bash name; others compose <themePrefix> <Creature-from-type>.
+  function monName(theme, i) {
+    var m = MONSTERS[i];
+    if (!theme || !theme.monPrefix) return m[0];
+    return theme.monPrefix[i % theme.monPrefix.length] + ' ' + titleType(m[6]);
+  }
+  function themeAt(idx) { return THEMES[(idx | 0)] || THEMES[0]; }
+  // The theme in force for THIS generate() pass. Module-scoped so the module-level
+  // scroll/monster helpers can read it; set at the top of generate()/totality().
+  // Theme 0 reuses ROOM_NAMES/ATMOS/SENSE, so its rng draws + output are unchanged.
+  var activeTheme = THEMES[0];
+
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   // Highlight a TYPEABLE command in scroll prose (bright yellow). Scrolls are
   // printed by  cat , which does NOT interpret \e, so we embed the real ESC
@@ -144,6 +196,7 @@
     var MODE_RANK = { apprentice: 0, itadmin: 1, guru: 2 };
     var modeRank = (opts.gameMode != null && MODE_RANK[opts.gameMode] != null) ? MODE_RANK[opts.gameMode] : 2;
     var gameMode = (modeRank === 0) ? 'apprentice' : (modeRank === 1) ? 'itadmin' : 'guru';
+    var themeIdx = opts.theme | 0; activeTheme = themeAt(themeIdx);   // R81: vocabulary theme (0 = catacombs, unchanged)
     var entries = [];
     function add(path, type, content, exec, target, owner, mode, group) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode, group: group }); }
     function dir(p) { add(p, 'dir'); }
@@ -183,7 +236,7 @@
 
     // Unique room-name source. Every room on every floor draws from one
     // shuffled pool; when it runs dry we suffix so names never collide.
-    var namePool = rng.shuffle(ROOM_NAMES);
+    var namePool = rng.shuffle(activeTheme.rooms);   // R81: themed room names (theme 0 = ROOM_NAMES, identical draws)
     var nameIdx = 0, usedNames = {};
     function nextName() {
       var n;
@@ -265,7 +318,7 @@
 
     return {
       entries: entries,
-      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, gameMode: gameMode, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec, trapOf: trapOf }
+      meta: { seed: rng.seed, depth: depth, floors: floors, branch: branch, gameMode: gameMode, theme: themeIdx, themeName: activeTheme.name, host: activeTheme.host, rooms: trueRooms, potions: potionColors, amuletPath: amuletPath, users: usersMap, gate: gateInfo, floorOf: floorOf, floorRec: floorRec, trapOf: trapOf }
     };
 
     // ── floor width: rooms per floor. branch 0 = a single stairwell (linear);
@@ -690,7 +743,7 @@
     function addMonster(roomPath, i, total, mult) {
       var tier = pickTier(i, total);
       if ((mult || 1) > 1) tier = Math.min(MONSTERS.length - 1, tier + 2);   // R40: vault foes are a notch deadlier
-      var m = MONSTERS[tier], name = m[0], type = m[6];                      // R33: fun name + Rogue (type)
+      var m = MONSTERS[tier], name = monName(activeTheme, tier), type = m[6];                      // R33: fun name + Rogue (type)
       var st = {                                                            // R40 d20 stats straight from the tuned roster
         ac: m[1],
         hp: Math.max(2, Math.round(m[2] * (mult || 1))),
@@ -721,7 +774,7 @@
   // ── script templates (plain bash, run by the interpreter) ──────────────
   // R22: a dungeon is FLOORS of rooms. The entrance is Floor 1's landing.
   function entranceScroll(rng) {
-    return 'You stand at the mouth of an unfamiliar dungeon. No two delvings are alike.\n\n' +
+    return 'You stand at the mouth of ' + activeTheme.blurb + '. No two delvings are alike.\n\n' +   // R81: themed opener
       'Your spells (type the ' + hi('highlighted') + ' part):\n' +
       '    ' + hi('ls') + '              look around the room\n' +
       '    ' + hi('cd <room>') + '       enter a room   ( ' + hi('cd ..') + '  goes back )\n' +
@@ -740,13 +793,13 @@
   // A floor landing (Floor 2+). Identical in tone whether it is the true
   // descent or not, so the maze stays real (R25); it just frames the floor.
   function floorScroll(floor, total, rng, width) {
-    return 'FLOOR ' + floor + ' of ' + total + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+    return 'FLOOR ' + floor + ' of ' + total + ' -- ' + rng.pick(activeTheme.atmos) + '.\n' + rng.pick(activeTheme.sense) + '\n\n' +
       'Rooms open from this landing. One holds the stairs down to Floor ' + (floor + 1) + ';\n' +
       'the others end in cold stone. Search them ( ' + hi('cd') + '  in,  ' + hi('cd ..') + '  back), and\n' +
       'watch for a  hint  ( ' + hi('cat hint') + ' ) that may name the way down.\n';
   }
   function amuletRoomScroll(floor, total, name, rng) {
-    return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+    return cap(name) + ' -- ' + rng.pick(activeTheme.atmos) + '.\n' + rng.pick(activeTheme.sense) + '\n\n' +
       'Floor ' + floor + ' of ' + total + ', the deepest dark. Your descent ends\n' +
       'here. The Amulet of Bash rests in the black: ' + hi('./amulet') + '  to take it,\n' +
       'then climb back to the entrance and  ' + hi('./stairs') + '  to escape.\n\n' +
@@ -755,7 +808,7 @@
       '( ' + hi('ls -a') + ' )...\n';
   }
   function deadEndScroll(floor, total, name, rng) {
-    return cap(name) + ' -- ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+    return cap(name) + ' -- ' + rng.pick(activeTheme.atmos) + '.\n' + rng.pick(activeTheme.sense) + '\n\n' +
       'Floor ' + floor + ' of ' + total + '. The room chokes shut here -- a wall of\n' +
       'fallen rock, no stairs down. Not the way. Back to the landing:  ' + hi('cd ..') + '\n';
   }
@@ -804,11 +857,17 @@
       'WDICE=${WDICE:-1}; WSIDES=${WSIDES:-3}; WBONUS=${WBONUS:-0}; WHIT=${WHIT:-0}\n' +   // R37: equipped weapon (unarmed = 1d3)
       'BON=$(( ATK + WHIT ))\n' +
       'AUTO=0\n' +                                           // R47: auto-attack flag
-      'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'ROUNDS=0\n' +                                         // D5: round counter (stalemate guard)
+      'if [ -z "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +   // D5: only SEED MAXHP if unset - never bump it up from HP
+
       'bq-seen "' + (typeLabel || 'foe') + '" "' + name + '" ' + (st.dmg || 0) + '\n' +   // R32: record in the bestiary
       intro +
       'gameover() {\n  echo\n  echo -e "' + RED + gameoverMsg + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
+      '  ROUNDS=$(( ROUNDS + 1 ))\n' +                       // D5: a hard round-cap so a god-mode stalemate can never hang the recursion
+      '  if [ "$ROUNDS" -gt 300 ]; then\n' +
+      '    echo\n    echo -e "' + DIM + 'Neither of you can land a telling blow. You break off, spent.' + RST + '"\n' +
+      '    echo -n "$MHP" > "$HPF"\n    return\n  fi\n' +
       '  echo\n' +                                          // blank line: separate each round so the log scans
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + cap(name) + ' ' + RST + RED + 'HP $MHP/' + st.hp + RST + DIM + '  AC ' + st.ac + '  Atk +' + st.th + RST + '"\n' +
       // R47: auto-attack -- once on, skip the prompt and keep swinging
@@ -938,7 +997,7 @@
     var span = MONSTERS.length - 1, dmgScale = opts.dmgScale || 1;
     var center = Math.round(span * Math.min(1, (floorIdx || 1) / Math.max(2, (depth || 7))));
     var tier = Math.min(span, Math.max(0, center + (rng.range(-1, 1))));     // mostly on-tier, +-1
-    var m = MONSTERS[tier], name = m[0], type = m[6];
+    var m = MONSTERS[tier], name = monName(activeTheme, tier), type = m[6];
     var st = { ac: m[1], hp: Math.max(2, m[2]), th: m[3], dmg: Math.max(1, Math.round(m[4] * dmgScale)), xp: m[5] };
     var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;
     var goldAmt = 5 + rng.range(0, 8 + tier);
@@ -1144,7 +1203,7 @@
   }
   // R31: the trial room's scroll, and a guardian whose victory unlocks a vault.
   function trialScroll(floor, total, name, rng) {
-    return cap(name) + ' -- a Trial Hall, ' + rng.pick(ATMOS) + '.\n' + rng.pick(SENSE) + '\n\n' +
+    return cap(name) + ' -- a Trial Hall, ' + rng.pick(activeTheme.atmos) + '.\n' + rng.pick(activeTheme.sense) + '\n\n' +
       'Floor ' + floor + ' of ' + total + '. Two sealed vaults ( ' + hi('ls') + ' ) guard a gem\n' +
       'apiece, and two guardians keep them. Each guardian you best breaks ONE\n' +
       'seal -- by a different art: one yields ownership ( the vault becomes\n' +
@@ -1329,7 +1388,7 @@
       'BON=$(( ATK + WHIT ))\n' +
       'RAGE=0\n' +
       'AUTO=0\n' +
-      'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'if [ -z "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
       'bq-seen "pit boss" "' + name + '" ' + (dmg + 6) + '\n' +
       'echo -e "' + DIM + 'The ' + name + ' (pit boss) heaves up from the rift. Its fury will only grow.' + RST + '"\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + 'The ' + name + ' overwhelms you in the arena. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
@@ -1382,6 +1441,7 @@
   var TM_HOME = '/home/adventurer';
   function totality(seed, opts) {
     opts = opts || {};
+    activeTheme = THEMES[0];   // R81: Totality stays Ubuntu/catacombs-neutral, never a theme
     var rng = NS.rng.create((seed >>> 0) ^ 0x70741174);
     var entries = [];
     function add(p, type, content, exec, target, owner, mode) { entries.push({ path: p, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode }); }
@@ -1591,7 +1651,7 @@
   }
   function tmStashScroll(rng) {
     return 'A ' + rng.pick(['storeroom', 'cache', 'side-vault', 'maintenance bay', 'supply closet', 'sub-level', 'disused lab']) +
-      ' off the main path, ' + rng.pick(ATMOS) + '. ' + rng.pick(SENSE) + '\n\n' +
+      ' off the main path, ' + rng.pick(activeTheme.atmos) + '. ' + rng.pick(activeTheme.sense) + '\n\n' +
       'See what is here:  ' + hi('ls') + '\n';
   }
   function toolshedScroll() {
@@ -1635,7 +1695,7 @@
       'BON=$(( ATK + WHIT ))\n' +
       'RAGE=0\n' +
       'AUTO=0\n' +
-      'if [ -z "$MAXHP" ] || [ "$HP" -gt "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
+      'if [ -z "$MAXHP" ]; then MAXHP=$HP; export MAXHP; fi\n' +
       'bq-seen "red dragon" "' + name + '" ' + (dmg + 8) + '\n' +
       'echo -e "' + DIM + 'The Red Dragon ' + name + ' (Lord of Permissions) uncoils, wings spread. Its fury will only grow.' + RST + '"\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + name + ' burns you to ash upon the throne. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
@@ -1667,5 +1727,6 @@
 
   NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
     TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS,
-    respawnFoe: respawnFoe };   // R89: a level-appropriate foe for the respawn tick engine
+    respawnFoe: respawnFoe,   // R89: a level-appropriate foe for the respawn tick engine
+    THEMES: THEMES };          // R81: theme packs (vocabulary only)
 })(window.bashquest = window.bashquest || {});

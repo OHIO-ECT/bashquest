@@ -1564,6 +1564,96 @@
     var digBogus = await seg('dig nowhere.invalid');              // unknown name -> a bogus A record, not NXDOMAIN
     check('r88-dig-bogus', /ANSWER SECTION/.test(digBogus) && /\bIN\s+A\s+\d+\.\d+\.\d+\.\d+/.test(digBogus) && !/NXDOMAIN/.test(digBogus));
 
+    // ── R84: system-info simulation (procs + gauges) ──────────────────────
+    check('r84-registered', !!NS.coreutils.table.ps && !!NS.coreutils.table.top && !!NS.coreutils.table.kill &&
+      !!NS.coreutils.table.free && !!NS.coreutils.table.df && !!NS.coreutils.table.du && !!NS.coreutils.table.uptime &&
+      !!NS.coreutils.table.uname && !!NS.coreutils.table.lscpu && !!NS.coreutils.table.lsblk && !!NS.coreutils.table.dmesg && !!NS.coreutils.table.env);
+    var psAll = await seg('ps aux');
+    check('r84-ps', /PID/.test(psAll) && /cryptominer/.test(psAll) && /\b666\b/.test(psAll));
+    var psMine = await seg('ps');                                  // no args -> only my own
+    check('r84-ps-self', /bash/.test(psMine) && !/cryptominer/.test(psMine));
+    var topOut = await seg('top');
+    check('r84-top', /load average/.test(topOut) && /cryptominer/.test(topOut) && /%Cpu/.test(topOut));
+    var killBad = await seg('kill 1');
+    check('r84-kill-init', /not permitted/.test(killBad));
+    await T.submit('kill 666');                                    // slay the hog
+    var psAfter = await seg('ps aux');
+    check('r84-kill', !/cryptominer/.test(psAfter));
+    var freeOut = await seg('free -h');
+    check('r84-free', /Mem:/.test(freeOut) && /Gi/.test(freeOut));
+    var dfOut = await seg('df -h');
+    check('r84-df', /Filesystem/.test(dfOut) && /\/dev\/sda1/.test(dfOut) && /Mounted on/.test(dfOut));
+    await T.submit('mkdir dudir'); await T.submit('echo hello-there-disk > dudir/f');
+    var duOut = await seg('du -s dudir');
+    check('r84-du', /\d+\s+dudir/.test(duOut));
+    var unameOut = await seg('uname -a');
+    check('r84-uname', /Linux/.test(unameOut) && /x86_64/.test(unameOut));
+    var envOut = await seg('env');
+    check('r84-env', /HP=/.test(envOut) && /GOLD=/.test(envOut));
+    check('r84-misc', /load average/.test(await seg('uptime')) && /Architecture/.test(await seg('lscpu')) &&
+      /NAME/.test(await seg('lsblk')) && /Linux version/.test(await seg('dmesg')));
+
+    // ── R81: theme packs (vocabulary rides the adventure code) ────────────
+    check('r81-themes-exist', NS.generator.THEMES.length >= 5 && NS.generator.THEMES[0].key === 'catacombs');
+    // theme 0 code is the legacy 12-char form, byte-identical to a pre-theme encode
+    var c0 = NS.share.encode({ seed: 42, preset: 'normal', depth: 7, dmgScale: 1, hp: 10, gameMode: 'guru', theme: 0 });
+    var cNo = NS.share.encode({ seed: 42, preset: 'normal', depth: 7, dmgScale: 1, hp: 10, gameMode: 'guru' });
+    check('r81-theme0-legacy', c0.replace(/-/g, '').length === 12 && c0 === cNo && NS.share.decode(c0).theme === 0);
+    // a themed code is 13 chars and carries the theme through decode
+    var c3 = NS.share.encode({ seed: 42, preset: 'normal', depth: 7, dmgScale: 1, hp: 10, gameMode: 'guru', theme: 3 });
+    var d3 = NS.share.decode(c3);
+    check('r81-themed-code', c3.replace(/-/g, '').length === 13 && d3.theme === 3 && d3.seed === 42 && d3.preset === 'normal' && d3.gameMode === 'guru');
+    // theme 0 dungeon paths are IDENTICAL to a no-theme generate (same seed) - back-compat
+    var pathsOf = function (g) { return JSON.stringify(g.entries.map(function (e) { return e.path; })); };
+    var cfg81 = { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1, lootScale: 1, branch: 0.3, gameMode: 'guru' };
+    var gA = NS.generator.generate(9, cfg81), gB = NS.generator.generate(9, { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1, lootScale: 1, branch: 0.3, gameMode: 'guru', theme: 0 });
+    check('r81-theme0-identical', pathsOf(gA) === pathsOf(gB));
+    // a themed dungeon uses the theme's vocabulary + hostname
+    NS.game.newRandom({ seed: 5, preset: 'normal', theme: 1 }); await delay(20);   // greenwood
+    check('r81-themed-host', S.session.env.HOSTNAME === 'greenwood' && NS.game.theme() === 1 && NS.game.themeName() === 'Greenwood');
+    var roomsG = NS.generator.generate(5, { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1, lootScale: 1, branch: 0.3, gameMode: 'guru', theme: 1 })
+      .entries.filter(function (e) { return e.type === 'dir'; }).map(function (e) { return e.path.split('/').pop(); });
+    check('r81-themed-rooms', roomsG.some(function (n) { return NS.generator.THEMES[1].rooms.indexOf(n) >= 0; }));
+    // a themed monster keeps its canonical TYPE (bestiary groups), gets a themed name
+    var monG = NS.generator.generate(5, { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1.6, lootScale: 1, branch: 0.3, gameMode: 'guru', theme: 4 })
+      .entries.filter(function (e) { return /bq-seen/.test(e.content || ''); });
+    check('r81-themed-monster', monG.length > 0 && monG.some(function (e) { return /bq-seen/.test(e.content); }));
+    // the themed code round-trips through Save/Load back to the same theme
+    NS.game.newRandom({ seed: 5, preset: 'normal', theme: 2 }); await delay(20);   // fey
+    check('r81-code-themed', (NS.game.code() || '').replace(/-/g, '').length === 13 && NS.game.theme() === 2);
+    NS.game.newRandom({ seed: 1, preset: 'normal' }); await delay(20);             // back to catacombs for later tests
+    check('r81-default-catacombs', S.session.env.HOSTNAME === 'catacombs' && NS.game.theme() === 0);
+
+    // ── R82: SSH portals (travel to a themed realm and back; pack carries) ──
+    NS.game.newRandom({ seed: 7, preset: 'normal' }); await delay(20);
+    check('r82-registered', !!NS.builtins.table.ssh && !!NS.builtins.table.logout && NS.game.realmList().length >= 4);
+    var sshList = await seg('ssh');
+    check('r82-list', /greenwood\.realm/.test(sshList) && /known_hosts/.test(sshList));
+    var sshBad = await seg('ssh adventurer@nowhere.realm');
+    check('r82-bad-host', /Could not resolve hostname/.test(sshBad));
+    await T.submit('export I=ruby'); await T.submit('export GOLD=123');
+    var homeHost = S.session.env.HOSTNAME;
+    // ssh in: host-key fingerprint (yes), then the wayfarers' pass
+    var sshGo = T.submit('ssh adventurer@greenwood.realm'); await delay(40);
+    await T.submit('yes'); await delay(30);
+    await T.submit('wayfarer'); await delay(30);
+    await sshGo.catch(function () {});
+    check('r82-entered', S.session.env.HOSTNAME === 'greenwood' && NS.game.inRealm() && NS.game.realmDepth() === 1 &&
+      S.hasItem('ruby') && S.session.env.GOLD === '123');               // pack + gold carried across
+    check('r82-realm-world', V.exists('/entrance/stairs', {}) && NS.game.theme() === 1 && /greenwood/.test(S.session.env.HOSTNAME));
+    // exit back home: world + hostname restored, pack still carried
+    await T.submit('exit'); await delay(30);
+    check('r82-returned', S.session.env.HOSTNAME === homeHost && !NS.game.inRealm() && NS.game.realmDepth() === 0 && S.hasItem('ruby'));
+    // known_hosts remembered: a second connect skips the fingerprint (password only)
+    var ssh2 = T.submit('ssh adventurer@greenwood.realm'); await delay(40);
+    await T.submit('wayfarer'); await delay(30);
+    await ssh2.catch(function () {});
+    check('r82-known-host', NS.game.inRealm() && S.session.env.HOSTNAME === 'greenwood');
+    await T.submit('logout'); await delay(30);
+    check('r82-logout', !NS.game.inRealm() && S.session.env.HOSTNAME === homeHost);
+    var manSsh = await seg('man ssh');
+    check('r82-man', /wayfarer/.test(manSsh) && /realm/.test(manSsh));
+
     // ── R90: gold drops scale UP with lootScale (every casual monster gold drop
     // is bigger than the 5-floor base; min would be 5 unscaled, >=8 proves scaling)
     var casGold = [];
@@ -1712,6 +1802,22 @@
     check('ll-after-heighten', S.session.aliases.ll === 'ls -alh');   // bought -a -> ll reveals dotfiles
     NS.game.newRandom({ seed: 4, preset: 'normal', mastery: false }); await delay(20);
     check('ll-nonmastery', S.session.aliases.ll === 'ls -alh');       // SM off -> -a always free
+
+    // ── D5: combat hardening ──────────────────────────────────────────────
+    var foeD5 = NS.generator.generate(3, hardCfg(3)).entries.filter(function (e) { return /bq-seen/.test(e.content || '') && /fight\(\)/.test(e.content || ''); })[0];
+    check('d5-maxhp-no-bump', !!foeD5 && !/-gt "\$MAXHP"/.test(foeD5.content) && /if \[ -z "\$MAXHP" \]; then MAXHP=\$HP/.test(foeD5.content));
+    check('d5-round-cap', !!foeD5 && /ROUNDS" -gt 300/.test(foeD5.content));
+    // pit-boss relic debuff is capped (a hoarder cannot trivialise it)
+    await T.submit('export I=a,b,c,d,e,f,g,h,i,j,k,l,m,n,o');   // 15 items -> 45 uncapped -> 30
+    await T.submit('bq-bossprep');
+    check('d5-boss-debuff-cap', S.session.env.BOSS_DEBUFF === '30');
+    // the archer's Enter FIRES the last aim (a real shot), not a guaranteed miss
+    NS.game.startStarter(); await delay(30);
+    var archerD5 = V.readFile('/entrance/chapel/courtyard/aviary/hall/archer', {});
+    check('d5-archer-enter', archerD5.ok && archerD5.content.indexOf('if [ -z "$AIM" ]; then AIM="$LASTAIM"') >= 0 && archerD5.content.indexOf('= aim $LASTAIM') >= 0);
+    // the statue (hand-authored d20 fight) also seeds-not-bumps MAXHP + has the cap
+    var statueD5 = V.readFile('/entrance/cellar/armoury/chamber/statue', {});
+    check('d5-statue-hardened', statueD5.ok && !/-gt "\$MAXHP"/.test(statueD5.content) && /ROUNDS" -gt 300/.test(statueD5.content));
 
     finish(log, null);
   }

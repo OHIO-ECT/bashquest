@@ -522,6 +522,9 @@
     var gmOpts = (NS.game.GAMEMODES || []).map(function (m) {
       return { value: m.key, name: m.name, desc: m.desc, selected: m.key === 'apprentice' };
     });
+    var themeOpts = ((NS.generator && NS.generator.THEMES) || []).map(function (t, i) {   // R81
+      return { value: String(i), name: t.name, desc: t.blurb, selected: i === 0 };
+    });
     var clsOpts = Object.keys(NS.game.CLASSES || {}).map(function (k) {   // R57/R78
       var c = NS.game.CLASSES[k];
       var locked = (NS.game.classUnlocked && !NS.game.classUnlocked(k));
@@ -536,6 +539,7 @@
     ];
     return [
       '<p>Every delve is procedurally generated - no two are alike.</p>',
+      selectControl('bq-ng-theme', 'Theme', themeOpts),
       selectControl('bq-ng-gamemode', 'Game Mode', gmOpts),
       '<p class="bq-ng-sub">Every command still works if you type it - this only sets what the challenges require.</p>',
       '<h3 class="bq-ng-h">Difficulty</h3>',
@@ -574,6 +578,7 @@
     var cls = ($('bq-ng-cls') && $('bq-ng-cls').value) || 'adventurer';             // R57 (dropdown)
     var deathMode = ($('bq-ng-death') && $('bq-ng-death').value) || 'merciful';     // death rules (dropdown)
     var gameMode = ($('bq-ng-gamemode') && $('bq-ng-gamemode').value) || 'apprentice';   // Game Mode (dropdown)
+    var theme = parseInt($('bq-ng-theme') && $('bq-ng-theme').value, 10) || 0;           // R81 theme (dropdown)
     var code = codeEl ? codeEl.value.trim() : '';
     if (code) {
       var dec = NS.share.decode(code);
@@ -587,7 +592,7 @@
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, cls: cls, deathMode: deathMode, gameMode: gameMode };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
