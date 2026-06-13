@@ -1189,7 +1189,10 @@ menu main`.
   both`, only the bottom-right + fought the flex-centering). `menu.makeResizable`
   adds eight `.bq-resize-*` handles (n/s/e/w + corners) that adjust width/height/
   left/top per the dragged edge, decoupling from flex centering on grab (like
-  drag). `min-width/height` clamp, `closeModal` clears the inline width/height/
+  drag). **`.bq-modal-card` MUST be `position: relative`** so those absolute
+  handles anchor to the CARD's edges, not the full-screen `.bq-modal` overlay
+  (else they sit at the screen corners and the window edges are not grabbable).
+  `min-width/height` clamp, `closeModal` clears the inline width/height/
   position so the next open re-centers at the 640px default; the body is
   `flex:1 1 auto` so it grows/scrolls. Window titles: `New Quest`, `Getting
   Started`, `About Bashquest`, `Character Sheet` - set via `showModal(title,
