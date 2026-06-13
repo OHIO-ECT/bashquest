@@ -862,10 +862,14 @@ menu main`.
   new guru code packs byte-identically to the old encoder. So the same code +
   mode rebuilds the same dungeon. **R81 theme rides the code via LENGTH:** theme 0
   (catacombs) keeps the legacy **12-char** code byte-for-byte (`encode` early-returns
-  the old layout); a non-zero theme adds a 3-bit top field (`THEMED_BITS = [3].concat
-  (BITS)`, 57 bits) and renders a **13-char** code (`XXXX-XXXX-XXXXX`). `decode`
-  tells them apart by length (12 -> theme 0, 13 -> read the theme), so old codes +
-  default codes never move and only themed codes are longer.
+  the old layout); a non-zero theme adds a **4-bit** top field (`THEMED_BITS =
+  [4].concat(BITS)`, 58 bits; widened from 3 when the roster passed 8 themes - 58
+  still fits the 12 data chars' 60-bit cap) and renders a **13-char** code
+  (`XXXX-XXXX-XXXXX`). `decode` tells them apart by length (12 -> theme 0, 13 ->
+  read the 4-bit theme, 0-15), so old codes + default codes never move and only
+  themed codes are longer. There are now **11 themes** (0 catacombs + greenwood/
+  fey/ravenmoor/perdition + R94-R97 stacks/starship/cloud/frostfell/necropolis/
+  clockwork), each with a 27-name `mon` roster + amulet/boss/secret `endings`.
 - **R81 theme packs (`generator.THEMES`):** a theme swaps the generator's
   VOCABULARY only - the maze, mechanics, and the monster STATS/canonical `type`
   are untouched. THEMES[0] (catacombs) reuses the existing `ROOM_NAMES`/`ATMOS`/
@@ -887,6 +891,37 @@ menu main`.
   theme is 0 (no override), so its `totality` ending is always the generic one.
   The theme rides the code + Save/Load; `meta.host` -> `env.HOSTNAME` (prompt/who/
   uname) in `afterLoad`; New Quest has a **Theme** dropdown (built from `THEMES`).
+- **2026-06-13 batch (themes + economy + QoL) - non-obvious bits:**
+  - **R98 themed traps:** `generator.THEME_TRAPS` (per theme key); catacombs keeps
+    the exact 3 in order so its `rng.pick` is byte-identical. **R102 per-theme
+    sound:** `theme.playThemeCue(key)` (THEME_CUES), played from `afterLoad` only on
+    a fresh load (`clearScreen`), not a death-reset.
+  - **R99 trick monsters (OPT-IN, determinism-critical):** an `opts.tricks` flag
+    (New Quest "Trick Monsters" checkbox; a SESSION flag, NOT in the code, like
+    mastery). The dead-end dispatch branch is gated `tricksOn && (...)` so OFF
+    SHORT-CIRCUITS before any `rng.chance` -> OFF delves are BYTE-IDENTICAL. v1 =
+    `trickMimic` (a `chest` that is a `monsterScript` Mimic), `trickCipher`
+    (base64-encoded weakness), `trickSwarm` (a `swarm/` dir cleared by glob/xargs).
+  - **R103 ssh fetch-quests:** `plantCourier()` writes `/entrance/courier` (runs
+    `bq-courier` -> `game.fetchQuestAct`) on every HOME random delve in `afterLoad`.
+    The quest (`session.fetchQuest`) assigns a realm+relic; `enterRealm` lays the
+    relic at the realm entrance if it is the target; it rides home in `$I` (R82);
+    `./courier` pays escalating gold on delivery. Cleared on a new dungeon.
+  - **Pickup overhaul (`generator.pickupScript`):** weapons/armor/shields ALWAYS
+    prompt equip-or-stow (no auto-equip); duplicates ALWAYS stack in `$I` (no
+    refuse-and-delete - `treasureScript`/`monsterScript` spoils dropped their grep
+    checks too). `terminal.complete` tab-completes equip/wield/wear/drink/sell args
+    from `$I`.
+  - **Amulet ward:** `builtins.recomputeAC` adds **+2 AC** when `amulet` is in `$I`
+    (the amulet pickup also bumps AC immediately); `bq-victory amulet` is a NO-OP in
+    Totality (`session.totality`) so the amulet does not re-win there.
+  - **Totality:** `bins()` now writes a `binStub(n)` = `<name> "$@"` so `/bin/*`
+    DELEGATE to the real command (silent no-ops gone); the `$SHELL` sentinel still
+    intercepts a path-run `/bin/bash` before content. The Red Dragon's `hoard`
+    (apex TM relics + 3000 gold) is warded by a `.dragon-ward` file (a flame-gout if
+    touched early) that the Sudozar victory `rm`s. **Loot economy raised:** monster
+    gold `12+rng.range(0,16+tier*2)`, treasure gold `rng.range(25,60+i*8)`, gems
+    `GEM_VALUE` ~1.5x (sell tests updated to 75/165/113).
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play

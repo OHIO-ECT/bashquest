@@ -491,7 +491,12 @@
   // R37/R38 hidden hook: equip a weapon or armor/shield. The pickup script
   // passes the item's literal stats; we set the equipped-slot env the combat
   // loop (BON, damage dice) and the HUD read, recomputing $AC for defense.
-  function recomputeAC(env) { env.AC = String(10 + (parseInt(env.AARM, 10) || 0) + (parseInt(env.ASHD, 10) || 0)); }
+  // AC = 10 + armor + shield, plus +2 if the Amulet of Bash is in the pack (its
+  // lasting ward - user 2026-06-13, so the amulet keeps mattering into Totality).
+  function recomputeAC(env) {
+    var amu = /(^|,)\s*amulet\s*(,|$)/.test(env.I || '') ? 2 : 0;
+    env.AC = String(10 + (parseInt(env.AARM, 10) || 0) + (parseInt(env.ASHD, 10) || 0) + amu);
+  }
   function equipB(ctx, args) {
     var slot = args[0], name = args[1], env = ctx.env;
     if (slot === 'weapon') {
@@ -537,7 +542,8 @@
 
   // ── R41 shop economy: rotating gear, varied sell values, potions ───────
   // Gem sell values vary by stone (clean-room thematic, not Rogue's table).
-  var GEM_VALUE = { agate: 6, amethyst: 18, carnelian: 10, diamond: 60, emerald: 45, garnet: 14, jade: 22, opal: 25, pearl: 30, peridot: 16, ruby: 50, sapphire: 48, topaz: 20, zircon: 12, gem: 15 };
+  // gem sell-values (user 2026-06-13: raised ~1.5x so loot funds the shop)
+  var GEM_VALUE = { agate: 9, amethyst: 27, carnelian: 15, diamond: 90, emerald: 68, garnet: 21, jade: 33, opal: 38, pearl: 45, peridot: 24, ruby: 75, sapphire: 72, topaz: 30, zircon: 18, gem: 22 };
   function gearGp(name) {
     var G = NS.generator || {};
     var tabs = [G.WEAPONS, G.ARMORS, G.SHIELDS, G.TM_WEAPONS, G.TM_ARMORS, G.TM_SHIELDS];   // R44: incl. premium gear so it sells right
@@ -903,6 +909,12 @@
   function victoryB(ctx, args) {
     var ending = args[0] || 'amulet';
     if (ending === 'amulet' && !/amulet/.test(ctx.env.I || '')) return 1;
+    // R: in Totality Mode the amulet is just a worn trophy (+2 AC), NOT a re-win -
+    // you are past that door (user 2026-06-13). The TM finale has its own ending.
+    if (ending === 'amulet' && NS.state.session.totality) {
+      ctx.io.write('The Amulet of Bash hums at your throat - but Totality has bigger doors than this. (It still wards you.)\n');
+      return 0;
+    }
     if (NS.game && NS.game.recordDeed) NS.game.recordDeed('win');     // R73
     if (NS.menu && NS.menu.showWin) NS.menu.showWin(ending);
     return 0;
@@ -1121,6 +1133,7 @@
     clear: clearB, help: helpB, test: testB, '[': testB, history: historyB, drink: drinkB, hint: hintB, steal: stealB,
     equip: equipItemB, wield: equipItemB, wear: equipItemB,   // swap to a weapon/armor/shield you already carry
     ssh: sshB, logout: logoutB,   // R82: SSH portals (travel to a themed realm and back)
+    'bq-courier': function (ctx) { return (NS.game && NS.game.fetchQuestAct) ? NS.game.fetchQuestAct(ctx) : 0; },   // R103: fetch-quest courier
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,

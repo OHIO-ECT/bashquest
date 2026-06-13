@@ -347,6 +347,24 @@
       // no command matched: fall through to filename completion (./scripts)
     }
 
+    // Pack-item completion (user 2026-06-13): equip/wield/wear/drink/sell take an
+    // item from your BACKPACK ($I), so complete their argument from the pack, not
+    // the room. (steal targets a sealed ROOM file, so it keeps filename completion.)
+    var cmd0 = head.trim().split(/\s+/)[0] || '';
+    var PACK_CMDS = { equip: 1, wield: 1, wear: 1, drink: 1, sell: 1, 'bq-sell': 1 };
+    if (head.trim() !== '' && PACK_CMDS[cmd0] && frag.indexOf('/') < 0) {
+      var pack = String(NS.state.session.env.I || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      var inv = pack.filter(function (n) { return n.indexOf(frag) === 0; });
+      if (inv.length === 1) { inputEl.value = head + inv[0] + ' '; moveCaretEnd(); return; }
+      if (inv.length > 1) {
+        var ipc = commonPrefix(inv);
+        if (ipc.length > frag.length) inputEl.value = head + ipc;
+        else { echoCommand(val); render(inv.join('   ') + '\n', 'bq-sys'); }
+        moveCaretEnd(); return;
+      }
+      // no pack item matched: fall through to filename completion
+    }
+
     var slash = frag.lastIndexOf('/');
     var dirPart = slash >= 0 ? frag.slice(0, slash + 1) : '';
     var base = slash >= 0 ? frag.slice(slash + 1) : frag;

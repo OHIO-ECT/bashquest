@@ -48,11 +48,13 @@
   var MODES = ['guru', 'apprentice', 'itadmin', 'guru'];   // index 3 reserved -> guru
   function gameModeIndex(key) { var i = MODES.indexOf(key); return i > 0 ? i : 0; }
 
-  // R81: a THEMED code adds a 3-bit theme field on TOP of the legacy layout and
-  // renders as 12 data chars + checksum = 13 chars (vs the legacy 11+1 = 12).
-  // Theme 0 (catacombs) keeps the legacy 12-char code byte-for-byte, so old codes
-  // + default codes never move; decode tells the two apart by LENGTH.
-  var THEMED_BITS = [3].concat(BITS);   // theme, gameMode, version, seed, preset, depth, dmg, hp (57 bits)
+  // R81: a THEMED code adds a theme field on TOP of the legacy layout and renders
+  // as 12 data chars + checksum = 13 chars (vs the legacy 11+1 = 12). Theme 0
+  // (catacombs) keeps the legacy 12-char code byte-for-byte, so old codes +
+  // default codes never move; decode tells the two apart by LENGTH. The theme
+  // field is 4 bits (16 themes; widened from 3 when the roster passed 8). 58 bits
+  // still fits the 12 data chars (60-bit) cap, so the 13-char length is unchanged.
+  var THEMED_BITS = [4].concat(BITS);   // theme(4), gameMode, version, seed, preset, depth, dmg, hp (58 bits)
   // BigInt-backed pack/unpack: 54 (or 57) bits exceeds Number's float-exact range.
   function pack(fields, bits) {
     bits = bits || BITS;
@@ -74,7 +76,7 @@
   // encode({seed, preset, depth, dmgScale, hp, gameMode, theme}) -> a dash-grouped
   // code. Theme 0 -> legacy 12-char (XXXX-XXXX-XXXX); theme>0 -> 13-char themed.
   function encode(o) {
-    var theme = Math.max(0, Math.min(7, o.theme | 0));
+    var theme = Math.max(0, Math.min(15, o.theme | 0));
     var core = [gameModeIndex(o.gameMode), VERSION, o.seed >>> 0, levelIndex(o.preset),
       Math.max(0, Math.min(31, o.depth | 0)),
       Math.max(0, Math.min(31, Math.round((o.dmgScale || 1) * 10))),

@@ -768,6 +768,12 @@
     NS.terminal.refreshPrompt();
     armStats();                          // R62/R70: baseline the stat/sound trackers
     startRespawn();                      // R89: (re)start the respawn engine for this delve
+    plantCourier();                      // R103: a fetch-quest courier at the home entrance
+    // R102: a short per-theme entry cue on a FRESH load (clearScreen), not a death-reset.
+    if (clearScreen && NS.theme && NS.theme.playThemeCue && NS.generator && NS.generator.THEMES) {
+      var tk = (NS.generator.THEMES[current.theme || 0] || {}).key;
+      if (tk) NS.theme.playThemeCue(tk);
+    }
     if (NS.hud) NS.hud.render();
     NS.terminal.focus();
   }
@@ -843,7 +849,8 @@
       branch: (opts.branch != null) ? opts.branch : (lv ? lv.branch : 0.3),   // R25 maze complexity
       mastery: !!opts.mastery,      // R42/R43: gate command power at shops this delve
       gameMode: opts.gameMode || 'guru',   // Game Mode: how deep the challenges go (guru = full gamut, the legacy default)
-      theme: opts.theme | 0         // R81: vocabulary theme (0 = catacombs)
+      theme: opts.theme | 0,        // R81: vocabulary theme (0 = catacombs)
+      tricks: !!opts.tricks         // R99: opt-in trick monsters (gated; OFF = byte-identical)
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
@@ -860,13 +867,15 @@
       cls: opts.cls || 'adventurer',  // R57: the chosen class
       startGold: lv ? lv.startGold : (opts.startGold != null ? opts.startGold : 20),   // R91: per-preset opening purse
       respawn: !!opts.respawn,        // R89: opt-in random/respawning monsters
+      tricks: !!opts.tricks,          // R99: opt-in trick monsters
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
     NS.state.session.realmStack = [];     // R82: a new quest leaves any ssh realms
+    NS.state.session.fetchQuest = null;   // R103: a new quest clears any courier contract
     statsBegin();                     // R62: a fresh run
     afterLoad(null, true);
   }
@@ -913,6 +922,12 @@
     S.users = cloneMap(gen.meta.users || {});
     discovered = {}; visit(NS.state.ENTRANCE); NS.state.setCwd(NS.state.ENTRANCE);
     S.env.HOSTNAME = gen.meta.host;
+    // R103: if this is the courier's target realm and you have not got the relic
+    // yet, lay it at the realm entrance (a one-grab pickup to carry home).
+    if (S.fetchQuest && host === S.fetchQuest.realm && invList().indexOf(S.fetchQuest.relic) < 0) {
+      NS.vfs.writeFile(NS.state.ENTRANCE + '/' + S.fetchQuest.relic,
+        '#!/bin/bash\necho "You lift the ' + S.fetchQuest.relic + ' - the courier\'s prize. Carry it home."\nexport I="' + S.fetchQuest.relic + ',$I"\nrm -f "$0"\n', { exec: true });
+    }
     NS.state.session.dangerFloor = 0;         // R55: re-arm the realm's caution band
     updateCodeBox(); updateMasteryBadge();
     if (NS.terminal) NS.terminal.refreshPrompt();
@@ -936,6 +951,40 @@
     if (NS.hud) NS.hud.render();
     NS.state.emit();
     return true;
+  }
+
+  // ── R103: SSH fetch-quests - a courier at the home entrance sends you to a
+  // realm to retrieve a relic, then deliver it home for gold. Builds on R82
+  // (the relic rides home in your pack across the ssh return). All state is in
+  // `session.fetchQuest = {realm, relic}` (+ a `fetchCount` for escalating pay).
+  var FETCH_RELICS = ['rusted-cipher', 'star-shard', 'black-ledger', 'sealed-writ', 'cracked-lens', 'iron-sigil'];
+  function invList() { return String(NS.state.session.env.I || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+  function plantCourier() {       // a courier NPC at the HOME entrance (not a realm, not TM)
+    if (!current.random || current.totality || current.realm || !realmList().length) return;
+    NS.vfs.writeFile(NS.state.ENTRANCE + '/courier', '#!/bin/bash\nbq-courier\n', { exec: true });
+  }
+  function fetchQuestAct(ctx) {
+    var S = NS.state.session, fq = S.fetchQuest, realms = realmList();
+    if (!realms.length) { ctx.io.write('The courier shrugs - no routes lead out from here.\n'); return 0; }
+    if (fq && invList().indexOf(fq.relic) >= 0) {                  // deliver
+      var reward = 60 + (S.fetchCount || 0) * 25;
+      ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + reward);
+      ctx.env.I = invList().filter(function (x) { return x !== fq.relic; }).join(',');   // hand over ONE relic
+      S.fetchQuest = null; S.fetchCount = (S.fetchCount || 0) + 1;
+      ctx.io.write('\x1b[1;32mYou hand the ' + fq.relic + ' to the courier.\x1b[0m It counts out ' + reward + ' gold. "Clean run. Come back for another."\n');
+      NS.state.emit();
+      return 0;
+    }
+    if (fq) {                                                      // remind
+      ctx.io.write('The courier taps the contract: "The \x1b[1;33m' + fq.relic + '\x1b[0m from \x1b[1;36m' + fq.realm + '\x1b[0m, remember."  ' + cmd('ssh adventurer@' + fq.realm) + '\n' +
+        '\x1b[2m(forgotten the wayfarers\' pass? ' + '\x1b[0m' + cmd('man ssh') + '\x1b[2m - it is  wayfarer .)\x1b[0m\n');
+      return 0;
+    }
+    var realm = realms[Math.floor(Math.random() * realms.length)], relic = FETCH_RELICS[Math.floor(Math.random() * FETCH_RELICS.length)];
+    S.fetchQuest = { realm: realm, relic: relic };
+    ctx.io.write('The courier presses a contract on you: "Fetch the \x1b[1;33m' + relic + '\x1b[0m from \x1b[1;36m' + realm + '\x1b[0m - there is gold in it."\n' +
+      '  ' + cmd('ssh adventurer@' + realm) + '  to travel (the wayfarers\' pass is  \x1b[1;33mwayfarer\x1b[0m ; ' + cmd('man ssh') + ' ), grab the relic, then  ' + cmd('exit') + '  home and run  ' + cmd('./courier') + '  again.\n');
+    return 0;
   }
 
   // ── R44: Totality Mode (new-game-plus) ───────────────────────────────────
@@ -1117,6 +1166,7 @@
       hints: s.hints || { used: 0, budget: 5, seen: {} }, dangerFloor: s.dangerFloor || 0,   // R66 + R55
       cls: current.cls || 'adventurer', deathMode: current.deathMode || 'classic',           // R57 + death rules
       respawn: !!current.respawn,                                                            // R89: respawn toggle rides the save
+      tricks: !!current.tricks,                                                              // R99: trick-monster toggle rides the save
       assignment: s.assignment || null,                                                      // R64
       deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
       discovered: discoveredList(),
@@ -1148,14 +1198,15 @@
           seed: dec.seed, preset: dec.preset, depth: dec.depth, dmgScale: dec.dmgScale, hp: dec.hp,
           encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery,
           gameMode: dec.gameMode || save.gameMode || 'guru',   // Game Mode rides the code; rebuild the same dungeon
-          theme: (dec.theme != null ? dec.theme : (save.theme || 0))   // R81: theme rides the code
+          theme: (dec.theme != null ? dec.theme : (save.theme || 0)),   // R81: theme rides the code
+          tricks: !!save.tricks   // R99: trick-monster toggle (a session flag, not in the code)
         };
         var gen = NS.generator.generate(dec.seed, cfg);
         NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
         current = {
           random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
           diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
-          gameMode: cfg.gameMode, theme: cfg.theme, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme ride the code
+          gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks
         };
         NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
       } else if (starterEntries) {
@@ -1187,7 +1238,7 @@
       current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), cls: current.cls, deathMode: current.deathMode, respawn: !!save.respawn };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, cls: current.cls, deathMode: current.deathMode, respawn: !!save.respawn };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1341,6 +1392,7 @@
     themeName: function () { return (current.meta && current.meta.themeName) || 'Catacombs'; },
     enterRealm: enterRealm, exitRealm: exitRealm, realmList: realmList, realmDepth: realmDepth,   // R82 SSH portals
     inRealm: function () { return !!current.realm; },
+    fetchQuestAct: fetchQuestAct,   // R103: SSH fetch-quest courier
     deathMode: function () { return current.deathMode || 'classic'; },              // death rules
     afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
     tickAffliction: tickAffliction,   // test hook: drive one affliction tick deterministically

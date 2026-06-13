@@ -560,6 +560,9 @@
       '<label class="bq-ng-row bq-ng-respawn"><input type="checkbox" id="bq-ng-respawn"> ',
         '<b>Roaming Monsters</b> - cleared rooms breed fresh foes over time ',
         '(more fights, more loot); raze a carcass to stop a room respawning</label>',
+      '<label class="bq-ng-row bq-ng-tricks"><input type="checkbox" id="bq-ng-tricks"> ',
+        '<b>Trick Monsters</b> - encounters that must be beaten with the RIGHT ',
+        'command (a mimic chest, an encrypted horror, a gnat swarm), not just the sword</label>',
       selectControl('bq-ng-cls', 'Class', clsOpts),
       selectControl('bq-ng-death', 'Death Rules', deathOpts),
       '<h3>Adventure Code</h3>',
@@ -579,6 +582,7 @@
     var codeEl = $('bq-ng-code'), err = $('bq-ng-err');
     var mastery = !!($('bq-ng-mastery') && $('bq-ng-mastery').checked);   // R42/R43
     var respawn = !!($('bq-ng-respawn') && $('bq-ng-respawn').checked);   // R89: roaming monsters
+    var tricks = !!($('bq-ng-tricks') && $('bq-ng-tricks').checked);      // R99: trick monsters
     var cls = ($('bq-ng-cls') && $('bq-ng-cls').value) || 'adventurer';             // R57 (dropdown)
     var deathMode = ($('bq-ng-death') && $('bq-ng-death').value) || 'merciful';     // death rules (dropdown)
     var gameMode = ($('bq-ng-gamemode') && $('bq-ng-gamemode').value) || 'apprentice';   // Game Mode (dropdown)
@@ -589,14 +593,14 @@
       if (!dec) { if (err) err.hidden = false; if (codeEl) codeEl.focus(); return; }
       dec.mastery = mastery;        // the code rebuilds the maze; mastery rides on the session
       dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
-      dec.cls = cls; dec.deathMode = deathMode; dec.respawn = respawn;   // R89: roaming monsters ride the session
+      dec.cls = cls; dec.deathMode = deathMode; dec.respawn = respawn; dec.tricks = tricks;   // R89/R99 ride the session
       // dec.gameMode came FROM the code (it fully specifies the dungeon) - keep it.
       closeModal();
       if (NS.game) NS.game.newRandom(dec);
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);

@@ -79,16 +79,30 @@
     level: { f: [523, 659, 784], type: 'sine', dur: 0.42, gain: 0.16 },
     win:   { f: [523, 659, 784, 1047], type: 'sine', dur: 0.72, gain: 0.18 }
   };
+  // R102: a short ENTRY CUE per theme - a distinct little motif played once when a
+  // themed dungeon loads, so each world has its own voice. Keyed by THEME key.
+  var THEME_CUES = {
+    catacombs:  { f: [196, 147], type: 'sine', dur: 0.5, gain: 0.11 },
+    greenwood:  { f: [392, 523, 659], type: 'triangle', dur: 0.5, gain: 0.11 },
+    fey:        { f: [880, 1175, 1568], type: 'sine', dur: 0.5, gain: 0.09 },
+    gothic:     { f: [294, 233, 175], type: 'sine', dur: 0.6, gain: 0.11 },
+    hellscape:  { f: [110, 87, 73], type: 'sawtooth', dur: 0.6, gain: 0.11 },
+    stacks:     { f: [523, 494, 440], type: 'sine', dur: 0.45, gain: 0.09 },
+    starship:   { f: [440, 880, 587], type: 'square', dur: 0.45, gain: 0.09 },
+    cloud:      { f: [660, 660, 990], type: 'square', dur: 0.45, gain: 0.08 },
+    frostfell:  { f: [1047, 1319, 1568], type: 'sine', dur: 0.5, gain: 0.09 },
+    necropolis: { f: [220, 277, 330], type: 'triangle', dur: 0.55, gain: 0.10 },
+    clockwork:  { f: [330, 392, 330, 466], type: 'square', dur: 0.5, gain: 0.09 }
+  };
   function audio() {
     if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; } }
     return audioCtx;
   }
   function soundOn() { return soundEnabled; }
-  function playSound(kind) {
-    if (!soundEnabled) return;
+  function playSpec(spec) {
+    if (!soundEnabled || !spec) return;
     var c = audio(); if (!c) return;
     try { if (c.state === 'suspended') c.resume(); } catch (e) {}
-    var spec = TONES[kind]; if (!spec) return;
     var now = c.currentTime, step = spec.dur / spec.f.length;
     spec.f.forEach(function (f, i) {
       var osc = c.createOscillator(), g = c.createGain(), t0 = now + i * step;
@@ -100,6 +114,8 @@
       osc.start(t0); osc.stop(t0 + step + 0.03);
     });
   }
+  function playSound(kind) { playSpec(TONES[kind]); }
+  function playThemeCue(key) { playSpec(THEME_CUES[key]); }
   function applySound(on) {
     soundEnabled = !!on;
     var st = document.querySelector('[data-role="bq-sound-state"]');
@@ -146,7 +162,7 @@
     cycleTheme: cycleTheme,
     toggleHiVis: toggleHiVis,
     toggleColorblind: toggleColorblind, colorblind: colorblind,   // R70
-    toggleSound: toggleSound, soundOn: soundOn, playSound: playSound,
+    toggleSound: toggleSound, soundOn: soundOn, playSound: playSound, playThemeCue: playThemeCue,   // R102
     refreshDarkBadge: refreshDarkBadge, refreshBadges: refreshBadges,
     clearLocal: clearLocal
   };

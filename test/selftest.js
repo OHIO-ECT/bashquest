@@ -627,12 +627,12 @@
       check('potion-pocketed', S.hasItem(pname) && !V.exists(heal.path, {}) && S.hp() === 10);
       var sDrink = await seg('drink ' + pname);
       check('potion-drink-later', S.hp() > 10 && !S.hasItem(pname));
-      // R41: gems and the like sell for DIFFERENT values (ruby 50, diamond 60)
+      // R41: gems sell for DIFFERENT values (ruby 75, diamond 90 - raised 2026-06-13)
       await T.submit('export GOLD=0'); await T.submit('export I=ruby,diamond');
       await T.submit('bq-sell ruby');
-      check('sell-gem-value', (parseInt(S.session.env.GOLD, 10) || 0) === 50 && !S.hasItem('ruby'));
+      check('sell-gem-value', (parseInt(S.session.env.GOLD, 10) || 0) === 75 && !S.hasItem('ruby'));
       await T.submit('bq-sell diamond');
-      check('sell-gem-varies', (parseInt(S.session.env.GOLD, 10) || 0) === 110 && !S.hasItem('diamond'));
+      check('sell-gem-varies', (parseInt(S.session.env.GOLD, 10) || 0) === 165 && !S.hasItem('diamond'));
     }
 
     // R36: generated monsters carry d20 stats (AC, HP pool, to-hit roll)
@@ -1644,6 +1644,24 @@
     NS.game.newRandom({ seed: 1, preset: 'normal' }); await delay(20);             // back to catacombs for later tests
     check('r81-default-catacombs', S.session.env.HOSTNAME === 'catacombs' && NS.game.theme() === 0);
 
+    // R94-R97: six MORE themes (Stacks/Starship/Cloud/Frostfell/Necropolis/Clockwork)
+    check('new-themes', NS.generator.THEMES.length === 11 && NS.generator.THEMES[5].key === 'stacks' &&
+      NS.generator.THEMES[10].key === 'clockwork' && NS.generator.THEMES[8].mon.length === 27 && !!NS.generator.THEMES[6].endings.amulet);
+    // codec now carries a 4-bit theme (>8 themes) and round-trips a high index
+    var cHi = NS.share.encode({ seed: 77, preset: 'hard', depth: 9, dmgScale: 1.3, hp: 10, gameMode: 'guru', theme: 10 });
+    var dHi = NS.share.decode(cHi);
+    check('codec-4bit-theme', cHi.replace(/-/g, '').length === 13 && dHi.theme === 10 && dHi.seed === 77 && dHi.preset === 'hard');
+    // R98: themed TRAP mechanisms (a perdition dungeon uses ember-jet/lava-vent/cinder-trap, not tripwire)
+    var perdTraps = ['ember-jet', 'lava-vent', 'cinder-trap'], gT = null;
+    for (var tt = 1; tt <= 30 && !gT; tt++) { var ggt = NS.generator.generate(tt, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru', theme: 4 }); if (Object.keys(ggt.meta.trapOf || {}).length) gT = ggt; }
+    check('r98-themed-traps', !!gT && Object.keys(gT.meta.trapOf).every(function (rm) { return perdTraps.indexOf(gT.meta.trapOf[rm].file) >= 0; }));
+    // R102: per-theme entry cue exists
+    check('r102-theme-cue', typeof NS.theme.playThemeCue === 'function');
+    // pickup ALWAYS asks equip-or-store (user 2026-06-13): a found weapon script prompts + has both branches
+    var wpk = NS.generator.generate(7, { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1, lootScale: 1.6, branch: 0.3, gameMode: 'guru' })
+      .entries.filter(function (e) { return /You find a well-balanced/.test(e.content || ''); })[0];
+    check('pickup-equip-or-store', !!wpk && /stow it\?/.test(wpk.content) && /bq-equip weapon/.test(wpk.content) && !/-z "\$WEAPON"/.test(wpk.content));
+
     // ── R82: SSH portals (travel to a themed realm and back; pack carries) ──
     NS.game.newRandom({ seed: 7, preset: 'normal' }); await delay(20);
     check('r82-registered', !!NS.builtins.table.ssh && !!NS.builtins.table.logout && NS.game.realmList().length >= 4);
@@ -1674,6 +1692,70 @@
     var manSsh = await seg('man ssh');
     check('r82-man', /wayfarer/.test(manSsh) && /realm/.test(manSsh));
 
+    // ── R103: SSH fetch-quests (courier -> realm relic -> deliver home) ────
+    NS.game.newRandom({ seed: 9, preset: 'normal' }); await delay(20);
+    check('r103-courier-planted', V.exists('/entrance/courier', {}));
+    S.session.fetchQuest = null;
+    await T.submit('cd /entrance');
+    var assignOut = await seg('./courier');                          // assign a contract
+    var fq = S.session.fetchQuest;
+    check('r103-quest-assigned', !!fq && !!fq.relic && NS.game.realmList().indexOf(fq.realm) >= 0);
+    check('r103-pw-hint', /wayfarer/.test(assignOut) && /man ssh/.test(assignOut));   // courier reveals how to auth
+    if (fq) {
+      var gold0 = parseInt(S.session.env.GOLD, 10) || 0;
+      var go = T.submit('ssh adventurer@' + fq.realm); await delay(40);
+      await T.submit('yes'); await delay(30); await T.submit('wayfarer'); await delay(30);
+      await go.catch(function () {});
+      check('r103-relic-in-realm', NS.game.inRealm() && V.exists('/entrance/' + fq.relic, {}));
+      await T.submit('./' + fq.relic);                               // grab the relic
+      check('r103-relic-taken', S.hasItem(fq.relic));
+      await T.submit('exit'); await delay(30);                       // carry it home
+      check('r103-relic-home', !NS.game.inRealm() && S.hasItem(fq.relic));
+      await T.submit('./courier');                                   // deliver for gold
+      check('r103-delivered', !S.session.fetchQuest && !S.hasItem(fq.relic) && (parseInt(S.session.env.GOLD, 10) || 0) > gold0);
+    } else { check('r103-relic-in-realm', false); check('r103-relic-taken', false); check('r103-relic-home', false); check('r103-delivered', false); }
+
+    // ── R99: opt-in TRICK MONSTERS (off = byte-identical; on = a trick set-piece) ──
+    var r99cfg = { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru' };
+    var pNo = JSON.stringify(NS.generator.generate(9, r99cfg).entries.map(function (e) { return e.path; }));
+    var pOff = JSON.stringify(NS.generator.generate(9, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru', tricks: false }).entries.map(function (e) { return e.path; }));
+    check('r99-off-identical', pNo === pOff);   // toggle OFF must not shift the maze
+    var sawTrick = false;
+    for (var tk = 1; tk <= 16 && !sawTrick; tk++) {
+      if (NS.generator.generate(tk, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru', tricks: true })
+        .entries.some(function (e) { return /\/(chest|horror|disperse)$/.test(e.path); })) sawTrick = true;
+    }
+    check('r99-trick-planted', sawTrick);
+    // the encrypted-horror's cipher base64-decodes to the exact weakness its script checks
+    var gH = null;
+    for (var hh = 1; hh <= 20 && !gH; hh++) { var ggh = NS.generator.generate(hh, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.15, lootScale: 0.85, branch: 0.5, gameMode: 'guru', tricks: true }); if (ggh.entries.some(function (e) { return /\/horror$/.test(e.path); })) gH = ggh; }
+    if (gH) {
+      var hroom = gH.entries.filter(function (e) { return /\/horror$/.test(e.path); })[0].path.replace(/\/horror$/, '');
+      var cipherE = gH.entries.filter(function (e) { return e.path === hroom + '/cipher'; })[0];
+      var horrorE = gH.entries.filter(function (e) { return e.path === hroom + '/horror'; })[0];
+      var word = (cipherE && cipherE.content) ? atob(cipherE.content.trim()) : '';
+      check('r99-horror-cipher', !!cipherE && !!horrorE && !!word && horrorE.content.indexOf('"$ANS" = "' + word + '"') >= 0);
+    } else { check('r99-horror-cipher', false); }
+
+    // ── Totality finale: dragon hoard (warded until kill) + /bin delegation + loot ──
+    var tmG = NS.generator.totality(123, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
+    var throne = tmG.meta.throneRoom;
+    var hoardE = tmG.entries.filter(function (e) { return e.path === throne + '/hoard'; })[0];
+    var wardE = tmG.entries.filter(function (e) { return e.path === throne + '/.dragon-ward'; })[0];
+    var sudoE = tmG.entries.filter(function (e) { return e.path === throne + '/sudozar'; })[0];
+    check('hoard-warded', !!hoardE && !!wardE && /\.dragon-ward/.test(hoardE.content) && /runesteel-greatsword/.test(hoardE.content) && /GOLD\+3000/.test(hoardE.content));
+    check('hoard-unlocks-on-kill', !!sudoE && /rm -f \.dragon-ward/.test(sudoE.content));
+    // TM /bin executables DELEGATE to the real command (not silent no-ops) - user 2026-06-13
+    var binGrep = tmG.entries.filter(function (e) { return e.path === '/bin/grep'; })[0];
+    check('tm-bin-delegates', !!binGrep && /grep "\$@"/.test(binGrep.content));
+    // loot economy: monster gold drops are bigger now (min casual drop well above the old floor)
+    var bigGold = [];
+    for (var lg = 1; lg <= 8; lg++) {
+      NS.generator.generate(lg, { preset: 'casual', depth: 5, dmgScale: 0.6, encScale: 0.7, lootScale: 1.3, branch: 0.12, gameMode: 'guru' }).entries.forEach(function (e) {
+        if (e.content && e.content.indexOf('bq-seen') >= 0) { var m = /let GOLD=GOLD\+(\d+)/.exec(e.content); if (m) bigGold.push(parseInt(m[1], 10)); }
+      });
+    }
+    check('loot-gold-bigger', bigGold.length > 0 && Math.min.apply(null, bigGold) >= 20);   // was >=8 before the bump
     // ── R90: gold drops scale UP with lootScale (every casual monster gold drop
     // is bigger than the 5-floor base; min would be 5 unscaled, >=8 proves scaling)
     var casGold = [];
@@ -1698,7 +1780,7 @@
     check('r92-econ-casual', ecC.buy < 1 && ecC.sell > 1);
     await T.submit('export GOLD=0'); await T.submit('export I=ruby');
     await T.submit('bq-sell ruby');
-    check('r92-sell-bonus', (parseInt(S.session.env.GOLD, 10) || 0) === 75);   // 50 * 1.5
+    check('r92-sell-bonus', (parseInt(S.session.env.GOLD, 10) || 0) === 113);   // ruby 75 * 1.5 (casual sell bonus)
     NS.game.newRandom({ seed: 8, preset: 'normal' }); await delay(20);
     check('r92-econ-normal', NS.game.econ().buy === 1 && NS.game.econ().sell === 1);
 
@@ -1743,15 +1825,18 @@
     var noSteal = await seg('steal box2');
     check('r93-needs-class', /Infiltrator/.test(noSteal) && !S.session.infiltrator);
 
-    // gear "already carry" check must be FIELD-bounded (comma-anchored), so e.g.
-    // carrying half-plate does NOT block picking up plate (user-reported bug).
+    // gear/treasure pickups ALLOW DUPLICATES now (stack in the pack to sell);
+    // they never refuse-and-delete (user 2026-06-13).
     var sawGear = false, gearOk = true;
     for (var gc = 1; gc <= 12; gc++) {
       NS.generator.generate(gc, { preset: 'hard', depth: 9, dmgScale: 1, encScale: 1, lootScale: 1.5, branch: 0.4, gameMode: 'guru' }).entries.forEach(function (e) {
-        if (e.content && /You already carry/.test(e.content)) { sawGear = true; if (!/grep --quiet ",[^"]+," <<< ",\$I,"/.test(e.content)) gearOk = false; }
+        if (e.content && /(You find a well-balanced|You find a suit of|and pocket it|stow it\?)/.test(e.content)) {
+          sawGear = true;
+          if (/You already carry|Nothing of worth/.test(e.content) || !/export I=/.test(e.content)) gearOk = false;
+        }
       });
     }
-    check('gear-field-bounded-grep', sawGear && gearOk);
+    check('gear-dupes-allowed', sawGear && gearOk);
 
     // XP for USING utility items: spellstones (learn), magic scrolls (use),
     // and the relay solve - growth/mastery actions, not loot pickups.
@@ -1793,13 +1878,14 @@
       await T.submit('./spellstone');
       check('xp-spellstone-live', (parseInt(S.session.env.XP, 10) || 0) > xpBefore && !V.exists(gstone, {}));
     } else { check('xp-spellstone-live', false); }
-    // and exercise it live: carrying half-plate, plate must still be takeable
+    // live: picking up a gem you ALREADY hold STACKS it in the pack (to sell), not refused
     NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);
     var aroom = S.session.cwd;
-    await T.submit('export I=half-plate'); await T.submit('export ARMOR=half-plate');
-    V.writeFile(aroom + '/plate', '#!/bin/bash\nif grep --quiet ",plate," <<< ",$I,"; then\n  echo "You already carry plate."\nelse\n  echo "You find a suit of plate."\n  export I="plate,$I"\nfi\n', { exec: true });
-    var plateOut = await seg('./plate');
-    check('gear-halfplate-vs-plate', /You find a suit of plate/.test(plateOut) && !/already carry/.test(plateOut) && S.hasItem('plate'));
+    await T.submit('export I=ruby');
+    V.writeFile(aroom + '/agate', '#!/bin/bash\necho "You find a glittering ruby and pocket it."\nexport I="ruby,$I"\nrm -f "$0"\n', { exec: true });
+    var dupOut = await seg('./agate');
+    var rubies = String(S.session.env.I || '').split(',').filter(function (x) { return x === 'ruby'; }).length;
+    check('dup-pickup-stacks', /pocket it/.test(dupOut) && !/Nothing of worth/.test(dupOut) && rubies === 2);
 
     // player-facing `equip`/`wield`/`wear`: swap to gear you ALREADY carry
     NS.game.newRandom({ seed: 7, preset: 'normal' }); await delay(20);

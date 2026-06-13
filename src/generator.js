@@ -170,7 +170,73 @@
         boss: { title: 'The Forge Goes Cold', grats: 'VICTORY!', text: 'You stood in the heat and broke the thing that ruled it. For the first time in an age, Perdition is quiet, and the embers begin, at last, to cool.' },
         secret: { title: 'The Quenched Flame', grats: 'TEMPERANCE.', text: 'You found the still place at the heart of the fire and let your weapon cool. To walk out of Hell having taken nothing of its rage - that is the rarest ending of all.' }
       },
-      blurb: 'a forge-pit of brimstone, slag, and things that will not cool' }
+      blurb: 'a forge-pit of brimstone, slag, and things that will not cool' },
+    { key: 'stacks', name: 'The Stacks', host: 'archive',
+      rooms: ['stacks', 'scriptorium', 'reading-room', 'carrel', 'annex', 'repository', 'atrium', 'mezzanine', 'sub-basement', 'rare-books', 'folio-room', 'map-room', 'periodicals', 'catalogue', 'index-hall', 'rotunda', 'vault', 'cloister', 'ledger-hall', 'microfiche'],
+      atmos: ['silent but for turning pages', 'walled floor-to-ceiling in books', 'thick with the smell of old paper', 'lit by green-shaded lamps', 'labyrinthine with shelving', 'hazed with drifting dust', 'crowded with card-catalogues', 'hushed as a held breath', 'stacked with crumbling folios', 'cross-indexed past all reason'],
+      sense: ['A page turns somewhere unseen.', 'A book thuds to the floor.', 'The air is dry and papery.', 'A catalogue drawer rattles shut.', 'Something reshelves itself.', 'A distant whisper of indexing.', 'The silence presses on your ears.'],
+      mon: ['Bookworm', 'Paper-Moth', 'Ink-Crow', 'Margin-Adder', 'Errata-Imp', 'Frost-Folio', 'Foliant-Brute', 'Mildew-Husk', 'Index-Serpent', 'Footnote-Sprite', 'Catalogue-Centaur', 'Ledger-Mare', 'Silverfish Swarm', 'Marginalia-Nymph', 'Tome-Treant', 'Glacier-Codex', 'Redaction-Wraith', 'Devouring Atlas', 'Mimic-Folio', 'Whisper-Phantom', 'Folio-Golem', 'Pale Scribe', 'Gorgon-Glossary', 'Palimpsest-Lich', 'Quill-Griffin', 'Gibbering Index', 'the Librarian Prime'],
+      endings: {
+        amulet: { title: 'Checked Out', grats: 'CONGRATULATIONS!', text: 'You carried the Amulet of Bash past the last turnstile and out of the Stacks. The catalogue will record that one entry, at least, was never returned.' },
+        boss: { title: 'The Stacks Reshelved', grats: 'VICTORY!', text: 'You faced the thing that ruled the archive and closed it like a book. The shelves settle; somewhere, an index quietly corrects itself.' },
+        secret: { title: 'The Last Footnote', grats: 'MARGINALIA.', text: "You found the citation no catalogue admits to and read it to the end. To finish the footnote rather than the fight - a scholar's ending, and a rare one." }
+      },
+      blurb: 'an endless library where the shelves have long outgrown their building' },
+    { key: 'starship', name: 'Derelict', host: 'aurora',
+      rooms: ['airlock', 'bridge', 'engine-room', 'cargo-bay', 'med-bay', 'crew-quarters', 'reactor', 'hydroponics', 'corridor', 'maintenance', 'observation', 'cryo-bay', 'hangar', 'comms', 'galley', 'data-core', 'escape-pods', 'life-support', 'junction', 'spine'],
+      atmos: ['lit by failing emergency strips', 'cold with vented atmosphere', 'humming with dying machinery', 'strewn with floating debris', 'flickering between dark and red', 'sealed behind frost-rimed glass', 'echoing with hull-creak', 'choked with coolant vapour', 'dark but for console-glow', 'scarred by an old fire'],
+      sense: ['A hull plate groans under pressure.', 'An alarm chirps once and dies.', 'The air recycler wheezes.', 'Something drifts past in the dark.', 'A console flickers to life, then off.', 'A distant bulkhead seals itself.', 'Static crackles on a dead channel.'],
+      mon: ['Maint-Drone', 'Spark-Moth', 'Scrap-Gull', 'Cable-Adder', 'Salvage-Hob', 'Coolant-Wight', 'Breach-Brute', 'Husk-Crewman', 'Servo-Serpent', 'Repair-Sprite', 'Loader-Mech', 'Rover-Unit', 'Bilge-Leech', 'Holo-Nymph', 'Hull-Treant', 'Cryo-Revenant', 'Vacuum-Wraith', 'Devourer-Pod', 'Mimic-Crate', 'Static-Phantom', 'Breach-Golem', 'Pale Astronaut', 'Gorgon-Sensor', 'Core-Lich', 'Patrol-Drone', 'Gibbering AI', 'the Rogue Reactor-Mind'],
+      endings: {
+        amulet: { title: 'Abandon Ship', grats: 'CONGRATULATIONS!', text: 'You reached the escape pods with the Amulet of Bash and blew the bolts. The derelict tumbles on into the dark behind you, its secret yours.' },
+        boss: { title: 'The Core Stabilized', grats: 'VICTORY!', text: "You stood in the reactor's glare and put down the thing that ran the ship. The alarms fall silent; for the first time in years, the Aurora is merely dead, not haunted." },
+        secret: { title: 'The Last Transmission', grats: 'SIGNAL.', text: 'You found the sealed data-core and sent the truth home rather than fighting your way out. Some are saved by the pod; you, by the message. Rarely done.' }
+      },
+      blurb: 'a derelict starship adrift, its crew long gone and its systems failing' },
+    { key: 'cloud', name: 'The Cloud', host: 'rack-01',
+      rooms: ['cold-aisle', 'hot-aisle', 'rack-row', 'server-hall', 'patch-panel', 'ups-room', 'crac-unit', 'cage', 'meet-me-room', 'fiber-vault', 'battery-room', 'generator-bay', 'noc', 'spine-row', 'leaf-row', 'staging', 'decom-pile', 'loading-dock', 'tape-vault', 'mantrap'],
+      atmos: ['roaring with cooling fans', 'blinking with a thousand status LEDs', 'cold as a meat locker', 'cabled past comprehension', 'humming at mains frequency', 'lit by blue rack-glow', 'tangled with fiber runs', 'sealed behind a mantrap door', 'warm where a fan has failed', 'striped with hot and cold aisles'],
+      sense: ['A fan bearing whines and fails.', 'A drive chatters somewhere.', 'The air-con cycles with a thunk.', 'An alert LED turns from green to red.', 'A patch cable swings, unplugged.', 'A UPS beeps a low-battery warning.', 'The white noise of fans presses in.'],
+      mon: ['Script-Kiddie', 'Packet-Moth', 'Bot-Crawler', 'Null-Route Adder', 'Daemon-Hob', 'Frostbit-Node', 'Brute-Forcer', 'Zombie-Host', 'Worm', 'Cron-Sprite', 'Load-Balancer', 'Mare-Process', 'Leech-Bot', 'Cache-Nymph', 'Rack-Treant', 'Cold-Storage Wight', 'Packet-Wraith', 'Fork-Bomber', 'Honeypot-Mimic', 'Phantom-Process', 'Server-Golem', 'Pale Sysadmin', 'Gorgon-Firewall', 'Root-Lich', 'Edge-Griffin', 'Gibbering Cluster', 'the Kernel Panic'],
+      endings: {
+        amulet: { title: 'Graceful Shutdown', grats: 'CONGRATULATIONS!', text: 'You carried the Amulet of Bash out of the data hall and badged through the last door. The racks blink on behind you, none the wiser.' },
+        boss: { title: 'Panic Resolved', grats: 'VICTORY!', text: 'You traced the fault to its source and killed it at the root. The cluster comes green again, one rack at a time, and the floor goes quiet but for the fans.' },
+        secret: { title: 'Read-Only Friday', grats: 'UPTIME.', text: "You found the one console nobody dares touch and changed nothing at all. To leave the system exactly as you found it is the sysadmin's highest art. Rarely achieved." }
+      },
+      blurb: 'a humming data-center of endless racks, where something has gone very wrong' },
+    { key: 'frostfell', name: 'Frostfell', host: 'frostfell',
+      rooms: ['ice-cave', 'glacier', 'crevasse', 'snowdrift', 'frost-hall', 'rime-grotto', 'frozen-fall', 'snowmelt', 'icefall', 'berg', 'floe', 'snow-tunnel', 'frost-vault', 'glacier-heart', 'cold-spring', 'snowfield', 'ice-bridge', 'frozen-lake', 'hoarfrost-hall', 'blizzard-gap'],
+      atmos: ['glittering with hoarfrost', 'cold enough to crack stone', 'blue with glacier-light', 'silent under deep snow', 'hung with sword-long icicles', 'swept by a killing wind', 'sheathed in black ice', 'dim through driven snow', 'still as a frozen breath', 'rimed white on every surface'],
+      sense: ['Ice groans deep in the glacier.', 'Your breath crackles and freezes.', 'Snow hisses down somewhere near.', 'A crevasse yawns in the dark.', 'The wind keens through a gap.', 'Something heavy shifts the snow.', 'The cold bites at your fingers.'],
+      mon: ['Frost-Sprite', 'Snow-Moth', 'Ice-Hawk', 'Frost-Adder', 'Snow-Hob', 'Ice-Wight', 'Frost-Orc', 'Frozen-Husk', 'Rime-Serpent', 'Snow-Pixie', 'Frost-Stag', 'Snow-Mare', 'Ice-Leech', 'Frost-Nymph', 'Ice-Treant', 'Hoarfrost Yeti', 'Blizzard-Wraith', 'Frost-Maw', 'Ice-Mimic', 'Snow-Phantom', 'Glacier-Troll', 'White Stag', 'Gorgon-of-Ice', 'Frostbite-Lich', 'Frost-Griffin', 'Gibbering Blizzard', 'the Glacier Wyrm'],
+      endings: {
+        amulet: { title: 'Out of the Cold', grats: 'CONGRATULATIONS!', text: 'You bore the Amulet of Bash up out of the ice and felt the wind drop at last. The Frostfell keeps its dead; it did not keep you.' },
+        boss: { title: 'The Long Winter Broken', grats: 'VICTORY!', text: "You met the cold's own heart and did not freeze. The glacier groans, shifts, and begins - impossibly - to thaw." },
+        secret: { title: 'The Still Pool', grats: 'STILLNESS.', text: 'You found the one place the wind never reaches and were content to be still. To rest in the cold rather than flee it - the rarest warmth of all.' }
+      },
+      blurb: 'a glacier-bound waste of ice caverns where the cold itself hunts' },
+    { key: 'necropolis', name: 'Necropolis', host: 'duat',
+      rooms: ['burial-chamber', 'antechamber', 'hypostyle', 'sanctuary', 'offering-hall', 'sarcophagus-room', 'treasury', 'false-door', 'serdab', 'well-shaft', 'colonnade', 'shrine', 'embalming-room', 'canopic-vault', 'pylon-gate', 'causeway', 'mortuary', 'star-chamber', 'reliquary', 'catacomb'],
+      atmos: ['painted with fading hieroglyphs', 'thick with embalming spice', 'gold-leafed and grave-cold', 'heaped with funerary goods', 'sealed against the living', 'lit by a single shaft of sun', 'carved with watching gods', 'dry as a thousand-year tomb', 'hung with linen shrouds', 'silent since the burial'],
+      sense: ['Sand hisses from the ceiling.', 'A scarab skitters into a crack.', 'The air is dry and spiced.', 'A painted eye seems to follow.', 'Something shifts in its wrappings.', 'A far-off chant rises and fades.', 'Dust sifts from a cartouche.'],
+      mon: ['Scarab', 'Tomb-Moth', 'Vulture', 'Asp', 'Tomb-Hob', 'Frost-Shabti', 'Tomb-Guard', 'Mummified Husk', 'Sand-Serpent', 'Ushabti', 'Sphinx-Cub', 'Funeral-Mare', 'Grave-Leech', 'Lotus-Nymph', 'Acacia-Treant', 'Frost-Revenant', 'Shroud-Wraith', 'Devouring Lotus', 'Canopic-Mimic', 'Ka-Phantom', 'Clay-Golem', 'Pale Priest', 'Gorgon-of-Sand', 'Pharaoh-Lich', 'Sphinx', 'Gibbering Sandstorm', "the God-King's Wrath"],
+      endings: {
+        amulet: { title: 'Out of the Duat', grats: 'CONGRATULATIONS!', text: "You bore the Amulet of Bash up the well-shaft and into the desert sun. The tomb seals again behind you; the god-king's account is short one treasure." },
+        boss: { title: 'The God-King Unmade', grats: 'VICTORY!', text: 'You faced the thing the priests embalmed against death itself and ended its long reign. The hieroglyphs crack; the dynasty is finally, truly over.' },
+        secret: { title: 'The Weighing of the Heart', grats: "MA'AT.", text: 'You found the hidden scale and let your heart be weighed rather than your blade. Lighter than a feather, it seems - the rarest passage out of the Duat.' }
+      },
+      blurb: 'a sealed Egyptian tomb-complex, gold-heaped and jealously guarded by the dead' },
+    { key: 'clockwork', name: 'Clockwork City', host: 'cogwright',
+      rooms: ['gearworks', 'boiler-room', 'clocktower', 'foundry', 'workshop', 'steam-vault', 'pneumatic-hall', 'spring-room', 'escapement', 'flywheel-pit', 'bellows-room', 'assembly-line', 'tinker-shop', 'furnace-row', 'governor-hall', 'cog-gallery', 'piston-bay', 'manometer-room', 'automaton-bay', 'mainspring-vault'],
+      atmos: ['ticking with a thousand gears', 'venting white steam', 'smelling of oil and hot brass', 'lit by hissing gas-jets', 'clanking in mechanical rhythm', 'strung with copper piping', 'geared floor-to-ceiling', 'wreathed in escaping steam', 'glinting with polished brass', 'thrumming with pent pressure'],
+      sense: ['A great gear engages with a clunk.', 'Steam shrieks from a relief valve.', 'The air is hot with brass and oil.', 'A pendulum swings past, ticking.', 'Something winds itself, whirring.', 'A pressure-gauge needle climbs.', 'Pistons hammer somewhere below.'],
+      mon: ['Cog-Sprite', 'Gear-Moth', 'Brass-Crow', 'Spring-Adder', 'Tinker-Hob', 'Frost-Automaton', 'Iron-Brute', 'Rusted-Husk', 'Piston-Serpent', 'Clockwork-Imp', 'Steam-Centaur', 'Brass-Mare', 'Oil-Leech', 'Aether-Nymph', 'Iron-Treant', 'Frostgear Golem', 'Steam-Wraith', 'Crusher-Maw', 'Lockbox-Mimic', 'Phantom-Mechanism', 'Foundry-Golem', 'Pale Artificer', 'Gorgon-Gauge', 'Mainspring-Lich', 'Brass-Griffin', 'Gibbering Engine', 'the Grand Orrery'],
+      endings: {
+        amulet: { title: 'Clocked Out', grats: 'CONGRATULATIONS!', text: 'You carried the Amulet of Bash past the last governor and out the foundry gate. The city ticks on behind you, one tooth richer in legend and one treasure poorer.' },
+        boss: { title: 'The Mainspring Wound Down', grats: 'VICTORY!', text: 'You faced the engine at the city heart and let its great mainspring run out. The gears slow, sigh, and stop; the Clockwork City keeps perfect time, at last, with silence.' },
+        secret: { title: 'The Perfect Escapement', grats: 'PRECISION.', text: "You found the one mechanism that needed no fixing and left it ticking true. To improve nothing because nothing could be improved - the engineer's rarest victory." }
+      },
+      blurb: 'a brass-and-steam city of endless gears, wound by no hand anyone living remembers' }
   ];
   function titleType(t) { return String(t).split(/[\s-]+/).map(cap).join(' '); }
   // The fun-name for monster tier `i` under the active theme: theme 0 keeps the
@@ -182,6 +248,23 @@
     if (theme && theme.mon && theme.mon.length) return theme.mon[i % theme.mon.length];
     return m[0];
   }
+  // R98 (theme v2 voice): themed TRAP mechanisms per theme - the trap `file` (what
+  // you `rm`/`chmod -x` to disarm) and its hit `label`. Catacombs keeps the exact
+  // original 3 in order, so theme 0's `rng.pick` is byte-identical. Other themes
+  // are their own worlds, so different traps shift nothing back-compat.
+  var THEME_TRAPS = {
+    catacombs:  [{ file: 'tripwire', label: 'The tripwire sears you' }, { file: 'glyph', label: 'The glyph scorches you' }, { file: 'rune-snare', label: 'The rune-snare bites you' }],
+    greenwood:  [{ file: 'thorn-snare', label: 'The thorn-snare rakes you' }, { file: 'nettle-vine', label: 'The nettle-vine stings you' }, { file: 'bramble-noose', label: 'The bramble-noose cinches tight' }],
+    fey:        [{ file: 'glamour-trap', label: 'The glamour turns on you' }, { file: 'pixie-snare', label: 'The pixie-snare needles you' }, { file: 'thorn-ring', label: 'The thorn-ring closes on you' }],
+    gothic:     [{ file: 'gargoyle', label: 'The gargoyle claws you' }, { file: 'blood-rune', label: 'The blood-rune drains you' }, { file: 'iron-maiden', label: 'The iron-maiden bites shut' }],
+    hellscape:  [{ file: 'ember-jet', label: 'The ember-jet scalds you' }, { file: 'lava-vent', label: 'The lava-vent burns you' }, { file: 'cinder-trap', label: 'The cinder-trap sears you' }],
+    stacks:     [{ file: 'falling-shelf', label: 'The falling shelf crushes you' }, { file: 'ink-jet', label: 'The ink-jet blinds you' }, { file: 'paper-shredder', label: 'The shredder snags you' }],
+    starship:   [{ file: 'plasma-leak', label: 'The plasma-leak burns you' }, { file: 'vent-jet', label: 'The vent-jet freezes you' }, { file: 'airlock-snare', label: 'The airlock cycles on you' }],
+    cloud:      [{ file: 'live-wire', label: 'The live wire shocks you' }, { file: 'coolant-jet', label: 'The coolant-jet freezes you' }, { file: 'laser-grid', label: 'The laser-grid slices you' }],
+    frostfell:  [{ file: 'ice-spike', label: 'The ice-spike impales you' }, { file: 'crevasse', label: 'The crevasse swallows your footing' }, { file: 'frost-jet', label: 'The frost-jet bites you' }],
+    necropolis: [{ file: 'dart-trap', label: 'The dart-trap stings you' }, { file: 'sand-snare', label: 'The sand-snare drags you down' }, { file: 'curse-glyph', label: 'The curse-glyph withers you' }],
+    clockwork:  [{ file: 'gear-snap', label: 'The gears snap at you' }, { file: 'steam-vent', label: 'The steam-vent scalds you' }, { file: 'spring-spike', label: 'The spring-spike jabs you' }]
+  };
   function themeAt(idx) { return THEMES[(idx | 0)] || THEMES[0]; }
   // The theme in force for THIS generate() pass. Module-scoped so the module-level
   // scroll/monster helpers can read it; set at the top of generate()/totality().
@@ -219,6 +302,7 @@
     var modeRank = (opts.gameMode != null && MODE_RANK[opts.gameMode] != null) ? MODE_RANK[opts.gameMode] : 2;
     var gameMode = (modeRank === 0) ? 'apprentice' : (modeRank === 1) ? 'itadmin' : 'guru';
     var themeIdx = opts.theme | 0; activeTheme = themeAt(themeIdx);   // R81: vocabulary theme (0 = catacombs, unchanged)
+    var tricksOn = !!opts.tricks;   // R99: opt-in "trick monsters" (gated so OFF is byte-identical)
     var entries = [];
     function add(path, type, content, exec, target, owner, mode, group) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode, group: group }); }
     function dir(p) { add(p, 'dir'); }
@@ -230,7 +314,7 @@
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
     var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false, stalkerPlaced = false;
-    var puzzlePlaced = false, forgePlaced = false;   // R53 command-puzzle + R60 crafting (each guaranteed once, floor 2+)
+    var puzzlePlaced = false, forgePlaced = false, trickPlaced = false;   // R53 command-puzzle + R60 crafting + R99 trick foe (each guaranteed once, floor 2+)
     var floorOf = {};   // R55: room path -> its floor number, for the under-prepared warning
     var trapOf = {};    // R59: room path -> {file, dmg, label} (read by game.onEnter)
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
@@ -322,6 +406,8 @@
             addPuzzle(rp, f, floors); puzzlePlaced = true;         // R53: a command-puzzle encounter
           } else if ((!forgePlaced && f >= 2) || (f >= 2 && rng.chance(0.05))) {
             addCrafting(rp, f, floors); forgePlaced = true;        // R60: a crafting station
+          } else if (tricksOn && ((!trickPlaced && f >= 2) || (f >= 2 && rng.chance(0.12)))) {
+            addTrickFoe(rp, f, floors); trickPlaced = true;        // R99: a trick monster (OPT-IN; OFF short-circuits before any rng)
           } else {
             populate(rp, f, floors);
             if (rng.chance(0.18)) vault(rp, f, floors);
@@ -380,11 +466,7 @@
     // + the JS affliction engine) until its mechanism is rm'd or chmod -x'd.
     function addTrap(roomPath, i, total) {
       if (trapOf[roomPath]) return;
-      var k = rng.pick([
-        { file: 'tripwire', label: 'The tripwire sears you' },
-        { file: 'glyph', label: 'The glyph scorches you' },
-        { file: 'rune-snare', label: 'The rune-snare bites you' }
-      ]);
+      var k = rng.pick(THEME_TRAPS[activeTheme.key] || THEME_TRAPS.catacombs);   // R98: themed trap mechanism
       trapOf[roomPath] = { file: k.file, dmg: Math.max(1, Math.round((1 + i * 0.4) * dmgScale)), label: k.label };
       exe(roomPath + '/' + k.file, trapFileScript(k.file));
     }
@@ -603,6 +685,55 @@
         '  rm -f "$0"\nfi\n');
     }
 
+    // ── R99: opt-in TRICK MONSTERS - encounters that TEACH a command. Gated by
+    // the `tricks` New Quest toggle (dispatch short-circuits when off, so OFF
+    // delves are byte-identical). Each reuses an existing pattern (d20Body /
+    // read-and-answer). v1 = mimic / encrypted-horror / swarm; fork-bomb, zombie
+    // (kill -9), and symlink-serpent are the planned v2.
+    function addTrickFoe(roomPath, floor, total) {
+      puzzleFloor = floor;   // floor-scaled XP for the reward (shared puzzleReward)
+      rng.pick([trickMimic, trickCipher, trickSwarm])(roomPath, floor, total);
+    }
+    function trickMimic(roomPath, floor, total) {                  // a CHEST that is really a monster (teaches stat/file)
+      var t = Math.min(MONSTERS.length - 1, Math.max(2, 1 + floor + rng.range(0, 2))), m = MONSTERS[t];
+      var st = { ac: m[1], hp: Math.max(4, m[2]), th: m[3], dmg: Math.max(2, Math.round(m[4] * dmgScale)), xp: m[5] };
+      file(roomPath + '/scroll.txt', 'A CHEST sits alone here, its lid invitingly ajar - loot for the taking?\n\n' +
+        'Wise delvers LOOK before they leap. Inspect it first:\n    ' + hi('stat chest') + '   or   ' + hi('file chest') + '\n' +
+        'Then, if you dare:  ' + hi('./chest') + '\n');
+      exe(roomPath + '/chest', monsterScript('Mimic', 'chest', st, rng.pick(GEMS), 0, 'mimic'));
+    }
+    function trickCipher(roomPath, floor, total) {                 // weakness base64-encoded (teaches base64 -d)
+      var word = rng.pick(['silence', 'sunlight', 'cold-iron', 'true-name', 'salt', 'daybreak']);
+      file(roomPath + '/cipher', btoa(word) + '\n');
+      file(roomPath + '/scroll.txt', 'An ENCRYPTED HORROR coils here. Its one weakness is written on the wall,\n' +
+        'but SCRAMBLED in the cipher\'s tongue.\n\nDecode it:  ' + hi('base64 -d cipher') + '\n' +
+        'Then speak the word:  ' + hi('./horror') + '\n');
+      exe(roomPath + '/horror', '#!/bin/bash\n' +
+        'echo "The Encrypted Horror rasps: \'Name what unmakes me, little spark.\'"\n' +
+        'echo -n "Your answer: "\nread ANS\n' +
+        'if [ "$ANS" = "' + word + '" ]; then\n' +
+        '  echo -e "' + hi('You speak it true - the horror unravels into static and is gone!') + '"\n' +
+        puzzleReward('(base64 -d: the decoding charm.)') +
+        '  rm -f "$0"\nelse\n' + puzzleSting('horror') + 'fi\n');
+    }
+    function trickSwarm(roomPath, floor, total) {                  // many files; clear with a glob/xargs
+      dir(roomPath + '/swarm');
+      var n = 5 + rng.range(0, 4);
+      for (var i = 0; i < n; i++) file(roomPath + '/swarm/gnat-' + (i + 1), 'a biting gnat\n');
+      file(roomPath + '/scroll.txt', 'A SWARM of biting gnats fills the room - far too many to swat one by one.\n\n' +
+        'Clear them ALL at once with a glob (or pipe the list to xargs):\n' +
+        '    ' + hi('rm swarm/*') + '   or   ' + hi('ls swarm | xargs -I{} rm swarm/{}') + '\n' +
+        '(In Spell Mastery the glob/pipe is bought - or  ' + hi('rm swarm/gnat-1') + '  them one by one.)\n' +
+        'Then seal the room:  ' + hi('./disperse') + '\n');
+      exe(roomPath + '/disperse', '#!/bin/bash\n' +
+        'if [ -n "$(ls swarm)" ]; then\n' +
+        '  echo "The swarm still boils around you. Clear them ALL first ( rm swarm/* )."\n' +
+        'else\n' +
+        '  echo -e "' + hi('With the last gnat gone, the swarm scatters to nothing!') + '"\n' +
+        puzzleReward('(one glob clears a whole swarm.)') +
+        '  rm -f "$0"\nfi\n');
+    }
+
     // ── R60: a crafting station - combine reagents in the crucible ──────────
     // The crucible + smelt stay in this dead-end, but the two reagents are NOT
     // here - they are SCATTERED in nearby chambers the player passed (iron-shard
@@ -774,7 +905,7 @@
         xp: Math.max(1, Math.round(m[5] * (mult || 1)))                     // R39: XP award on defeat
       };
       var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;       // null reward => a gold drop (R34)
-      var goldAmt = Math.round((5 + rng.range(0, 8 + tier)) * goldScale);   // R90: bigger, difficulty-scaled
+      var goldAmt = Math.round((12 + rng.range(0, 16 + tier * 2)) * goldScale);   // R90 + user 2026-06-13: bigger drops so shop gear is reachable
       var fname = slug(name);
       exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type));
     }
@@ -783,7 +914,7 @@
       exe(roomPath + '/' + color + '-potion', potionScript(color, potionMap[color]));
     }
     function addTreasure(roomPath, i) {
-      if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(Math.round(rng.range(10, 30 + i * 4) * goldScale))); }   // R34/R90: numeric gold
+      if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(Math.round(rng.range(25, 60 + i * 8) * goldScale))); }   // R34/R90 + 2026-06-13: bigger gold piles
       else { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript('a glittering ' + g, g)); }
     }
     function addWeapon(roomPath) { var w = rng.pick(WEAPONS); exe(roomPath + '/' + w.n, weaponScript(w)); }
@@ -854,6 +985,8 @@
       '  echo "On a black pedestal floats the Amulet of Bash, humming with power."\n' +
       '  echo "You take it. Deep in the stone, something vast stirs awake."\n' +
       '  export I="amulet,$I"\n' +
+      '  let AC=AC+2; export AC\n' +              // the amulet wards +2 AC while carried (recomputeAC keeps it)
+      '  echo -e "' + hi('The Amulet of Bash wards you: +2 AC (now $AC).') + '"\n' +
       '  echo\n' +
       '  echo "Now retrace your steps ( ' + hi('cd ..') + ' , again and again ) to the entrance"\n' +
       '  echo "and run  ' + hi('./stairs') + '  to climb out and win."\n' +
@@ -985,12 +1118,8 @@
   }
   function monsterScript(name, fname, st, reward, goldAmt, type) {
     var spoils = reward
-      ? 'if grep --quiet ' + reward + ' <<< "$I"; then\n' +
-        '  echo "You have already taken the ' + reward + '."\n' +
-        'else\n' +
-        '  echo "You loot ' + reward + ' from the ' + name + '."\n' +
-        '  export I="' + reward + ',$I"\n' +
-        'fi\n'
+      ? 'echo "You loot ' + reward + ' from the ' + name + '."\n' +   // dupes stack to sell (user 2026-06-13)
+        'export I="' + reward + ',$I"\n'
       : 'let GOLD=GOLD+' + goldAmt + '\n' +                       // R34: gold drop
         'export GOLD\n' +
         'echo "You loot ' + goldAmt + ' gold from the ' + name + '. (Total: $GOLD gp.)"\n';
@@ -1090,13 +1219,11 @@
       'bq-scroll ' + verb + '\n';               // (xp before the effect: passage teleports, changing the room)
   }
   function treasureScript(flavor, item) {
+    // user 2026-06-13: a duplicate is KEPT (stacked in the pack to sell), never
+    // refused-and-deleted - so finding a second ruby is loot, not a dead pickup.
     return '#!/bin/bash\n' +
-      'if grep --quiet ' + item + ' <<< "$I"; then\n' +
-      '  echo "Nothing of worth remains here."\n' +
-      'else\n' +
-      '  echo "You find ' + flavor + ' and pocket it."\n' +
-      '  export I="' + item + ',$I"\n' +
-      'fi\n' +
+      'echo "You find ' + flavor + ' and pocket it."\n' +
+      'export I="' + item + ',$I"\n' +
       'rm -f "$0"\n';                            // R35: collected loot leaves the room
   }
   // R34: a pile of gold adds to the running $GOLD total (a currency, not a chip).
@@ -1107,66 +1234,35 @@
       'echo "You scoop up ' + amount + ' gold. (Total: $GOLD gp.)"\n' +
       'rm -f "$0"\n';
   }
-  // R37: a found weapon goes in the pack AND auto-equips if your hands are
-  // empty; if you already wield one, you are asked whether to swap. The
-  // equipped slot (WEAPON/WDICE/WSIDES/WBONUS/WHIT) feeds the d20 damage roll.
-  function weaponScript(w) {
-    var nm = w.n.replace(/-/g, ' ');
-    var eq = 'bq-equip weapon ' + w.n + ' ' + w.d + ' ' + w.s + ' ' + w.b + ' ' + w.h;
+  // R37: a found weapon goes in the pack and ALWAYS asks equip-or-stow (user
+  // 2026-06-13: no more silent auto-equip - you choose every time). [Enter]/e
+  // equips, s stows; either way it stays in `$I` so `equip <name>` works later.
+  function pickupScript(name, findLine, eq, verb) {
+    // ALWAYS add to the pack (duplicates stack so you can sell the spare - user
+    // 2026-06-13) and ALWAYS ask equip-or-stow (no silent auto-equip).
+    var nm = name.replace(/-/g, ' ');
     return '#!/bin/bash\n' +
-      'if grep --quiet ",' + w.n + ',' + '" <<< ",$I,"; then\n' +   // whole-field match: "sword" must NOT match "short-sword"
-      '  echo "You already carry a ' + nm + '."\n' +
-      'else\n' +
-      '  echo "You find a well-balanced ' + nm + '  (' + w.d + 'd' + w.s + ' damage)."\n' +
-      '  export I="' + w.n + ',$I"\n' +
-      '  if [ -z "$WEAPON" ]; then\n' +
-      '    ' + eq + '\n' +
-      '  else\n' +
-      '    echo -n "You already wield the $WEAPON. Equip the ' + nm + ' instead? (y/n) "\n' +
-      '    read A\n' +
-      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + ' in your pack. (Wield it later:  equip ' + w.n + ')"; fi\n' +
-      '  fi\n' +
-      'fi\n' +
+      'echo "' + findLine + '"\n' +
+      'export I="' + name + ',$I"\n' +
+      'echo -ne "' + verb + ' the ' + nm + ' now, or stow it? (\\e[1;33m[Enter]\\e[0m=equip, \\e[1;33ms\\e[0m=stow): "\n' +
+      'read A\n' +
+      'case "$A" in\n' +
+      '  s|S|stow|store|n|N|no) echo "You stow the ' + nm + ' in your pack. (' + verb + ' it later:  ' + hi('equip ' + name) + ')" ;;\n' +
+      '  *) ' + eq + ' ;;\n' +       // [Enter] or e/y/anything-else = equip
+      'esac\n' +
       'rm -f "$0"\n';                            // R35
   }
-  // R38: armor and shields raise $AC. Auto-equips an empty slot, else prompts.
+  function weaponScript(w) {
+    return pickupScript(w.n, 'You find a well-balanced ' + w.n.replace(/-/g, ' ') + '  (' + w.d + 'd' + w.s + ' damage).',
+      'bq-equip weapon ' + w.n + ' ' + w.d + ' ' + w.s + ' ' + w.b + ' ' + w.h, 'Wield');
+  }
   function armorScript(a) {
-    var nm = a.n.replace(/-/g, ' ');
-    var eq = 'bq-equip armor ' + a.n + ' ' + a.ac;
-    return '#!/bin/bash\n' +
-      'if grep --quiet ",' + a.n + ',' + '" <<< ",$I,"; then\n' +   // whole-field match: "plate" must NOT match "half-plate"
-      '  echo "You already carry ' + nm + '."\n' +
-      'else\n' +
-      '  echo "You find a suit of ' + nm + '  (+' + a.ac + ' AC)."\n' +
-      '  export I="' + a.n + ',$I"\n' +
-      '  if [ -z "$ARMOR" ]; then\n' +
-      '    ' + eq + '\n' +
-      '  else\n' +
-      '    echo -n "You already wear the $ARMOR. Switch to the ' + nm + '? (y/n) "\n' +
-      '    read A\n' +
-      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '. (Wear it later:  equip ' + a.n + ')"; fi\n' +
-      '  fi\n' +
-      'fi\n' +
-      'rm -f "$0"\n';
+    return pickupScript(a.n, 'You find a suit of ' + a.n.replace(/-/g, ' ') + '  (+' + a.ac + ' AC).',
+      'bq-equip armor ' + a.n + ' ' + a.ac, 'Wear');
   }
   function shieldScript(s) {
-    var nm = s.n.replace(/-/g, ' ');
-    var eq = 'bq-equip shield ' + s.n + ' ' + s.ac;
-    return '#!/bin/bash\n' +
-      'if grep --quiet ",' + s.n + ',' + '" <<< ",$I,"; then\n' +   // whole-field match (comma-bounded)
-      '  echo "You already carry a ' + nm + '."\n' +
-      'else\n' +
-      '  echo "You find a ' + nm + '  (+' + s.ac + ' AC)."\n' +
-      '  export I="' + s.n + ',$I"\n' +
-      '  if [ -z "$SHIELD" ]; then\n' +
-      '    ' + eq + '\n' +
-      '  else\n' +
-      '    echo -n "You already bear the $SHIELD. Take up the ' + nm + ' instead? (y/n) "\n' +
-      '    read A\n' +
-      '    if [ "$A" = "y" ] || [ "$A" = "yes" ]; then ' + eq + '; else echo "You stow the ' + nm + '. (Bear it later:  equip ' + s.n + ')"; fi\n' +
-      '  fi\n' +
-      'fi\n' +
-      'rm -f "$0"\n';
+    return pickupScript(s.n, 'You find a ' + s.n.replace(/-/g, ' ') + '  (+' + s.ac + ' AC).',
+      'bq-equip shield ' + s.n + ' ' + s.ac, 'Bear');
   }
   // R30: a spellstone teaches one command (a "spell") when touched.
   function spellstoneScript(spell, floor) {
@@ -1510,7 +1606,14 @@
     //     real commands are the interpreter's builtins). NOTE: a /bin/bash file is
     //     safe - the interpreter resolves the $SHELL death-sentinel by NAME before
     //     ever touching the file (interpreter.js), so the game-over still fires.
-    function bins(d, s) { s.split(' ').forEach(function (n) { exe(d + '/' + n, ''); }); }
+    // user 2026-06-13: a TM "binary" must DO something. Each one delegates to the
+    // bare command of the same name, so /bin/grep, /usr/bin/sort, /sbin/ip, etc.
+    // actually run the real built-in/coreutil; a name with no implementation
+    // (python3, vim, gcc...) reports "command not found" - never a silent no-op.
+    // (The $SHELL death-sentinel is matched by the interpreter BEFORE file content,
+    // so a path-run /bin/bash still resets; the bare `bash` invoked here does not.)
+    function binStub(n) { return '#!/bin/bash\n' + n + ' "$@"\n'; }
+    function bins(d, s) { s.split(' ').forEach(function (n) { exe(d + '/' + n, binStub(n)); }); }
     bins('/bin', 'bash sh dash cat ls cp mv rm mkdir rmdir ln chmod chown chgrp echo pwd grep egrep sed gzip gunzip tar dd df du ps kill sleep date hostname dmesg sync stty mount umount touch true false');
     bins('/usr/bin', 'awk find sort uniq wc head tail cut tr tee xargs less more vi vim nano python3 perl ruby node gcc g++ make cmake git ssh scp sftp curl wget rsync man whoami id env printenv top htop free file stat base64 sha256sum md5sum diff patch zip unzip jq tmux apt dpkg pip3 systemctl journalctl crontab sudo su passwd getent locale clear history');
     bins('/sbin', 'init fsck mkfs swapon reboot shutdown halt poweroff ifconfig route ip iptables sysctl modprobe lsmod fdisk parted blkid');
@@ -1615,6 +1718,11 @@
     dirOwned(throneRoom, 'root', 0x1C0);
     fileOwned(throneRoom + '/scroll.txt', throneScroll(), 'root', 0x180);
     exeOwned(throneRoom + '/sudozar', sudozarScript(opts.dmgScale || 1), 'root', 0x1C0);
+    // user 2026-06-13: the dragon's HOARD - apex relics + a king's ransom - is
+    // WARDED while Sudozar lives (the `.dragon-ward` marker) and lies open only
+    // AFTER it is slain (its victory rm's the ward). Owned by root, mode 0700.
+    fileOwned(throneRoom + '/.dragon-ward', 'The hoard is warded by the living dragon.\n', 'root', 0x180);
+    exeOwned(throneRoom + '/hoard', hoardScript(), 'root', 0x1C0);
 
     var users = {}; for (var u in base.meta.users) users[u] = base.meta.users[u];
     users.root = rootpw;
@@ -1704,6 +1812,28 @@
   // The Red Dragon Sudozar - the R44 finale boss. Modelled on the R12 pit boss
   // (escalating RAGE), but its victory grants the Sword of Root and fires the
   // 'totality' ending. It owns /root, so you must be root to even reach it.
+  // user 2026-06-13: the dragon-hoard - apex TM relics + a huge gold payout. It
+  // WARDS itself (a flame-gout, -3 HP) while `.dragon-ward` exists, and only pays
+  // out once Sudozar is slain (its victory removes the ward).
+  function hoardScript() {
+    return '#!/bin/bash\n' +
+      'if [ -f .dragon-ward ]; then\n' +
+      '  echo "Sudozar coils over its hoard, alive and watchful - you will not lift a coin while it breathes."\n' +
+      '  echo -e "Slay it first:  \\e[1;33m./sudozar\\e[0m"\n' +
+      '  let HP=HP-3; export HP; echo "(A warning gout of flame catches you: -3 HP, now $HP.)"\n' +
+      '  if [ "$HP" -le 0 ]; then echo "The dragonfire takes you. The dark claims you..."; unset I; unset HP; $SHELL; fi\n' +
+      'else\n' +
+      '  echo -e "\\e[1;33mThe dragon-hoard lies open: a king\'s ransom in gold and three apex relics!\\e[0m"\n' +
+      '  let GOLD=GOLD+3000; export GOLD\n' +
+      '  export I="runesteel-greatsword,mithril-plate,aegis,$I"\n' +
+      '  bq-equip weapon runesteel-greatsword 5 6 3 2\n' +
+      '  bq-equip armor mithril-plate 10\n' +
+      '  bq-equip shield aegis 3\n' +
+      '  bq-xp 2000\n' +
+      '  echo "You take the Runesteel Greatsword, the Mithril Plate, and the Aegis, and rake up 3000 gold. (Total: $GOLD gp.)"\n' +
+      '  rm -f "$0"\n' +
+      'fi\n';
+  }
   function sudozarScript(dmgScale) {
     var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', BCY = '\\e[1;36m', BMA = '\\e[1;35m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
     var name = 'Sudozar', ac = 20, th = 9, dmg = Math.max(5, Math.round(6 * (dmgScale || 1))), hp = 140;
@@ -1739,6 +1869,8 @@
       '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + name + ' shudders, its scales going dark. The Lord of Permissions is overthrown.' + RST + '"\n    bq-xp 5000\n    rm -f "$HPF"\n' +
       '    if grep --quiet sword-of-root <<< "$I"; then :; else export I="sword-of-root,$I"; fi\n' +
       '    echo -e "' + YEL + 'You prise the  Sword of Root  free of its claw. The whole system answers to you now.' + RST + '"\n' +
+      '    rm -f .dragon-ward\n' +              // user 2026-06-13: the wards die with the dragon - its hoard lies open
+      '    echo -e "' + YEL + 'Its wards gutter out. The dragon-hoard lies open behind the throne ( ' + RST + '\\e[1;33m./hoard\\e[0m' + YEL + ' ).' + RST + '"\n' +
       corpse('carcass', 'Here lies the Red Dragon ' + name + ' (Lord of Permissions),\nundone upon its own throne. The Sword of Root has changed hands.') +
       '    rm -f sudozar\n    bq-victory totality\n    return\n  fi\n' +
       '  RAGE=$(( RAGE + 1 ))\n' +

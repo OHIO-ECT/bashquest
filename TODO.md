@@ -8,17 +8,12 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
 | R101 | DAILY CHALLENGE LEADERBOARD: persist a local best (time/score/floor) per daily seed and show it on the Daily Challenge. The pieces exist - `menu.dailySeed`, `game.winSummary`/`runStats`, deterministic gen - just add a `localStorage` board + a small panel. Cleared by Clear All Local Data. | S | - |
-| R97 | MORE THEME PACKS (content only, R81 infra done): Frostfell (ice caverns), Necropolis (Egyptian tomb), Clockwork City (steampunk) - each a new `generator.THEMES` entry (rooms/atmos/sense/host + 27-name `mon` roster + `endings`). 3 theme slots remain before a 4th theme bit is needed in the code. | S | - |
-| R102 | PER-THEME AMBIENT SOUND: a short entry cue per theme via the existing R70 `theme.playSound` Web-Audio engine (no asset files). Optional per-theme tint on combat tones. | S | - |
-| R99 | MONSTER-MECHANICS PACK (foes that TEACH a command, generated set-pieces like the R53 puzzles): fork-bomb (spawns a child foe each round until killed - urgency), zombie (revives unless finished with `kill -9`), mimic (a `chest` that fights back when run - `file`/`stat` to spot it), symlink-serpent (a hit teleports you via a symlink - `ln`/lstat), encrypted-horror (immune until you `base64 -d`/`rev` its weakness word), swarm (only an AoE clears it in one blow - pipe the room into `xargs`). The kill/ps ones lean on R84. USER-FLAGGED high value. | M | R84 |
-| R94 | "THE STACKS" THEME (library / infinite archive): the natural `grep`/`find` setting - shelves, indexes, card-catalogues. New `THEMES` entry PLUS optional theme-specific search puzzles. USER-FLAGGED high value. | M | - |
 | R100 | MUTATORS / ASCENSION MODIFIERS: opt-in New Quest toggles (Fog of War, No Shops, Glass Cannon, Double Foes, Permadeath-only) that ride the adventure code like mastery/respawn, for replay depth + scored challenge. USER-FLAGGED high value. | M | - |
-| R95 | DERELICT STARSHIP THEME (sci-fi): pairs with R85 (a FAILED life-support daemon to diagnose via `journalctl` and `systemctl restart`) and R82 (ssh between decks). New `THEMES` entry + a service-repair set-piece. | M | R85 |
-| R96 | THE CLOUD / DATACENTER THEME: a server-farm theme tying to the sibling hotrack app; ssh realms become other "racks". On-brand for ECT (computers talking to computers). | M | R82 |
-| R103 | SSH FETCH-QUESTS: a beacon room sends you to a named realm to retrieve a specific item, then `exit`/`logout` home to deliver it (uses R82's carry-across). Gives the ssh portals a purpose beyond exploration. | M | R82 |
+| R112 | MONSTER WEAPON/GEAR DROPS, magic-scaled (user 2026-06-13): monsters sometimes drop a weapon (or armor/shield) in their loot, and the MAGIC "plus" (`b`/`h` bonus) scales with the HP GAP between the foe and the player at kill time - a kill well above your weight class yields a more magical item. Needs a gear entry in the monster loot table (gen-time, deterministic pick) PLUS a runtime plus computed in the victory block from `$HP`/`$MAXHP` vs the foe's HP pool. Pairs with R110 magic items. | M | - |
+| R111 | BLACK-MARKET SHOP (user 2026-06-13): a second shop like the R41 one but planted at RANDOM location(s) - it may appear in several rooms, yet it is ALWAYS THE SAME SHOP (same stock, deterministic per delve, shared `session.blackMarket` state so buying in one removes it from all). Stocks the GOOD stuff: magic (premium-table) weapons/armor/shields, learnable spells, and magic items (R110 when it lands). A gold-sink for the richer loot economy. Reuse `builtins.gearB`/`fixedWares` with a premium + magic-items flag. | M | R110 |
 | R104 | BOSS RUSH MODE: fight the themed bosses (one per theme) back-to-back, no maze - a New Quest mode / menu entry. Showcases the R81 themed monsters + endings. | M | - |
 | R105 | FACULTY SCOREBOARD / EXPORT: extend the R23/R64 history + assignment download with a per-class leaderboard (times, scores, command coverage) the instructor can collect. | M | R64 |
-| R98 | THEME v2 VOICE: per-theme traps, loot names, and gate/trial/puzzle PROSE (currently those set-pieces read catacombs-flavoured in every theme). The deep-polish pass on R81. | L | - |
+| R98 | THEME v2 VOICE (continued): per-theme LOOT names and gate/trial/puzzle PROSE (v1 shipped THEMED TRAPS 2026-06-13; those set-pieces still read catacombs-flavoured in every theme). The deep-polish pass on R81. | L | - |
 | R106 | D20 ABILITY SCORES (D&D 3.5e / Pathfinder 1e style; reference https://www.d20pfsrd.com): six abilities **STR / DEX / CON / INT / WIS / CHA** (user listed "Will/Chr" -> Wisdom/Charisma), starting range **10-18**, on PCs AND monsters (and any challenge needing a check). Character creation offers **random roll OR point-buy**. Humans only for now (no race choices). Ability MODIFIERS feed the d20 combat math (replace/augment the flat ATK/AC). Add the appropriate **OGL / ORC license notice in the About box**. Foundation for R107/R108/R110. | L | - |
 | R107 | SAVING THROWS, 5e-STYLE: a save is a **d20 + the relevant ability modifier vs a DC** (ability-based), NOT the 3e three-save FORT / REF / WILL split. Used by traps (R59), potions, and monster effects. | M | R106 |
 | R108 | EXPAND THEMED MONSTER ROSTERS from the Pathfinder bestiary (https://www.d20pfsrd.com/bestiary; OGL / CLEAN-ROOM - reproduce stat ideas, never paste text): flesh out each theme's roster and **fill gaps in the level progression**; NOT a full import. Pairs with R106 (give monsters real ability scores / stat blocks). | L | R81, R106 |
@@ -95,6 +90,36 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Big content + economy batch (user 2026-06-13):
+  - R94/R95/R96/R97 SIX NEW THEMES (Stacks, Derelict starship, The Cloud,
+    Frostfell, Necropolis, Clockwork City) - each a full `generator.THEMES` entry
+    (rooms/atmos/sense/host + 27-name `mon` roster + amulet/boss/secret `endings`).
+    The theme codec field was WIDENED 3->4 bits (16 slots; still a 13-char themed
+    code - 58 bits fits the 12 data chars). New Quest Theme dropdown auto-lists them.
+  - R98 v1 THEMED TRAPS: `THEME_TRAPS` per theme (catacombs keeps the exact 3, so
+    its `rng.pick` is byte-identical). v2 (themed loot/puzzle prose) still open.
+  - R102 PER-THEME AMBIENT SOUND: a short entry cue per theme (`theme.playThemeCue`
+    via the R70 Web-Audio engine), played on a fresh load.
+  - R103 SSH FETCH-QUESTS: a `courier` at the home entrance (`bq-courier` +
+    `game.fetchQuestAct`) assigns a relic to fetch from a realm; the relic is laid
+    at the realm entrance, rides home in your pack (R82), and `./courier` pays gold
+    on delivery. The courier names the wayfarers' pass + `man ssh`.
+  - R99 v1 TRICK MONSTERS: an OPT-IN New Quest toggle (`tricks`, gated so OFF is
+    byte-identical) planting one of: mimic (a `chest` that fights - stat/file),
+    encrypted-horror (`base64 -d` the weakness), swarm (a glob/`xargs` clear).
+    fork-bomb / zombie(`kill -9`) / symlink-serpent are the planned R99 v2.
+  - Pickup overhaul: weapons/armor/shields ALWAYS prompt equip-or-stow (no silent
+    auto-equip); DUPLICATE pickups STACK in the pack to sell (no refuse-and-delete);
+    `equip`/`wield`/`wear`/`drink`/`sell` tab-complete from the pack ($I).
+  - Amulet of Bash now wards **+2 AC** while carried (`recomputeAC` + immediate on
+    pickup), and does NOT re-trigger a win once you are in Totality Mode.
+  - Totality polish: `/bin` etc. executables DELEGATE to the real command (so
+    `/bin/grep` works; unknown ones report "command not found") instead of being
+    silent no-ops. The Red Dragon's HOARD (apex relics + 3000 gold) is WARDED
+    (`.dragon-ward`) until Sudozar is slain, then lies open (`./hoard`).
+  - Loot economy: monster gold (`12 + rng.range(0,16+tier*2)`) and treasure gold
+    (`rng.range(25,60+i*8)`) drops raised; gem sell-values up ~1.5x - so shop gear
+    is actually reachable.
 - Theme content + trap fairness (user 2026-06-13):
   - TRAP fairness: the first trap tick is now a GRACE warning (no damage) and the
     per-tick bite is CAPPED at ~ceil(MAXHP*0.25) (min 2), tick interval 5s->6s, so
