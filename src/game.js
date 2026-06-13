@@ -274,7 +274,7 @@
   function afflict(kind, ticks, dmg, opts) {
     opts = opts || {};
     clearAffliction(kind);
-    var a = { left: ticks, dmg: dmg, room: opts.room || null, label: opts.label || kind, trap: opts.trap || null };
+    var a = { left: ticks, dmg: dmg, room: opts.room || null, label: opts.label || kind, trap: opts.trap || null, grace: !!opts.grace };
     a.timer = setInterval(function () { tickAffliction(kind); }, opts.everyMs || 4000);
     afflictions[kind] = a;
   }
@@ -300,10 +300,22 @@
         }
       }
     }
+    // R59 fairness: the FIRST tick is a GRACE warning (no damage), giving time to
+    // read + disarm/flee before any harm; damage starts on the next tick.
+    if (a.grace) {
+      a.grace = false;
+      if (NS.terminal) NS.terminal.write('\x1b[1;33mThe ' + (a.trap ? a.trap.file : a.label.toLowerCase()) + ' tenses to strike - disarm it (' + cmd('rm ' + (a.trap ? a.trap.file : '')) + ') or flee NOW.\x1b[0m\n');
+      return;
+    }
     var hp = parseInt(e.HP, 10);
     if (isNaN(hp)) { clearAffliction(kind); return; }
-    e.HP = String(hp - a.dmg);
-    if (NS.terminal) NS.terminal.write('\x1b[1;31m' + a.label + '!\x1b[0m\x1b[2m  -' + a.dmg + ' HP  (now ' + Math.max(0, hp - a.dmg) + ')\x1b[0m\n');
+    // R59 fairness: cap a trap's per-tick bite so no single tick can one-shot a
+    // low-HP delver - at most ~a quarter of MAXHP (>= 2), so you always get
+    // several ticks (and the grace tick) to react. Poison keeps its flat dmg.
+    var dmg = a.dmg;
+    if (a.trap) { var mx = parseInt(e.MAXHP, 10) || 10; dmg = Math.min(dmg, Math.max(2, Math.ceil(mx * 0.25))); }
+    e.HP = String(hp - dmg);
+    if (NS.terminal) NS.terminal.write('\x1b[1;31m' + a.label + '!\x1b[0m\x1b[2m  -' + dmg + ' HP  (now ' + Math.max(0, hp - dmg) + ')\x1b[0m\n');
     NS.state.emit();                                                // god mode clamps here
     if ((parseInt(e.HP, 10) || 0) <= 0) {
       clearAfflictions();
@@ -397,9 +409,9 @@
     if (S.disarmedTraps[path] || afflictions.trap) return;
     var write = (ctx && ctx.io) ? function (s) { ctx.io.write(s); } : (NS.terminal ? NS.terminal.write : null);
     if (!write) return;
-    write('\n\x1b[1;31mA TRAP! A ' + t.file + ' arms itself as you enter - it will wound you every few seconds while you stand here.\x1b[0m\n');
-    write('\x1b[2mDisarm it - ' + '\x1b[0m' + cmd('rm ' + t.file) + '\x1b[2m  or  \x1b[0m' + cmd('chmod -x ' + t.file) + '\x1b[2m - or flee back the way you came.\x1b[0m\n');
-    afflict('trap', 9999, t.dmg, { room: path, label: t.label, everyMs: 5000, trap: t });
+    write('\n\x1b[1;31mA TRAP! A ' + t.file + ' arms itself as you enter.\x1b[0m \x1b[2mYou have a moment before it strikes.\x1b[0m\n');
+    write('\x1b[2mDisarm it - ' + '\x1b[0m' + cmd('rm ' + t.file) + '\x1b[2m  or  \x1b[0m' + cmd('chmod -x ' + t.file) + '\x1b[2m - or flee back the way you came (' + '\x1b[0m' + cmd('cd ..') + '\x1b[2m).\x1b[0m\n');
+    afflict('trap', 9999, t.dmg, { room: path, label: t.label, everyMs: 6000, grace: true, trap: t });
   }
   // R58: the bq-scroll effects.
   function castScroll(kind, ctx) {
@@ -1331,6 +1343,7 @@
     inRealm: function () { return !!current.realm; },
     deathMode: function () { return current.deathMode || 'classic'; },              // death rules
     afflict: afflict, clearAfflictions: clearAfflictions, cureAffliction: clearAffliction, afflictionList: afflictionList,   // R58/R59
+    tickAffliction: tickAffliction,   // test hook: drive one affliction tick deterministically
     respawnTick: respawnTick, respawnInfo: respawnInfo,                              // R89: random/respawning monsters
     refreshLlAlias: refreshLlAlias,                                                  // keep `ll` -a-aware when ls:a is bought
     castScroll: castScroll,                                                          // R58

@@ -7,7 +7,18 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| - | (Remaining backlog cleared - R81/R82/R84 shipped 2026-06-12. New ideas go here.) | - | - |
+| R101 | DAILY CHALLENGE LEADERBOARD: persist a local best (time/score/floor) per daily seed and show it on the Daily Challenge. The pieces exist - `menu.dailySeed`, `game.winSummary`/`runStats`, deterministic gen - just add a `localStorage` board + a small panel. Cleared by Clear All Local Data. | S | - |
+| R97 | MORE THEME PACKS (content only, R81 infra done): Frostfell (ice caverns), Necropolis (Egyptian tomb), Clockwork City (steampunk) - each a new `generator.THEMES` entry (rooms/atmos/sense/host + 27-name `mon` roster + `endings`). 3 theme slots remain before a 4th theme bit is needed in the code. | S | - |
+| R102 | PER-THEME AMBIENT SOUND: a short entry cue per theme via the existing R70 `theme.playSound` Web-Audio engine (no asset files). Optional per-theme tint on combat tones. | S | - |
+| R99 | MONSTER-MECHANICS PACK (foes that TEACH a command, generated set-pieces like the R53 puzzles): fork-bomb (spawns a child foe each round until killed - urgency), zombie (revives unless finished with `kill -9`), mimic (a `chest` that fights back when run - `file`/`stat` to spot it), symlink-serpent (a hit teleports you via a symlink - `ln`/lstat), encrypted-horror (immune until you `base64 -d`/`rev` its weakness word), swarm (only an AoE clears it in one blow - pipe the room into `xargs`). The kill/ps ones lean on R84. USER-FLAGGED high value. | M | R84 |
+| R94 | "THE STACKS" THEME (library / infinite archive): the natural `grep`/`find` setting - shelves, indexes, card-catalogues. New `THEMES` entry PLUS optional theme-specific search puzzles. USER-FLAGGED high value. | M | - |
+| R100 | MUTATORS / ASCENSION MODIFIERS: opt-in New Quest toggles (Fog of War, No Shops, Glass Cannon, Double Foes, Permadeath-only) that ride the adventure code like mastery/respawn, for replay depth + scored challenge. USER-FLAGGED high value. | M | - |
+| R95 | DERELICT STARSHIP THEME (sci-fi): pairs with R85 (a FAILED life-support daemon to diagnose via `journalctl` and `systemctl restart`) and R82 (ssh between decks). New `THEMES` entry + a service-repair set-piece. | M | R85 |
+| R96 | THE CLOUD / DATACENTER THEME: a server-farm theme tying to the sibling hotrack app; ssh realms become other "racks". On-brand for ECT (computers talking to computers). | M | R82 |
+| R103 | SSH FETCH-QUESTS: a beacon room sends you to a named realm to retrieve a specific item, then `exit`/`logout` home to deliver it (uses R82's carry-across). Gives the ssh portals a purpose beyond exploration. | M | R82 |
+| R104 | BOSS RUSH MODE: fight the themed bosses (one per theme) back-to-back, no maze - a New Quest mode / menu entry. Showcases the R81 themed monsters + endings. | M | - |
+| R105 | FACULTY SCOREBOARD / EXPORT: extend the R23/R64 history + assignment download with a per-class leaderboard (times, scores, command coverage) the instructor can collect. | M | R64 |
+| R98 | THEME v2 VOICE: per-theme traps, loot names, and gate/trial/puzzle PROSE (currently those set-pieces read catacombs-flavoured in every theme). The deep-polish pass on R81. | L | - |
 
 ## Deferred (intentionally not now)
 
@@ -79,6 +90,16 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Theme content + trap fairness (user 2026-06-13):
+  - TRAP fairness: the first trap tick is now a GRACE warning (no damage) and the
+    per-tick bite is CAPPED at ~ceil(MAXHP*0.25) (min 2), tick interval 5s->6s, so
+    a low-HP delver is never one-shot before they can read + react.
+  - THEME-SPECIFIC MONSTERS: each non-catacombs theme has a full 27-name roster
+    (`THEMES[t].mon`, difficulty-ordered) used by `monName`; the Bestiary still
+    groups by the unchanged canonical `type` (e.g. "Brimstone-Hob (hobgoblin)").
+  - THEME-SPECIFIC ENDINGS: each theme carries an `endings` map
+    (amulet/boss/secret -> title/grats/text); `menu.winHtml` reskins the win prose
+    per theme (catacombs/Totality use the generic ENDINGS).
 - R84 SYSTEM-INFO SIMULATION (coreutils.js, STANDALONE faked /proc + process
   table): a lazily-seeded `session.procs` (with a CPU/mem hog at PID 666) drives
   `ps` (`aux` = all / bare = yours), `top` (sorted snapshot), `kill` (`-9`; PID 1

@@ -354,7 +354,11 @@
       '</div>' + badgesHtml;
   }
   function winHtml(ending, code, badgeList) {
-    var info = ENDINGS[ending] || ENDINGS.amulet;
+    // R81: a themed dungeon reskins the ending prose (title/grats/text); Totality
+    // and catacombs fall through to the generic ENDINGS. (Totality's theme is 0,
+    // which has no `endings`, so its 'totality' ending always uses the generic.)
+    var theme = (NS.generator && NS.generator.THEMES && NS.game && NS.game.theme) ? NS.generator.THEMES[NS.game.theme()] : null;
+    var info = (theme && theme.endings && theme.endings[ending]) || ENDINGS[ending] || ENDINGS.amulet;
     // R44: every win offers continuing into Totality Mode - unless already there.
     var inTM = !!(NS.game && NS.game.isTotality && NS.game.isTotality());
     var tmBtn = inTM ? '' : '<button class="bq-tm-btn" data-act="enter-totality">Enter Totality Mode</button> ';

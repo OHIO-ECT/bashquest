@@ -131,34 +131,56 @@
       rooms: ['glade', 'thicket', 'hollow', 'dell', 'copse', 'bower', 'grove', 'briar', 'fen', 'glen', 'covert', 'spinney', 'holt', 'dingle', 'weald', 'clearing', 'brake', 'fernway', 'root-cellar', 'mossbank'],
       atmos: ['dappled with green light', 'thick with pollen', 'woven through with roots', 'humming with bees', 'carpeted in soft moss', 'tangled with bramble', 'fragrant with loam', 'overgrown and wild', 'veiled in spore-mist', 'warm with summer rot'],
       sense: ['A bird calls, then falls silent.', 'Something rustles in the undergrowth.', 'The air is sweet with sap.', 'Leaves whisper overhead.', 'A twig snaps somewhere close.', 'Sunlight needles through the canopy.', 'Far off, a stag bellows.'],
-      monPrefix: ['Bramble', 'Thornback', 'Hollow', 'Briarborn', 'Mossback', 'Fenwild', 'Rotbark', 'Nettle', 'Antlered', 'Hoarfrost', 'Bracken', 'Gloomroot', 'Hexbloom', 'Sapthorn', 'Oldgrowth', 'Greenwarden'],
+      mon: ['Forest Sprite', 'Thorn-Moth', 'Briar-Hen', 'Grass-Adder', 'Bramble-Hob', 'Frostfern Lurker', 'Gnarl-Orc', 'Rotwood Husk', 'Vine-Adder', 'Hollow Pixie', 'Antler-Centaur', 'Bracken-Stag', 'Bog-Lurker', 'Wood Dryad', 'Elder Treant', 'Hoarfrost Elk', 'Greenmantle Wraith', 'Maw-Blossom', 'Mimic-Stump', 'Moss-Phantom', 'Moss-Giant', 'White Hart', 'Gorgon-Vine', 'Sap-Drinker', 'Storm-Griffon', 'Tanglehorn Wyrm', 'Heartwood Dragon'],
+      endings: {
+        amulet: { title: 'Out of the Greenwood', grats: 'CONGRATULATIONS!', text: 'You bore the Amulet of Bash up through root and thorn and back into the sun. The wild wood keeps its other secrets - but not this one.' },
+        boss: { title: 'The Wild Hunt Broken', grats: 'VICTORY!', text: 'You met the beast in its own thicket and laid it low. The greenwood quiets; even the brambles draw back to let you pass.' },
+        secret: { title: "The Grove's Blessing", grats: 'COMMUNION.', text: 'You found the hidden grove and laid down your blade. The wood took your measure and named you friend - an ending few delvers ever earn.' }
+      },
       blurb: 'a sunken wood where the ruins have gone to root and thorn' },
     { key: 'fey', name: 'Fey Wilds', host: 'glamoure',
       rooms: ['ringfort', 'glamour', 'mirrorpool', 'mound', 'wisp-walk', 'moonglade', 'thornring', 'hush', 'dreamfen', 'gossamer', 'starwell', 'foxglove', 'silvermere', 'twilight', 'nevergreen', 'lullaby', 'will-o-way', 'dewfall', 'faewarren', 'mothlight'],
       atmos: ['lit by no moon yet glowing', 'sweet and wrong-smelling', 'humming a tune you half-know', 'hung with cobweb-silver', 'too quiet by half', 'shimmering at the edges', 'cool and dream-thick', 'scattered with toadstool rings', 'bright with cold faerie-fire', 'folded oddly in on itself'],
       sense: ['A bell rings with no bell to ring it.', 'Something laughs, small and silver.', 'The air tastes of honey and iron.', 'Lights drift past at the corner of your eye.', 'A voice almost says your name.', 'Petals fall upward.', 'Time feels loose here.'],
-      monPrefix: ['Glamour', 'Wisp', 'Thorn', 'Moonlit', 'Gossamer', 'Dreaming', 'Hush', 'Silvertongue', 'Nevermore', 'Foxglove', 'Mothwing', 'Starlit', 'Twilight', 'Faewrought', 'Glimmer', 'Coldlight'],
+      mon: ['Pixie', 'Glow-Moth', 'Will-o-Wisp', 'Glass-Adder', 'Bogle', 'Frost-Sprite', 'Redcap', 'Hollow-One', 'Mirror-Snake', 'Leprechaun King', 'Pooka', 'Kelpie', 'Mire-Drinker', 'Moon-Nymph', 'Oak Dryad', 'Snow-Fae', 'Gossamer Wraith', 'Lure-Blossom', 'Changeling', 'Hush-Phantom', 'Troll Knight', 'Unseelie Hart', 'Gorgon-Maiden', 'Glamour-Lich', 'Star-Griffon', 'Tithe-Wyrm', 'the Erlking'],
+      endings: {
+        amulet: { title: 'Back Through the Ring', grats: 'CONGRATULATIONS!', text: 'You carried the Amulet of Bash out of the glamour before the fae could keep you. Mortals who leave the wilds with their prize - and their names - are rarer than you know.' },
+        boss: { title: 'The Bargain Won', grats: 'VICTORY!', text: 'You faced the lord of the revel on its own dancing-ground and did not blink. The court bows; the way out opens like a door that was always there.' },
+        secret: { title: 'The True Name', grats: 'ENLIGHTENMENT.', text: 'You found what the fae hide best and spoke no wish at all. To want nothing in the wilds is the one move they cannot counter. A secret ending.' }
+      },
       blurb: 'a glamoured otherworld where nothing is quite what it seems' },
     { key: 'gothic', name: 'Ravenmoor', host: 'ravenmoor',
       rooms: ['chancel', 'crypt', 'belfry', 'sacristy', 'mausoleum', 'cloister', 'nave', 'charnel', 'reliquary', 'vault', 'gallery', 'oratory', 'undercroft', 'rookery', 'sepulchre', 'transept', 'lychgate', 'ossuary', 'cellar', 'garret'],
       atmos: ['draped in moth-eaten velvet', 'cold and candle-lit', 'reeking of grave-lilies', 'hung with cobwebbed portraits', 'silent but for dripping wax', 'thick with funeral incense', 'lined with cracked marble', 'shuttered against the moon', 'furred with grey dust', 'echoing with old hymns'],
       sense: ['A clock ticks somewhere unseen.', 'A raven croaks beyond the glass.', 'The air is cold as a coffin.', 'A portrait\'s eyes seem to follow.', 'Wax drips and hisses.', 'A floorboard groans overhead.', 'Wind moans in the chimney.'],
-      monPrefix: ['Pallid', 'Grave', 'Sanguine', 'Mourning', 'Cobweb', 'Crimson', 'Hollow', 'Wretched', 'Funeral', 'Moonpale', 'Ashen', 'Sepulchral', 'Raven', 'Withered', 'Nightshade', 'Dread'],
+      mon: ['Crypt-Bat', 'Grave-Moth', 'Carrion-Crow', 'Coffin-Adder', 'Grave-Hob', 'Hoarfrost Wight', 'Ghoul', 'Risen Corpse', 'Tomb-Cobra', 'Imp-Sexton', 'Hooded Rider', 'Nightmare', 'Blood-Leech', 'Pale Bride', 'Gallows Treant', 'Snow-Revenant', 'Mourning Wraith', 'Strangle-Lily', 'Lurking Mimic', 'Cloister Phantom', 'Crypt-Troll', 'Pale Hart', 'Stone-Gaze Medusa', 'the Count', 'Belfry Griffon', 'Jabbering Horror', 'the Crimson Lord'],
+      endings: {
+        amulet: { title: 'Dawn Over Ravenmoor', grats: 'CONGRATULATIONS!', text: 'You climbed out of the crypts with the Amulet of Bash as the first grey light touched the moor. Whatever watched from the portraits, it watches an empty stair now.' },
+        boss: { title: 'The Master Laid to Rest', grats: 'VICTORY!', text: 'You cornered the thing in its own black chapel and ended its long hunger. Ravenmoor exhales; the clocks, for once, agree on the hour.' },
+        secret: { title: 'The Unlit Candle', grats: 'ABSOLUTION.', text: 'You found the shrine behind the shrine and made no prayer for yourself. Some are saved by the sword; you, by mercy withheld and given. Rarely seen.' }
+      },
       blurb: 'a moonlit estate of crypts, belfries, and patient hungers' },
     { key: 'hellscape', name: 'Perdition', host: 'perdition',
       rooms: ['forge', 'pit', 'brimstone', 'ashfall', 'cinderhall', 'slagway', 'embergate', 'furnace', 'crucible', 'magma-vent', 'scoria', 'firebreak', 'cauldron', 'sulphur-fen', 'charpit', 'gehenna', 'flue', 'clinker', 'pyre', 'smeltway'],
       atmos: ['glowing with banked coals', 'choked with sulphur-smoke', 'roaring with distant flame', 'paved in cracked obsidian', 'shimmering with heat-haze', 'raining soft grey ash', 'hot enough to blister', 'lit blood-red from below', 'reeking of brimstone', 'streaked with cooling slag'],
       sense: ['Something vast shifts in the magma.', 'Cinders sting your eyes.', 'The air sears your lungs.', 'A chain rattles in the smoke.', 'Rock cracks with the heat.', 'A whip-crack echoes far below.', 'The floor is hot underfoot.'],
-      monPrefix: ['Cinder', 'Brimstone', 'Ashen', 'Molten', 'Sulphur', 'Emberforged', 'Slag', 'Charred', 'Infernal', 'Pyre', 'Scorched', 'Magma', 'Hellforged', 'Cauterized', 'Soot', 'Damned'],
+      mon: ['Cinder-Imp', 'Ash-Moth', 'Soot-Vulture', 'Slag-Adder', 'Brimstone-Hob', 'Frost-Damned', 'Hell-Orc', 'Burnt Husk', 'Magma-Serpent', 'Pyre-Imp', 'Ash-Centaur', 'Cinder-Steed', 'Lava-Leech', 'Ember-Nymph', 'Charwood Treant', 'Frost-in-Hell', 'Smoke-Wraith', 'Maw-of-Coals', 'Slag-Mimic', 'Cinder-Phantom', 'Forge-Troll', 'Nightmare Steed', 'Cinder-Gorgon', 'Soul-Drinker', 'Brimstone Griffon', 'Gibbering Pyre', 'the Balefire Dragon'],
+      endings: {
+        amulet: { title: 'Out of the Fire', grats: 'CONGRATULATIONS!', text: 'You hauled the Amulet of Bash up out of the pit while the brimstone roared at your heels. The forge keeps everything it takes - but it did not keep you.' },
+        boss: { title: 'The Forge Goes Cold', grats: 'VICTORY!', text: 'You stood in the heat and broke the thing that ruled it. For the first time in an age, Perdition is quiet, and the embers begin, at last, to cool.' },
+        secret: { title: 'The Quenched Flame', grats: 'TEMPERANCE.', text: 'You found the still place at the heart of the fire and let your weapon cool. To walk out of Hell having taken nothing of its rage - that is the rarest ending of all.' }
+      },
       blurb: 'a forge-pit of brimstone, slag, and things that will not cool' }
   ];
   function titleType(t) { return String(t).split(/[\s-]+/).map(cap).join(' '); }
   // The fun-name for monster tier `i` under the active theme: theme 0 keeps the
-  // hand-authored bash name; others compose <themePrefix> <Creature-from-type>.
+  // hand-authored bash name; a theme with a full `mon` roster uses its themed
+  // name (difficulty-ordered to match the tier); the Bestiary still groups by the
+  // unchanged canonical `type` (MONSTERS[i][6]). `i % len` is a safety for short rosters.
   function monName(theme, i) {
     var m = MONSTERS[i];
-    if (!theme || !theme.monPrefix) return m[0];
-    return theme.monPrefix[i % theme.monPrefix.length] + ' ' + titleType(m[6]);
+    if (theme && theme.mon && theme.mon.length) return theme.mon[i % theme.mon.length];
+    return m[0];
   }
   function themeAt(idx) { return THEMES[(idx | 0)] || THEMES[0]; }
   // The theme in force for THIS generate() pass. Module-scoped so the module-level

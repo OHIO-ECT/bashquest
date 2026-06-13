@@ -1335,6 +1335,18 @@
       NS.game.onEnter(trapRoom, tCtx);
       check('r59-trap-disarmed-quiet', tOut.indexOf('A TRAP!') < 0 && !NS.game.afflictionList().length);
     } else { check('r59-trap-arms', false); check('r59-trap-disarmed-quiet', false); }
+    // R59 fairness: the FIRST trap tick is a GRACE (no damage), and the per-tick
+    // bite is CAPPED at ~a quarter of MAXHP so a low-HP delver is never one-shot.
+    NS.game.clearAfflictions();
+    var troom = S.session.cwd;
+    V.writeFile(troom + '/testsnare', '#!/bin/bash\necho ow\n', { exec: true });
+    S.session.env.HP = '20'; S.session.env.MAXHP = '20';
+    NS.game.afflict('trap', 9999, 99, { room: troom, label: 'Snare', everyMs: 999999, grace: true, trap: { file: 'testsnare', label: 'Snare' } });
+    NS.game.tickAffliction('trap');                                            // tick 1 = grace, no damage
+    check('r59-trap-grace', S.hp() === 20);
+    NS.game.tickAffliction('trap');                                            // tick 2 = capped bite (99 -> ceil(20*0.25)=5)
+    check('r59-trap-cap', S.hp() === 15);
+    NS.game.clearAfflictions(); S.session.disarmedTraps = {};
 
     // R53: a command-puzzle is guaranteed per delve; play the chmod one through.
     var g53 = null, sd53 = 0;
@@ -1614,10 +1626,18 @@
     var roomsG = NS.generator.generate(5, { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1, lootScale: 1, branch: 0.3, gameMode: 'guru', theme: 1 })
       .entries.filter(function (e) { return e.type === 'dir'; }).map(function (e) { return e.path.split('/').pop(); });
     check('r81-themed-rooms', roomsG.some(function (n) { return NS.generator.THEMES[1].rooms.indexOf(n) >= 0; }));
-    // a themed monster keeps its canonical TYPE (bestiary groups), gets a themed name
+    // theme-specific MONSTERS: each non-catacombs theme has a full 27-name roster
+    // (difficulty-ordered), and generated foes use the themed name (catacombs keeps base)
+    check('theme-monster-rosters', NS.generator.THEMES[1].mon.length === 27 && NS.generator.THEMES[4].mon[26] === 'the Balefire Dragon' &&
+      !NS.generator.THEMES[0].mon);   // catacombs has no override
     var monG = NS.generator.generate(5, { preset: 'normal', depth: 7, dmgScale: 1, encScale: 1.6, lootScale: 1, branch: 0.3, gameMode: 'guru', theme: 4 })
       .entries.filter(function (e) { return /bq-seen/.test(e.content || ''); });
-    check('r81-themed-monster', monG.length > 0 && monG.some(function (e) { return /bq-seen/.test(e.content); }));
+    var perdMon = NS.generator.THEMES[4].mon;
+    check('r81-themed-monster', monG.length > 0 && monG.some(function (e) { return perdMon.some(function (n) { return e.content.indexOf('"' + n + '"') >= 0; }); }));
+    // theme-specific ENDINGS: each theme reskins amulet/boss/secret win prose
+    check('theme-endings', NS.generator.THEMES[1].endings.amulet.title === 'Out of the Greenwood' &&
+      NS.generator.THEMES[3].endings.secret.grats === 'ABSOLUTION.' && NS.generator.THEMES[4].endings.boss.title === 'The Forge Goes Cold' &&
+      !NS.generator.THEMES[0].endings);   // catacombs uses the generic ENDINGS
     // the themed code round-trips through Save/Load back to the same theme
     NS.game.newRandom({ seed: 5, preset: 'normal', theme: 2 }); await delay(20);   // fey
     check('r81-code-themed', (NS.game.code() || '').replace(/-/g, '').length === 13 && NS.game.theme() === 2);

@@ -650,7 +650,12 @@ menu main`.
     (`game.cureAffliction('poison')` - never the trap). TRAPS (R59): the
     generator stamps `meta.trapOf[room] = {file,dmg,label}` and plants the
     mechanism file (exec; running it bites); `game.onEnter` -> `checkTrap` arms
-    a room-bound affliction (5s ticks) that checks the VFS each tick - the trap
+    a room-bound affliction (**6s ticks, with a GRACE first tick that does NO
+    damage** and re-states the disarm - user 2026-06-13, "by the time I read the
+    message I'm dying") that checks the VFS each tick. **Per-tick damage is CAPPED
+    at ~ceil(MAXHP*0.25) (min 2)** in `tickAffliction` so a deep/extreme trap can
+    never one-shot a low-HP delver (you always get the grace tick + several bites
+    to react); poison keeps its flat dmg. The trap
     dies when the file is `rm`'d or `chmod -x`'d (sets `session.disarmedTraps`),
     and leaving the room silences it (it re-arms on re-entry). Ticks write
     straight to the terminal; HP <= 0 (after the god-mode clamp in emit) calls
@@ -871,12 +876,17 @@ menu main`.
   atmosphere/sense never shift the maze; themes 1+ have shorter `rooms` arrays so
   their `rng.shuffle(rooms)` gives them their OWN deterministic maze (cross-theme
   same-seed mazes differ - acceptable; same code = same theme = same maze).
-  Monster names: theme 0 keeps the hand-authored bash name; others compose
-  `monPrefix[tier % len] + ' ' + titleType(type)` (the Bestiary still groups by
-  the unchanged `type`). v1 themes rooms/atmos/sense/hostname/entrance-blurb +
-  monster prefixes; per-theme floor/gate/trial/puzzle prose is v2. The theme rides
-  the code + Save/Load; `meta.host` -> `env.HOSTNAME` (prompt/who/uname) in
-  `afterLoad`; New Quest has a **Theme** dropdown (built from `THEMES`).
+  Monster names: theme 0 keeps the hand-authored bash name; each other theme has a
+  full **27-name `mon` roster** (difficulty-ordered to match the MONSTERS tiers),
+  used by `monName(theme, i)`; the Bestiary still groups by the unchanged `type`
+  (so e.g. "Brimstone-Hob (hobgoblin)"). The hand-authored warden/archer/trial
+  foes keep their fixed names (theme-neutral). **Theme-specific ENDINGS** (user
+  2026-06-13): each non-catacombs theme carries an `endings` map
+  (amulet/boss/secret -> {title, grats, text}); `menu.winHtml` looks up
+  `THEMES[theme].endings[ending]` first, else the generic `ENDINGS`. Totality's
+  theme is 0 (no override), so its `totality` ending is always the generic one.
+  The theme rides the code + Save/Load; `meta.host` -> `env.HOSTNAME` (prompt/who/
+  uname) in `afterLoad`; New Quest has a **Theme** dropdown (built from `THEMES`).
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
   (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play
