@@ -32,6 +32,12 @@
       // backpack, so $I stays empty and the death-reset still clears cleanly).
       WEAPON: 'dagger', WDICE: '1', WSIDES: '6', WBONUS: '1', WHIT: '0',
       ARMOR:  'leather', AARM: '2',
+      // R106: D20 ability scores. Default ALL 10 (every modifier +0) so a plain
+      // boot / code-entry / programmatic delve is combat byte-identical to before;
+      // a New Quest character-creation choice (random roll or point-buy) raises
+      // them and game.applyAbilities folds the modifiers into to-hit/AC/HP/damage.
+      STR: '10', DEX: '10', CON: '10', INT: '10', WIS: '10', CHA: '10',
+      DMGBON: '0',            // R106: STR modifier added to melee damage (0 at base)
       XP:     '0',             // R39: experience; a level-up curve (R49c) raises stats
       LVL:    '1',             // R39: character level (max 99)
       IFS:    ' \t\n'
@@ -73,6 +79,8 @@
     disarmedTraps: {},   // R59: trap rooms already disarmed this run (path -> true)
     assignment: null,    // R64: active faculty assignment {title, req[]} - SURVIVES death
     deeds: {},           // R73: feat/puzzle accomplishments this delve (puzzle/forge/trap/relay/trial/win) - SURVIVES death like the assignment
+    slots: {},           // R109: the 12 Pathfinder body slots (belt/body/.../ring1/ring2/shoulders -> item name); seeded per delve by game.afterLoad
+    blackMarketBought: {},   // R111: curios already bought at a black market this delve (shared across market rooms)
     listeners: []
   };
 
@@ -94,6 +102,8 @@
     session.dangerFloor = 0;        // R55: under-prepared warnings, fresh each delve
     session.tutorial = null;        // R67: not in a tutorial after a reset
     session.disarmedTraps = {};     // R59: the reseed restores trap files, so traps re-arm
+    session.slots = {};             // R109: body slots, re-seeded per delve by game.afterLoad
+    session.blackMarketBought = {}; // R111: black-market purchases, fresh each delve
     // NOTE: session.assignment is deliberately NOT cleared here (R64) - a death
     // mid-assignment keeps the assignment; game.newRandom/startStarter clear it.
     session.bestiary = {};          // R32: foes met, fresh each delve

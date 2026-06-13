@@ -86,8 +86,9 @@
   // `unset I` fires) the LAST healthy moment is already in hand.
   function snapVitals() {
     var S = NS.state.session, e = S.env, env = {};
-    ['I', 'GOLD', 'XP', 'LVL', 'ATK', 'MAXHP', 'AC', 'WEAPON', 'WDICE', 'WSIDES', 'WBONUS', 'WHIT', 'ARMOR', 'AARM', 'SHIELD', 'ASHD'].forEach(function (k) { env[k] = e[k] != null ? e[k] : ''; });
-    lastVitals = { env: env, spells: cloneMap(S.spells || {}), potions: cloneMap(S.potions || {}), feats: cloneMap(S.feats || {}), heightenings: cloneMap(S.heightenings || {}), groups: cloneMap(S.groups || {}), sudoer: !!S.sudoer };
+    ['I', 'GOLD', 'XP', 'LVL', 'ATK', 'MAXHP', 'AC', 'WEAPON', 'WDICE', 'WSIDES', 'WBONUS', 'WHIT', 'ARMOR', 'AARM', 'SHIELD', 'ASHD',
+     'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'DMGBON'].forEach(function (k) { env[k] = e[k] != null ? e[k] : ''; });   // R106 ability scores ride a merciful revive
+    lastVitals = { env: env, spells: cloneMap(S.spells || {}), potions: cloneMap(S.potions || {}), feats: cloneMap(S.feats || {}), heightenings: cloneMap(S.heightenings || {}), groups: cloneMap(S.groups || {}), sudoer: !!S.sudoer, slots: cloneMap(S.slots || {}) };
   }
   function armStats() {
     var e = NS.state.session.env;
@@ -264,6 +265,105 @@
     }
   }
 
+  // ── R106: D20 ability scores (D&D 3.5e / Pathfinder 1e; ref d20pfsrd.com) ──
+  // Six abilities STR/DEX/CON/INT/WIS/CHA in the heroic 10-18 band. They DEFAULT
+  // to all-10 (every modifier +0) so a plain boot / code-entry / programmatic
+  // delve is combat byte-identical to the pre-R106 game; a New Quest character-
+  // creation choice (Standard Array / Point Buy / Random Roll) raises them.
+  // The modifiers fold into the EXISTING flat combat stats so no engine rewrite:
+  //   STR mod -> to-hit (added to $ATK)  +  melee damage (the $DMGBON the d20
+  //              damage roll adds)
+  //   DEX mod -> $AC (also via builtins.recomputeAC, so re-armoring keeps it)
+  //   CON mod -> a one-time +2/point $MAXHP bump (healed to full)
+  //   INT/WIS/CHA -> carried for the R107 saving throws (no combat effect yet).
+  var STD_ARRAY = { STR: 15, DEX: 14, CON: 13, INT: 12, WIS: 11, CHA: 10 };   // a balanced heroic spread within 10-18
+  // Pathfinder 1e point-buy cost from a base of 10 (we never sell below 10).
+  var POINTBUY_COST = { 10: 0, 11: 1, 12: 2, 13: 3, 14: 5, 15: 7, 16: 10, 17: 13, 18: 17 };
+  var POINTBUY_BUDGET = 20;   // PF1e "high fantasy" budget
+  function defaultAbilities() { return { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 }; }
+  function pointBuyCost(score) { return POINTBUY_COST[Math.max(10, Math.min(18, score | 0))] || 0; }
+  function pointBuySpent(ab) {
+    return NS.util.ABILITY_KEYS.reduce(function (s, k) { return s + pointBuyCost(parseInt(ab[k], 10) || 10); }, 0);
+  }
+  function rollAbilities() {                 // 4d6 drop lowest, rejected back into the 10-18 band
+    var ab = {};
+    NS.util.ABILITY_KEYS.forEach(function (k) {
+      var v;
+      do {
+        var d = [0, 0, 0, 0].map(function () { return 1 + Math.floor(Math.random() * 6); }).sort(function (a, b) { return a - b; });
+        v = d[1] + d[2] + d[3];              // drop the lowest of the four dice
+      } while (v < 10 || v > 18);            // keep the 4d6 shape, but inside the heroic band
+      ab[k] = v;
+    });
+    return ab;
+  }
+  function applyAbilities() {
+    var S = NS.state.session, e = S.env, U = NS.util;
+    var ab = current.abilities || defaultAbilities();
+    U.ABILITY_KEYS.forEach(function (k) { e[k] = String(Math.max(3, Math.min(18, parseInt(ab[k], 10) || 10))); });
+    var strM = U.abilityMod(e.STR), dexM = U.abilityMod(e.DEX), conM = U.abilityMod(e.CON);
+    e.ATK = String((parseInt(e.ATK, 10) || 0) + strM);    // STR -> melee to-hit (on top of class + weapon)
+    e.DMGBON = String(strM);                               // STR -> melee damage (the d20 roll adds $DMGBON)
+    e.AC = String((parseInt(e.AC, 10) || 10) + dexM);      // DEX -> AC (on top of armor + class)
+    if (conM) {                                            // CON -> a one-time MAXHP bump, healed to full
+      e.MAXHP = String(Math.max(1, (parseInt(e.MAXHP, 10) || 10) + conM * 2));
+      e.HP = e.MAXHP;
+    }
+  }
+
+  // ── R107: saving throws (5e-style: d20 + the ability modifier vs a DC) ────
+  // One save per ability - NO 3e FORT/REF/WILL split. The bonus is the ability
+  // modifier + worn-item save bonuses (R110 Cloak of Resistance etc.) + a slow
+  // level progression. A natural 20 always saves; a natural 1 always fails. Used
+  // by traps (DEX), harmful potions (CON), and any future monster effect.
+  function saveBonus(ability) {
+    var e = NS.state.session.env;
+    var item = (NS.builtins && NS.builtins.slotSum) ? NS.builtins.slotSum('save') : 0;
+    return NS.util.abilityMod(e[ability]) + item + Math.floor((parseInt(e.LVL, 10) || 1) / 2);
+  }
+  function savingThrow(ability, dc) {
+    var roll = 1 + Math.floor(Math.random() * 20);
+    var bonus = saveBonus(ability), total = roll + bonus;
+    return { roll: roll, bonus: bonus, total: total, dc: dc, success: (roll === 20) || (roll !== 1 && total >= dc) };
+  }
+
+  // ── R109: the twelve Pathfinder body slots (ref d20pfsrd.com item slots) ──
+  // The full equipment layout: two HELD items (weapon, shield) plus the twelve
+  // worn body-slot TYPES. `armor` is the EXISTING body-armor env (ARMOR/AARM);
+  // the eleven other worn slots live in `session.slots` and stay EMPTY until the
+  // R110 magic items fill them (so R109 changes no combat numbers). The ring
+  // TYPE has two physical slots (ring1, ring2). `src` tells the HUD/status where
+  // to read each occupant from.
+  var BODY_SLOTS = [
+    { key: 'weapon',    label: 'Weapon',    src: 'weapon' },
+    { key: 'shield',    label: 'Shield',    src: 'shield' },
+    { key: 'armor',     label: 'Armor',     src: 'armor'  },
+    { key: 'belt',      label: 'Belt',      src: 'slot'   },
+    { key: 'body',      label: 'Body',      src: 'slot'   },
+    { key: 'chest',     label: 'Chest',     src: 'slot'   },
+    { key: 'eyes',      label: 'Eyes',      src: 'slot'   },
+    { key: 'feet',      label: 'Feet',      src: 'slot'   },
+    { key: 'hands',     label: 'Hands',     src: 'slot'   },
+    { key: 'head',      label: 'Head',      src: 'slot'   },
+    { key: 'headband',  label: 'Headband',  src: 'slot'   },
+    { key: 'neck',      label: 'Neck',      src: 'slot'   },
+    { key: 'ring1',     label: 'Ring',      src: 'slot'   },
+    { key: 'ring2',     label: 'Ring',      src: 'slot'   },
+    { key: 'shoulders', label: 'Shoulders', src: 'slot'   }
+  ];
+  // the worn slots stored in session.slots (everything that reads from 'slot').
+  var WORN_SLOT_KEYS = BODY_SLOTS.filter(function (s) { return s.src === 'slot'; }).map(function (s) { return s.key; });
+  function freshSlots() { var o = {}; WORN_SLOT_KEYS.forEach(function (k) { o[k] = ''; }); return o; }
+  // the occupant NAME for a slot: held items + armor come from env, the rest
+  // from session.slots ('' when empty).
+  function slotOccupant(key) {
+    var e = NS.state.session.env;
+    if (key === 'weapon') return e.WEAPON || '';
+    if (key === 'shield') return e.SHIELD || '';
+    if (key === 'armor')  return e.ARMOR || '';
+    return (NS.state.session.slots || {})[key] || '';
+  }
+
   // ── R58/R59: afflictions - timed effects (poison) + room traps (burn) ────
   // A tiny JS tick engine: poison counts down a few ticks anywhere; a trap
   // ticks ONLY while you stand in its room and ends the moment its mechanism
@@ -274,7 +374,7 @@
   function afflict(kind, ticks, dmg, opts) {
     opts = opts || {};
     clearAffliction(kind);
-    var a = { left: ticks, dmg: dmg, room: opts.room || null, label: opts.label || kind, trap: opts.trap || null, grace: !!opts.grace };
+    var a = { left: ticks, dmg: dmg, room: opts.room || null, label: opts.label || kind, trap: opts.trap || null, grace: !!opts.grace, dc: opts.dc || 0 };   // R107: dc => a save halves the bite
     a.timer = setInterval(function () { tickAffliction(kind); }, opts.everyMs || 4000);
     afflictions[kind] = a;
   }
@@ -314,8 +414,16 @@
     // several ticks (and the grace tick) to react. Poison keeps its flat dmg.
     var dmg = a.dmg;
     if (a.trap) { var mx = parseInt(e.MAXHP, 10) || 10; dmg = Math.min(dmg, Math.max(2, Math.ceil(mx * 0.25))); }
+    // R107: a trap lets you save (DEX) to take only half; poison lets you save
+    // (CON). A natural 20 / good roll halves the bite, rewarding a nimble/hardy
+    // build (and the R110 save-bonus items).
+    var saveNote = '';
+    if (a.dc) {
+      var sv = savingThrow(a.trap ? 'DEX' : 'CON', a.dc);
+      if (sv.success && dmg > 1) { dmg = Math.max(1, Math.floor(dmg / 2)); saveNote = '\x1b[2m  (' + (a.trap ? 'DEX' : 'CON') + ' save ' + sv.total + ' vs DC ' + a.dc + ' - half)\x1b[0m'; }
+    }
     e.HP = String(hp - dmg);
-    if (NS.terminal) NS.terminal.write('\x1b[1;31m' + a.label + '!\x1b[0m\x1b[2m  -' + dmg + ' HP  (now ' + Math.max(0, hp - dmg) + ')\x1b[0m\n');
+    if (NS.terminal) NS.terminal.write('\x1b[1;31m' + a.label + '!\x1b[0m\x1b[2m  -' + dmg + ' HP  (now ' + Math.max(0, hp - dmg) + ')\x1b[0m' + saveNote + '\n');
     NS.state.emit();                                                // god mode clamps here
     if ((parseInt(e.HP, 10) || 0) <= 0) {
       clearAfflictions();
@@ -411,7 +519,9 @@
     if (!write) return;
     write('\n\x1b[1;31mA TRAP! A ' + t.file + ' arms itself as you enter.\x1b[0m \x1b[2mYou have a moment before it strikes.\x1b[0m\n');
     write('\x1b[2mDisarm it - ' + '\x1b[0m' + cmd('rm ' + t.file) + '\x1b[2m  or  \x1b[0m' + cmd('chmod -x ' + t.file) + '\x1b[2m - or flee back the way you came (' + '\x1b[0m' + cmd('cd ..') + '\x1b[2m).\x1b[0m\n');
-    afflict('trap', 9999, t.dmg, { room: path, label: t.label, everyMs: 6000, grace: true, trap: t });
+    // R107: a DEX save (DC scales with depth) lets a nimble delver take half each tick.
+    var tfloor = (m.floorOf && m.floorOf[path]) || 1;
+    afflict('trap', 9999, t.dmg, { room: path, label: t.label, everyMs: 6000, grace: true, trap: t, dc: 12 + tfloor });
   }
   // R58: the bq-scroll effects.
   function castScroll(kind, ctx) {
@@ -738,6 +848,9 @@
     var sp = {}; BASIC_SPELLS.forEach(function (s) { sp[s] = true; }); NS.state.session.spells = sp;
     // R31: the adventurer's primary group, fresh each delve (trials add more).
     NS.state.session.groups = { adventurer: true };
+    // R109: the worn body slots, empty each delve (R110 magic items fill them).
+    NS.state.session.slots = freshSlots();
+    NS.state.session.blackMarketBought = {};   // R111: black-market stock restocks each delve
     // R42/R43: Spell-Mastery mode is a per-dungeon opt-in. When on, the
     // adventurer starts knowing the FREE tier only (bare commands + `;`) and
     // buys metamagic feats / command heightenings at shops. $MASTERY lets the
@@ -759,6 +872,7 @@
     NS.state.session.hints = { used: 0, budget: hintBudgetFor(), seen: {} };
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
     applyClass();                        // R57: the chosen class shapes the fresh start
+    applyAbilities();                    // R106: fold the chosen ability modifiers into to-hit / AC / HP / damage
     applyAssignmentGrants();             // R80: re-grant an assignment's starting curriculum (survives death)
     applyUnlocks();                      // R63: apply persisted unlockable perks
     updateCodeBox();
@@ -807,6 +921,7 @@
       S.spells = cloneMap(v.spells); S.potions = cloneMap(v.potions);
       S.feats = cloneMap(v.feats); S.heightenings = cloneMap(v.heightenings);
       S.groups = cloneMap(v.groups); S.sudoer = v.sudoer;
+      S.slots = cloneMap(v.slots || {});                           // R109/R110: worn body slots + their bonuses ride a merciful revive
       NS.state.emit();
       if (NS.hud) NS.hud.render();
       return;
@@ -850,7 +965,8 @@
       mastery: !!opts.mastery,      // R42/R43: gate command power at shops this delve
       gameMode: opts.gameMode || 'guru',   // Game Mode: how deep the challenges go (guru = full gamut, the legacy default)
       theme: opts.theme | 0,        // R81: vocabulary theme (0 = catacombs)
-      tricks: !!opts.tricks         // R99: opt-in trick monsters (gated; OFF = byte-identical)
+      tricks: !!opts.tricks,        // R99: opt-in trick monsters (gated; OFF = byte-identical)
+      blackMarket: !!opts.blackMarket   // R111: opt-in black market (gated; OFF = byte-identical)
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
@@ -865,12 +981,14 @@
       theme: cfg.theme,               // R81: vocabulary theme rides the code
       fair: !!opts.fair,              // R63: a reproducible start (code/daily) skips unlock perks
       cls: opts.cls || 'adventurer',  // R57: the chosen class
+      abilities: opts.abilities || null,   // R106: chosen ability scores (null = default all-10); re-applied each delve in afterLoad
       startGold: lv ? lv.startGold : (opts.startGold != null ? opts.startGold : 20),   // R91: per-preset opening purse
       respawn: !!opts.respawn,        // R89: opt-in random/respawning monsters
       tricks: !!opts.tricks,          // R99: opt-in trick monsters
+      blackMarket: !!opts.blackMarket,   // R111: opt-in black market
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, fair: !!opts.fair, cls: opts.cls || 'adventurer', deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, blackMarket: !!opts.blackMarket, fair: !!opts.fair, cls: opts.cls || 'adventurer', abilities: opts.abilities || null, deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
@@ -918,7 +1036,7 @@
     current = { random: true, realm: host, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
       diffName: lv.name, hp: cfg.hp, preset: cfg.preset, users: gen.meta.users || null,
       mastery: !!current.mastery, gameMode: cfg.gameMode, theme: cfg.theme, fair: true,
-      cls: current.cls, deathMode: current.deathMode || 'merciful', startGold: 0, respawn: false };
+      cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode || 'merciful', startGold: 0, respawn: false };
     S.users = cloneMap(gen.meta.users || {});
     discovered = {}; visit(NS.state.ENTRANCE); NS.state.setCwd(NS.state.ENTRANCE);
     S.env.HOSTNAME = gen.meta.host;
@@ -994,7 +1112,8 @@
   // cd-seal lifts (session.totality), so `cd /` and the wider system open up.
   function enterTotality() {
     var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
-    var keepCls = current.cls || 'adventurer';   // R57: NG+ keeps the class
+    var keepCls = current.cls || 'adventurer';
+    var keepAbil = current.abilities || null;    // R106: NG+ keeps the ability build   // R57: NG+ keeps the class
     var gen = NS.generator.totality(seed, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
     NS.vfs.seed(gen.entries);
     clearAfflictions();                          // R58/R59: a clean crossing
@@ -1002,7 +1121,7 @@
       random: false, totality: true, seed: seed, meta: gen.meta, code: null,
       diffName: 'Totality', hp: 0, users: gen.meta.users || null, mastery: false,
       homeRoom: gen.meta.homeRoom, homeDir: gen.meta.home, rootpw: gen.meta.rootpw,
-      cls: keepCls, deathMode: 'classic'
+      cls: keepCls, abilities: keepAbil, deathMode: 'classic'
     };
     var s = NS.state.session;
     s.totality = true;
@@ -1043,6 +1162,25 @@
     ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '\n');
     ctx.io.write('  Attack:    +' + atk + ' to hit' + wpn + '\n');   // R36/R37/R39
     ctx.io.write('  AC:        ' + (parseInt(e.AC, 10) || 10) + arm + '\n');             // R36/R38
+    // R106: the six D20 ability scores with their modifiers (STR/DEX/CON drive
+    // combat; INT/WIS/CHA are carried for saving throws).
+    ctx.io.write('  Abilities: ' + NS.util.ABILITY_KEYS.map(function (k) {
+      var m = NS.util.abilityMod(e[k]);
+      return k + ' ' + (parseInt(e[k], 10) || 10) + ' (' + (m >= 0 ? '+' : '') + m + ')';
+    }).join('  ') + '\n');
+    // R109: equipment - the held items + filled body slots, then the open ones.
+    var filled = [], open = [];
+    BODY_SLOTS.forEach(function (sl) {
+      var occ = slotOccupant(sl.key);
+      if (occ) filled.push(sl.label + ' ' + tc(occ));
+      else if (sl.src === 'slot') open.push(sl.label.toLowerCase());
+    });
+    ctx.io.write('  Gear:      ' + (filled.length ? filled.join(', ') : '(nothing equipped)') + '\n');
+    if (open.length) ctx.io.write('             ' + open.length + ' open slot' + (open.length === 1 ? '' : 's') + ': ' + open.join(', ') + '\n');
+    // R107: saving-throw bonuses (d20 + this when something tries to harm you).
+    ctx.io.write('  Saves:     ' + NS.util.ABILITY_KEYS.map(function (k) {
+      var b = saveBonus(k); return k + ' ' + (b >= 0 ? '+' : '') + b;
+    }).join('  ') + '\n');
     ctx.io.write('  Location:  ' + NS.state.session.cwd + '\n');
     ctx.io.write('  Gold:      ' + (parseInt(ctx.env.GOLD, 10) || 0) + ' gp\n');   // R34
     ctx.io.write('  Backpack:  ' + (inv.length ? inv.join(', ') : '(empty)') + '\n');
@@ -1065,6 +1203,49 @@
       if ((current.deathMode || 'classic') !== 'classic') ctx.io.write('  Death:     ' + current.deathMode + '\n');
     }
     return 0;
+  }
+  // The full character sheet as a modal body - the same data as `status`, laid
+  // out as a card (opened by the icon in the HUD stats box). User 2026-06-13.
+  function characterSheetHtml() {
+    var e = NS.state.session.env, esc = NS.util.escapeHtml, tc = NS.util.titleCase, U = NS.util;
+    var hp = NS.state.hp(), inv = NS.state.inventory();
+    var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);
+    var lvl = parseInt(e.LVL, 10) || 1, xp = parseInt(e.XP, 10) || 0;
+    var wpn = e.WEAPON ? tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) + ((parseInt(e.WBONUS, 10) || 0) ? '+' + e.WBONUS : '') : 'unarmed (1d3)';
+    var armBits = []; if (e.ARMOR) armBits.push(tc(e.ARMOR)); if (e.SHIELD) armBits.push(tc(e.SHIELD));
+    var abils = U.ABILITY_KEYS.map(function (k) {
+      var sc = parseInt(e[k], 10) || 10, m = U.abilityMod(sc);
+      return '<div class="bq-cs-abil"><div class="bq-cs-abil-k">' + k + '</div>' +
+        '<div class="bq-cs-abil-v">' + sc + '</div>' +
+        '<div class="bq-cs-abil-m">' + (m >= 0 ? '+' : '') + m + '</div></div>';
+    }).join('');
+    var saves = U.ABILITY_KEYS.map(function (k) {
+      var b = saveBonus(k); return '<span class="bq-cs-save">' + k + ' ' + (b >= 0 ? '+' : '') + b + '</span>';
+    }).join('');
+    var slots = BODY_SLOTS.map(function (sl) {
+      var occ = slotOccupant(sl.key);
+      return '<div class="bq-cs-slot' + (occ ? ' filled' : '') + '"><span class="bq-cs-slot-k">' + esc(sl.label) + '</span>' +
+        '<span class="bq-cs-slot-v">' + (occ ? esc(tc(occ)) : '-') + '</span></div>';
+    }).join('');
+    var rows = [
+      '<div class="bq-cs">',
+      '<div class="bq-cs-head"><div class="bq-cs-name">' + esc(e.USER || 'adventurer') +
+        (e.TITLE ? ' <span class="bq-cs-title">the ' + esc(e.TITLE) + '</span>' : '') + '</div>',
+      '<div class="bq-cs-sub">' + esc(e.CLASS || 'Adventurer') + ' &middot; Level ' + lvl + ' &middot; ' + xp + ' XP</div></div>',
+      '<div class="bq-cs-vitals">',
+        '<div class="bq-cs-vital"><span>HP</span><b>' + (hp == null ? '-' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '</b></div>',
+        '<div class="bq-cs-vital"><span>AC</span><b>' + (parseInt(e.AC, 10) || 10) + '</b>' + (armBits.length ? '<small>' + esc(armBits.join(' + ')) + '</small>' : '') + '</div>',
+        '<div class="bq-cs-vital"><span>Attack</span><b>+' + atk + '</b><small>' + esc(wpn) + '</small></div>',
+        '<div class="bq-cs-vital"><span>Gold</span><b>' + (parseInt(e.GOLD, 10) || 0) + ' gp</b></div>',
+      '</div>',
+      '<h3 class="bq-cs-h">Abilities</h3><div class="bq-cs-abils">' + abils + '</div>',
+      '<h3 class="bq-cs-h">Saving Throws</h3><div class="bq-cs-saves">' + saves + '</div>',
+      '<h3 class="bq-cs-h">Equipment</h3><div class="bq-cs-slots">' + slots + '</div>',
+      '<h3 class="bq-cs-h">Backpack</h3><div class="bq-cs-pack">' + (inv.length ? inv.map(function (n) { return '<span class="bq-cs-item">' + esc(tc(n)) + '</span>'; }).join('') : '<i>(empty)</i>') + '</div>',
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>',
+      '</div>'
+    ];
+    return rows.join('');
   }
   function printQuest(ctx) {
     // R44: in Totality Mode the quest reprints the WHOLE entry briefing (goal +
@@ -1106,6 +1287,11 @@
     foes.forEach(function (e) {
       ctx.io.write('  \x1b[1m' + e.name + '\x1b[0m \x1b[2m(' + e.type + ')\x1b[0m  -  damage 1-' + e.dmg +
         ',  fought ' + e.count + (e.count === 1 ? ' time' : ' times') + '\n');
+      // R108: the foe's clean-room ability-score stat block (descriptive)
+      var ab = (NS.generator && NS.generator.monsterAbilitiesByType) ? NS.generator.monsterAbilitiesByType(e.type) : null;
+      if (ab) ctx.io.write('      \x1b[2m' + NS.util.ABILITY_KEYS.map(function (k) {
+        var m = NS.util.abilityMod(ab[k]); return k + ' ' + ab[k] + ' (' + (m >= 0 ? '+' : '') + m + ')';
+      }).join('  ') + '\x1b[0m\n');
     });
     ctx.io.write('You have catalogued ' + foes.length + ' creature' + (foes.length === 1 ? '' : 's') + '.\n');
     return 0;
@@ -1165,10 +1351,14 @@
       gated: !!s.gated, feats: s.feats || {}, heightenings: s.heightenings || {}, sudoer: !!s.sudoer,
       hints: s.hints || { used: 0, budget: 5, seen: {} }, dangerFloor: s.dangerFloor || 0,   // R66 + R55
       cls: current.cls || 'adventurer', deathMode: current.deathMode || 'classic',           // R57 + death rules
+      abilities: current.abilities || null,                                                  // R106: chosen ability scores ride the save (re-applied on a death-reset)
       respawn: !!current.respawn,                                                            // R89: respawn toggle rides the save
       tricks: !!current.tricks,                                                              // R99: trick-monster toggle rides the save
+      blackMarket: !!current.blackMarket,                                                    // R111: black-market toggle rides the save
+      blackMarketBought: s.blackMarketBought || {},                                          // R111: which curios are already gone
       assignment: s.assignment || null,                                                      // R64
       deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
+      slots: s.slots || {},                                                                  // R109: worn body slots ride the save
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
     };
@@ -1199,14 +1389,15 @@
           encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery,
           gameMode: dec.gameMode || save.gameMode || 'guru',   // Game Mode rides the code; rebuild the same dungeon
           theme: (dec.theme != null ? dec.theme : (save.theme || 0)),   // R81: theme rides the code
-          tricks: !!save.tricks   // R99: trick-monster toggle (a session flag, not in the code)
+          tricks: !!save.tricks,   // R99: trick-monster toggle (a session flag, not in the code)
+          blackMarket: !!save.blackMarket   // R111: black-market toggle (a session flag, not in the code)
         };
         var gen = NS.generator.generate(dec.seed, cfg);
         NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
         current = {
           random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
           diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
-          gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks
+          gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, blackMarket: cfg.blackMarket, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks + R111 market
         };
         NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
       } else if (starterEntries) {
@@ -1232,13 +1423,16 @@
       s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
       s.assignment = save.assignment || null;                         // R64: the assignment rides the save
       s.deeds = save.deeds || {};                                     // R73: deeds ride the save
+      s.slots = save.slots || freshSlots();                           // R109: worn body slots ride the save
+      s.blackMarketBought = save.blackMarketBought || {};             // R111: black-market purchases ride the save
       current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
+      current.abilities = save.abilities || null;                     // R106: chosen ability scores ride the save
       current.deathMode = save.deathMode || 'classic';
       current.respawn = !!save.respawn;                               // R89: respawn toggle rides the save
       current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, cls: current.cls, deathMode: current.deathMode, respawn: !!save.respawn };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1370,6 +1564,7 @@
     homeRoom: function () { return current.homeRoom || NS.state.ENTRANCE; },
     reset: reset, banner: bannerStarter,
     printStatus: printStatus, printQuest: printQuest, printBestiary: printBestiary, bestiaryList: bestiaryList,
+    characterSheetHtml: characterSheetHtml,   // the full character sheet modal (opened from the HUD stats icon)
     winSummary: winSummary, runCommand: runCommand,
     saveState: saveState, loadState: loadState,
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
@@ -1387,6 +1582,13 @@
     listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
     classUnlocked: classUnlocked,                                                   // R78: gated on a trophy
+    // R106: D20 ability scores (exported for the New Quest character-creation UI + tests)
+    STD_ARRAY: STD_ARRAY, POINTBUY_BUDGET: POINTBUY_BUDGET, pointBuyCost: pointBuyCost, pointBuySpent: pointBuySpent,
+    defaultAbilities: defaultAbilities, rollAbilities: rollAbilities, applyAbilities: applyAbilities,
+    abilities: function () { var e = NS.state.session.env; var o = {}; NS.util.ABILITY_KEYS.forEach(function (k) { o[k] = parseInt(e[k], 10) || 10; }); return o; },
+    // R109: the twelve body slots (exported for the HUD, status, bq-slot + tests)
+    bodySlots: function () { return BODY_SLOTS.slice(); }, wornSlotKeys: function () { return WORN_SLOT_KEYS.slice(); }, slotOccupant: slotOccupant,
+    saveBonus: saveBonus, savingThrow: savingThrow,   // R107: 5e-style saving throws
     GAMEMODES: GAMEMODES, gameMode: function () { return current.gameMode || 'guru'; },   // Game Mode (challenge depth)
     theme: function () { return current.theme || 0; },                                     // R81 theme index
     themeName: function () { return (current.meta && current.meta.themeName) || 'Catacombs'; },

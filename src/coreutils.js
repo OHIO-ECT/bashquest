@@ -1678,7 +1678,7 @@
     uptime: uptimeC, uname: unameC, lscpu: lscpuC, lsblk: lsblkC, dmesg: dmesgC, env: envC   // R84
   };
 
-  NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js };
+  NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js, procs: procs };   // procs: R84 process table (R99 zombie registers into it)
 
   // ── SHA-256: SubtleCrypto with a compact pure-JS fallback (plain HTTP) ──
   async function sha256hex(str) {

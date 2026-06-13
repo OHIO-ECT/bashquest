@@ -303,6 +303,19 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
   min-height: 0;
   overflow-y: auto;
 }
+/* a draggable splitter to resize the status panel widthwise (hud.js wires the drag) */
+.bq-hud-splitter {
+  flex: 0 0 6px; align-self: stretch; cursor: col-resize;
+  border-radius: 3px; background: transparent;
+  transition: background 0.12s ease;
+}
+.bq-hud-splitter::before {            /* a faint grip line, centred */
+  content: ""; display: block; width: 2px; height: 100%; margin: 0 auto;
+  background: var(--bq-line); opacity: 0.5;
+}
+.bq-hud-splitter:hover, .bq-hud-splitter.dragging { background: var(--bq-line); }
+.bq-hud-splitter:hover::before, .bq-hud-splitter.dragging::before { opacity: 1; background: var(--bq-accent); }
+.bq-hud-splitter[hidden] { display: none; }
 .bq-hud-panel {
   background: var(--bq-surface);
   border: 1px solid var(--bq-line);
@@ -338,6 +351,17 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
    the other stat values (e.g. AC). */
 .bq-hp-num { flex: 0 0 62px; text-align: left; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.82rem; }
 .bq-hp-flash { animation: bq-flash 0.5s ease; }
+/* the character-sheet icon in the stats box: a RED d20 with WHITE lines on a
+   CREAM background that opens the full sheet (user 2026-06-13). The die colours
+   are baked into the SVG; the button just supplies the cream chip. */
+.bq-cs-btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; cursor: pointer;
+  border: 1px solid var(--bq-line); border-radius: 5px;
+  background: #f5ecd2;
+}
+.bq-cs-btn:hover { background: #fdf6e0; border-color: var(--bq-accent); }
+.bq-cs-btn svg { width: 16px; height: 16px; display: block; }
 /* R70: colorblind-safe HUD bars (Okabe-Ito). Full HP reads bluish-green, crit
    vermilion - distinguishable for red/green CVD - and the XP bar shifts to
    purple so it never reads the same as a healthy HP bar. */
@@ -365,12 +389,55 @@ html.bq-cb .bq-xp-fill { background: linear-gradient(90deg, #5a3a9a, #8a6fd6); }
 .bq-xp-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #3465a4, #5a8fd6); transition: width 0.25s ease; }
 .bq-xp-num { flex: 0 0 62px; text-align: left; font-variant-numeric: tabular-nums; font-size: 0.82rem; color: var(--bq-ink-muted); }
 
+/* R109: the collapsible pane headers (Gear / Backpack / Map) - a button that
+   matches the .bq-hud-h header style EXACTLY (user 2026-06-13: "Gear" must read
+   the same font + size as "Backpack"). The font is set explicitly (not `inherit`)
+   so Gear/Map - whose parent is the panel, not a .bq-hud-h - still get the small
+   uppercase accent header look rather than the default button font. */
+.bq-hud-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  background: none; border: 0; padding: 0; cursor: pointer; text-align: left;
+  font-family: inherit; font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--bq-accent);
+}
+.bq-hud-toggle .bq-tw { font-size: 0.85em; opacity: 0.75; line-height: 1; }
+.bq-hud-toggle:hover { color: var(--bq-ink); }
+/* the Backpack toggle is auto-width so the gold widget sits beside it (the
+   .bq-inv-head row stays space-between) */
+.bq-inv-head-btn { width: auto; }
+/* collapsed panes hide their body; the header stays */
+.bq-equip[hidden], .bq-inv[hidden], .bq-map[hidden] { display: none; }
+/* R109: the twelve body slots (a compact two-column grid under "Gear") */
+.bq-equip { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+.bq-slot { display: flex; align-items: baseline; gap: 6px; font-size: 0.74rem; min-width: 0; }
+.bq-slot-k {
+  flex: 0 0 auto; font-weight: 700; font-size: 0.62rem; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--bq-accent);
+}
+.bq-slot-v {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--bq-ink-muted);
+}
+.bq-slot.filled .bq-slot-v { color: var(--bq-ink); font-weight: 600; }
+
 /* Inventory chips */
 .bq-inv { display: flex; flex-wrap: wrap; gap: 6px; }
 .bq-inv-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
 /* R34: gold total rides on the Backpack header line (right-aligned). Its font
    matches the "Backpack" header (inherits 0.72rem from .bq-hud-h). */
-.bq-inv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bq-inv-head, .bq-map-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* the Zoom button in the Map header (opens the map in a larger modal) */
+.bq-map-zoom {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0; cursor: pointer;
+  border: 1px solid var(--bq-line); border-radius: 5px;
+  background: var(--bq-surface); color: var(--bq-accent);
+}
+.bq-map-zoom:hover { background: var(--bq-accent); color: #fff; border-color: var(--bq-accent); }
+.bq-map-zoom svg { width: 13px; height: 13px; display: block; }
+/* the zoomed map in the modal: the same tree, just bigger and roomier */
+.bq-map-zoomed { font-size: 1.05rem; line-height: 1.7; overflow: auto; }
+.bq-map-zoomed .bq-map-tree { font-size: 15px; }
 .bq-gold {
   display: inline-flex; align-items: center; gap: 5px;
   color: #c8a13a;   /* gold */
@@ -394,7 +461,9 @@ html.bq-cb .bq-xp-fill { background: linear-gradient(90deg, #5a3a9a, #8a6fd6); }
 .bq-map { width: 100%; overflow: auto; }
 .bq-map-empty { color: var(--bq-ink-muted); font-style: italic; font-size: 0.85rem; }
 /* R16: the map is a `tree`-style listing - the dungeon IS a directory tree */
-.bq-map-tree { font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre; }
+/* the map is a fixed-width terminal/courier style font so the tree connectors
+   align like a real `tree` listing (user 2026-06-13) */
+.bq-map-tree { font-family: "Courier New", "Courier", "Cascadia Mono", ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre; }
 .bq-map-row { color: var(--bq-ink-muted); }
 .bq-map-row.cur { color: var(--bq-accent); font-weight: 700; }
 .bq-map-row.bq-map-unseen { color: var(--bq-line); opacity: 0.6; }   /* R54 fullmap: unvisited rooms */
@@ -410,14 +479,25 @@ html.bq-cb .bq-xp-fill { background: linear-gradient(90deg, #5a3a9a, #8a6fd6); }
 /* ENE-style standalone window: green title bar + close, draggable AND resizable
    (drag the title bar to move, the bottom-right grabber to resize). */
 .bq-modal-card {
+  position: relative;   /* anchor the .bq-resize-* handles to the CARD edges, not the full-screen overlay */
   background: var(--bq-surface); color: var(--bq-ink);
   border: 2px solid var(--bq-accent-dk); border-radius: 8px;
   width: 640px; max-width: 92vw; max-height: 86vh;
   min-width: 340px; min-height: 220px;
-  padding: 0; overflow: hidden; resize: both;
+  padding: 0; overflow: hidden;
   display: flex; flex-direction: column;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
 }
+/* fully resizable from any edge/corner (menu.js makeResizable adds the handles) */
+.bq-resize { position: absolute; z-index: 6; }
+.bq-resize-n { top: 0; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.bq-resize-s { bottom: 0; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.bq-resize-e { right: 0; top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.bq-resize-w { left: 0; top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.bq-resize-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+.bq-resize-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.bq-resize-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.bq-resize-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
 .bq-win-title {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 10px;
@@ -445,6 +525,9 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-bestiary td { padding: 5px 8px; border-bottom: 1px solid var(--bq-line-soft); }
 .bq-bestiary .bq-best-name { font-weight: 700; color: var(--bq-ink); }
 .bq-bestiary .bq-best-type { color: var(--bq-ink-muted); font-style: italic; }
+/* R108: the per-foe ability-score chips in the Bestiary stat block */
+.bq-bestiary .bq-best-stats { font-size: 0.72rem; }
+.bq-best-abil { display: inline-block; margin: 0 3px 2px 0; padding: 0 4px; border-radius: 4px; background: var(--bq-line-soft); color: var(--bq-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bq-modal-actions { text-align: right; margin-top: 18px; }
 .bq-modal-actions-left { text-align: left; margin-top: 10px; }   /* R15: Download CSV / Choose File row */
 .bq-modal-actions button {
@@ -479,6 +562,21 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 }
 .bq-ng-err { color: var(--bq-err-fg); font-weight: 600; }
 
+/* ── R106: D20 ability-score point-buy grid ────────────────── */
+.bq-ng-pb { margin: 8px 0 2px; padding: 8px 10px; border: 1px solid var(--bq-line); border-radius: 6px; background: var(--bq-surface); }
+.bq-ng-pb[hidden] { display: none; }
+.bq-pb-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.bq-pb-name { width: 3em; font-weight: 700; letter-spacing: 0.04em; }
+.bq-pb-btn {
+  width: 26px; height: 26px; line-height: 1; padding: 0; font-size: 1.1em; font-weight: 700;
+  border: 1px solid var(--bq-line); border-radius: 5px; background: var(--bq-surface); color: var(--bq-ink); cursor: pointer;
+}
+.bq-pb-btn:hover { background: var(--bq-accent); color: #fff; border-color: var(--bq-accent); }
+.bq-pb-val { width: 2em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bq-pb-mod { width: 3em; text-align: left; color: var(--bq-ink-muted); font-variant-numeric: tabular-nums; }
+.bq-pb-budget { margin: 8px 0 0; font-weight: 600; }
+.bq-about-ogl { font-size: 0.78rem; opacity: 0.85; }
+
 /* ── Save / Load progress code (R15) ───────────────────────── */
 .bq-save-wrap { position: relative; margin: 4px 0 2px; }
 .bq-save-code {
@@ -501,6 +599,32 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-about a:hover { text-decoration: underline; }
 .bq-about-cr { font-size: 0.82rem; margin-top: 12px; }
 .bq-about .bq-modal-actions { text-align: center; margin-top: 12px; }
+
+/* ── character sheet modal (the full sheet opened from the HUD stats icon) ── */
+.bq-cs-head { margin-bottom: 4px; }
+.bq-cs-name { font-size: 1.25rem; font-weight: 700; color: var(--bq-ink); }
+.bq-cs-title { color: var(--bq-accent); font-weight: 600; font-size: 0.9rem; }
+.bq-cs-sub { color: var(--bq-ink-muted); font-size: 0.9rem; }
+.bq-cs-vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.bq-cs-vital { border: 1px solid var(--bq-line); border-radius: 6px; padding: 6px 8px; background: var(--bq-surface); min-width: 0; }
+.bq-cs-vital > span { display: block; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bq-ink-muted); }
+.bq-cs-vital b { font-size: 1.05rem; color: var(--bq-ink); }
+.bq-cs-vital small { display: block; color: var(--bq-ink-muted); font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bq-cs-h { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bq-accent); margin: 14px 0 6px; }
+.bq-cs-abils { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.bq-cs-abil { text-align: center; border: 1px solid var(--bq-line); border-radius: 6px; padding: 6px 2px; background: var(--bq-surface); }
+.bq-cs-abil-k { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; color: var(--bq-accent); }
+.bq-cs-abil-v { font-size: 1.25rem; font-weight: 700; color: var(--bq-ink); font-variant-numeric: tabular-nums; }
+.bq-cs-abil-m { font-size: 0.82rem; color: var(--bq-ink-muted); font-variant-numeric: tabular-nums; }
+.bq-cs-saves { display: flex; flex-wrap: wrap; gap: 6px; }
+.bq-cs-save { padding: 2px 9px; border-radius: 999px; background: var(--bq-line-soft); color: var(--bq-ink); font-variant-numeric: tabular-nums; font-size: 0.82rem; }
+.bq-cs-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 12px; }
+.bq-cs-slot { display: flex; justify-content: space-between; gap: 6px; font-size: 0.82rem; min-width: 0; }
+.bq-cs-slot-k { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--bq-accent); align-self: center; flex: 0 0 auto; }
+.bq-cs-slot-v { color: var(--bq-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bq-cs-slot.filled .bq-cs-slot-v { color: var(--bq-ink); font-weight: 600; }
+.bq-cs-pack { display: flex; flex-wrap: wrap; gap: 6px; }
+.bq-cs-item { padding: 2px 9px; border-radius: 4px; background: var(--bq-line-soft); color: var(--bq-ink); font-size: 0.82rem; }
 
 /* ── victory popup (fireworks + code + ducky) ──────────────── */
 .bq-winpop { text-align: center; }
@@ -545,4 +669,5 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
   .bq-app { flex-direction: column; }
   .bq-hud { flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; }
   .bq-hud-panel { flex: 1 1 30%; }
+  .bq-hud-splitter { display: none; }   /* stacked layout: no widthwise resize */
 }

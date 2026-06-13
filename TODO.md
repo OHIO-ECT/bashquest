@@ -7,23 +7,16 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R101 | DAILY CHALLENGE LEADERBOARD: persist a local best (time/score/floor) per daily seed and show it on the Daily Challenge. The pieces exist - `menu.dailySeed`, `game.winSummary`/`runStats`, deterministic gen - just add a `localStorage` board + a small panel. Cleared by Clear All Local Data. | S | - |
 | R100 | MUTATORS / ASCENSION MODIFIERS: opt-in New Quest toggles (Fog of War, No Shops, Glass Cannon, Double Foes, Permadeath-only) that ride the adventure code like mastery/respawn, for replay depth + scored challenge. USER-FLAGGED high value. | M | - |
-| R112 | MONSTER WEAPON/GEAR DROPS, magic-scaled (user 2026-06-13): monsters sometimes drop a weapon (or armor/shield) in their loot, and the MAGIC "plus" (`b`/`h` bonus) scales with the HP GAP between the foe and the player at kill time - a kill well above your weight class yields a more magical item. Needs a gear entry in the monster loot table (gen-time, deterministic pick) PLUS a runtime plus computed in the victory block from `$HP`/`$MAXHP` vs the foe's HP pool. Pairs with R110 magic items. | M | - |
-| R111 | BLACK-MARKET SHOP (user 2026-06-13): a second shop like the R41 one but planted at RANDOM location(s) - it may appear in several rooms, yet it is ALWAYS THE SAME SHOP (same stock, deterministic per delve, shared `session.blackMarket` state so buying in one removes it from all). Stocks the GOOD stuff: magic (premium-table) weapons/armor/shields, learnable spells, and magic items (R110 when it lands). A gold-sink for the richer loot economy. Reuse `builtins.gearB`/`fixedWares` with a premium + magic-items flag. | M | R110 |
 | R104 | BOSS RUSH MODE: fight the themed bosses (one per theme) back-to-back, no maze - a New Quest mode / menu entry. Showcases the R81 themed monsters + endings. | M | - |
 | R105 | FACULTY SCOREBOARD / EXPORT: extend the R23/R64 history + assignment download with a per-class leaderboard (times, scores, command coverage) the instructor can collect. | M | R64 |
 | R98 | THEME v2 VOICE (continued): per-theme LOOT names and gate/trial/puzzle PROSE (v1 shipped THEMED TRAPS 2026-06-13; those set-pieces still read catacombs-flavoured in every theme). The deep-polish pass on R81. | L | - |
-| R106 | D20 ABILITY SCORES (D&D 3.5e / Pathfinder 1e style; reference https://www.d20pfsrd.com): six abilities **STR / DEX / CON / INT / WIS / CHA** (user listed "Will/Chr" -> Wisdom/Charisma), starting range **10-18**, on PCs AND monsters (and any challenge needing a check). Character creation offers **random roll OR point-buy**. Humans only for now (no race choices). Ability MODIFIERS feed the d20 combat math (replace/augment the flat ATK/AC). Add the appropriate **OGL / ORC license notice in the About box**. Foundation for R107/R108/R110. | L | - |
-| R107 | SAVING THROWS, 5e-STYLE: a save is a **d20 + the relevant ability modifier vs a DC** (ability-based), NOT the 3e three-save FORT / REF / WILL split. Used by traps (R59), potions, and monster effects. | M | R106 |
-| R108 | EXPAND THEMED MONSTER ROSTERS from the Pathfinder bestiary (https://www.d20pfsrd.com/bestiary; OGL / CLEAN-ROOM - reproduce stat ideas, never paste text): flesh out each theme's roster and **fill gaps in the level progression**; NOT a full import. Pairs with R106 (give monsters real ability scores / stat blocks). | L | R81, R106 |
-| R109 | TWELVE BODY SLOTS (Pathfinder item slots; reference https://www.d20pfsrd.com): **armor, belt/waist, body, chest/torso, eyes, feet, hands, head, headband, neck, rings (x2), shoulders**. Rework the R37/R38 equip system from 3 slots to 12; **re-slot existing treasure** sensibly (armor -> armor, shields stay, potions / gems take NO slot). HUD shows the slots + their occupants. | L | - |
-| R110 | MAGIC ITEMS for the slots (https://www.d20pfsrd.com/magic-items; OGL / clean-room): at least **four items per body slot per character type**, dropped/sold/found like existing gear. Many grant ability / save / AC bonuses, so they build on R106 / R107. | L | R109, R106 |
 
 ## Deferred (intentionally not now)
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
+| R101 | DAILY CHALLENGE LEADERBOARD (deferred 2026-06-13 - user): persist a local best (time/score/floor) per daily seed and show it on the Daily Challenge. The pieces exist - `menu.dailySeed`, `game.winSummary`/`runStats`, deterministic gen - just add a `localStorage` board + a small panel. Cleared by Clear All Local Data. | S | - |
 | R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`); (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000); (d) SOFTENED death is now the opt-in "Merciful" Death Rule on New Quest (keep pack/gold/XP/spells, HP restored). REMAINING OPTIONS if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. | M | - |
 | D2 | A full bash here-string / array layer (`IFS`, `arr=(...)`, `${arr[*]}`). The interpreter doesn't parse bare array literals; clean-room content avoids them. Add only if a room needs arrays to teach them. | M | - |
 | D3 | WASM / real-bash backend. Against the no-build-step deployment; the JS interpreter is the chosen path. | L | - |
@@ -90,6 +83,103 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R111 BLACK-MARKET SHOP (user 2026-06-13, d20 chain; completes it): an OPT-IN New
+  Quest toggle (`opts.blackMarket`, gated in the dead-end chain so OFF is BYTE-
+  IDENTICAL, like Roaming/Trick Monsters). When on, a `black-market` fence is planted
+  in floor-2+ dead ends; it REUSES the R41 shop machinery - `bq-gear fixed 0 1 1`
+  (premium + a new FULL flag) - so `builtins.fixedWares(mastery, premium, full)` with
+  `full` stocks the WHOLE R110 magic-item catalog + premium (Totality-table)
+  weapons/armor/shields + spell tomes (grep/sed/find/tree). It is ALWAYS THE SAME
+  SHOP: a curio bought in one market room is marked in the shared
+  `session.blackMarketBought` and vanishes from every market room (re-seeded per
+  delve, rides Save/Load). A gold-sink for the richer loot economy. The regular shop
+  is unchanged (still ~3 magic items). New Quest gained a "Black Market" checkbox.
+- R107 SAVING THROWS, 5e-style (user 2026-06-13, d20 chain): a save is a **d20 +
+  the ability modifier vs a DC** - ONE save per ability, no 3e FORT/REF/WILL split.
+  `game.savingThrow(ability, dc)` (nat 20 always saves, nat 1 always fails) +
+  `game.saveBonus(ability)` = ability mod + worn-item save bonus (R110) + a slow
+  level progression (`floor(LVL/2)`). Wired into **traps** (a DEX save halves each
+  tick, DC `12 + floor`) and **harmful potions/poison** (a CON save halves each
+  tick, DC 13); the save outcome shows inline. `status` gained a Saves line (the six
+  bonuses). The R110 Cloak of Resistance / Ring of Evasion now matter. Monster-effect
+  saves can reuse the same API (monsters carry R108 ability scores).
+- R108 MONSTER STAT BLOCKS (user 2026-06-13, d20 chain; the R106-deferred monster
+  abilities): every foe now has a clean-room Pathfinder-style ability-score block
+  (STR/DEX/CON/INT/WIS/CHA), DERIVED from its combat stats + creature type by a pure
+  function (`generator.monsterAbilities` / `monsterAbilitiesByType`) - no rng, no
+  roster reindex, so the maze stays byte-identical (changing the MONSTERS table
+  would break adventure-code reproducibility). Physical scores scale with the foe's
+  might (STR from damage+to-hit, CON from HP, DEX from AC); mental scores come from a
+  per-archetype profile (a bat is dim INT 2, a dragon brilliant INT 16; monsters may
+  exceed the 10-18 PC band). The block is DESCRIPTIVE (the roster's ac/th/dmg stay
+  the authoritative combat numbers, so abilities are NOT re-applied to combat - that
+  would double-count), surfaced in the **Bestiary** (the `bestiary` command + the
+  Bestiary window's new Abilities column) and ready for R107 monster saves. Roster
+  EXPANSION (more table rows) was not done - it would reindex the seed-reproducible
+  MONSTERS table; the stat blocks are the determinism-safe enrichment.
+- R110 MAGIC ITEMS for the body slots (user 2026-06-13, d20 chain): a catalog of
+  44 clean-room magic items (`generator.MAGIC_ITEMS`, >=4 per worn slot across the
+  martial/finesse/arcane/divine/social/defensive archetypes), each carrying any of
+  {ac, str/dex/con/int/wis/cha, save, atk, dmg, gp}. Equipping (via `bq-slot` or the
+  player-facing `equip <name>`, which routes a ring to a free ring slot) applies the
+  bonuses: **ability bonuses move the effective score and fold their MODIFIER delta
+  into to-hit/damage (STR) and MAXHP (CON)** - deltas telescope exactly across
+  stacking items; **DEX + worn-item AC are re-summed in `recomputeAC`**; save
+  bonuses are summed on demand (for R107). Unequipping reverses exactly; selling a
+  worn item takes it off first. Items are sold at the regular shop (a few per delve;
+  the full set comes via R111's black market) and sell at half gp. Worn items glow in
+  the backpack HUD. Rides Save/Load + a merciful revive (`session.slots`). A delve
+  with no magic items is combat byte-identical (AC/STR/DMGBON unchanged).
+- R109 TWELVE BODY SLOTS (user 2026-06-13, d20 chain): the equipment framework -
+  two HELD items (weapon, shield) + the twelve Pathfinder body-slot TYPES (armor,
+  belt, body, chest, eyes, feet, hands, head, headband, neck, ring x2, shoulders).
+  `armor` is the existing body-armor env; the eleven other worn slots live in
+  `session.slots` (empty until R110 magic items fill them, so R109 changes no
+  combat numbers). `game.BODY_SLOTS`/`wornSlotKeys`/`slotOccupant` are the model;
+  a hidden `bq-slot <key> <item>` / `bq-slot clear <key>` builtin places/clears a
+  worn item (R110 uses it). The HUD gained a **collapsible "Gear" pane** (`#bq-equip`,
+  a two-column grid - filled slots bright, empty dimmed; DEFAULTS CLOSED, header
+  toggles it - user 2026-06-13) and `status` lists the filled slots + open ones
+  (the `Gear:` line). `session.slots` rides Save/Load and re-seeds per delve.
+  Existing gear re-slots: weapon -> weapon, armor -> armor, shield stays; potions/
+  gems keep NO slot (backpack). R110 fills the slots + wires their bonuses into AC.
+- R106 D20 ABILITY SCORES (user 2026-06-13, first of the d20 chain r106/r109/r110/
+  r108/r107/r111):
+  - Six abilities STR/DEX/CON/INT/WIS/CHA in the heroic 10-18 band, stored in env.
+    DEFAULT all-10 (every modifier +0) so a plain boot / code-entry / programmatic
+    delve stays combat byte-identical; a New Quest character-creation choice raises
+    them. `util.abilityMod(score)` = floor((score-10)/2) is the one source of truth.
+  - New Quest "Abilities" control: **Standard Array** (15/14/13/12/11/10, the
+    default), **Point Buy** (PF1e cost table, a 20-point budget, interactive +/-
+    steppers with a live mod + budget readout), or **Random Roll** (4d6-drop-low,
+    rejected back into 10-18 at Begin). Humans only (no races yet).
+  - Modifiers fold into the EXISTING flat combat stats (no engine rewrite):
+    STR -> to-hit (`$ATK`) + melee damage (`$DMGBON`, added in the d20 roll),
+    DEX -> AC (`recomputeAC`), CON -> a one-time +2/point `$MAXHP` bump. INT/WIS/CHA
+    are carried for R107 saving throws. `game.applyAbilities` runs in `afterLoad`
+    after `applyClass`, so the build re-applies on a death-reset and rides Save/Load
+    plus the hardcore re-roll (`current.abilities`, NOT in the adventure code - a
+    player choice like class).
+  - `status` prints the six scores + modifiers. About box gained an OGL / ORC +
+    d20pfsrd.com licence notice (clean-room mechanics).
+  - Monster ability scores / stat blocks were DEFERRED to R108 (its stated job) -
+    R106 is PC-side; R108 will reuse `util.abilityMod` for foes.
+- R99 v2 + R112 (user 2026-06-13):
+  - R99 v2 THREE MORE TRICK FOES (still under the OPT-IN `tricks` toggle, gated so
+    OFF is byte-identical): `trickForkBomb` (a `fork-bomb` spawns `clone-1..8`;
+    `rm fork-bomb clone-*` then `./contain` checks the glob is gone), `trickZombie`
+    (`./reanimated` calls `bq-zombie wake` to inject PID 6666 `[zombie] <defunct>`
+    into the `ps` table, then `ps aux | grep`/`kill -9 6666` to reap it - the
+    builtin removes the proc), and `trickSerpent` (`serpent` is a SYMLINK to `.coil`
+    that `cd`-loops you; `[ -L serpent ]` + `rm serpent` then `./serpent-bane`).
+    `coreutils.procs` is exported so `bq-zombie` can mutate the process table.
+  - R112 MAGIC-SCALED GEAR DROPS: `gearForTier(tier)` picks a deterministic
+    weapon/armor/shield (no new rng draw - keyed on the already-rolled tier);
+    `addMonster` sets `gear` only when `reward && tier%3===0` (reuses the existing
+    reward roll, so OFF-path dungeons are unshifted). `magicGearSpoils` computes the
+    magic `+N` at KILL time from `GAP=foeHp*100/MAXHP` (>=200 -> +3, >=120 -> +2,
+    >=70 -> +1, else +0) and offers equip-or-stow - a kill well above your weight
+    class yields a more magical item.
 - Big content + economy batch (user 2026-06-13):
   - R94/R95/R96/R97 SIX NEW THEMES (Stacks, Derelict starship, The Cloud,
     Frostfell, Necropolis, Clockwork City) - each a full `generator.THEMES` entry

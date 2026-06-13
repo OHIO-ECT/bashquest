@@ -493,9 +493,41 @@
   // loop (BON, damage dice) and the HUD read, recomputing $AC for defense.
   // AC = 10 + armor + shield, plus +2 if the Amulet of Bash is in the pack (its
   // lasting ward - user 2026-06-13, so the amulet keeps mattering into Totality).
+  // R110: magic-item helpers. The catalog lives in the generator; a worn slot
+  // holds an item NAME, and we look its bonuses back up here.
+  function magicItem(name) { return (NS.generator && NS.generator.MAGIC_BY_NAME && NS.generator.MAGIC_BY_NAME[name]) || null; }
+  // sum one bonus field (e.g. 'ac' / 'save') across every worn body slot. AC and
+  // saves are RESUMMED (never delta-accumulated) so they are always self-consistent.
+  function slotSum(field) {
+    var slots = NS.state.session.slots || {}, total = 0;
+    for (var k in slots) { var it = magicItem(slots[k]); if (it && it[field]) total += it[field]; }
+    return total;
+  }
+  // apply (sign +1) or reverse (sign -1) a magic item's ability / to-hit / damage
+  // / HP deltas. Ability bonuses move the EFFECTIVE score in env; the resulting
+  // MODIFIER delta (which telescopes exactly across stacking items) folds into
+  // ATK/DMGBON (STR) and MAXHP (CON). DEX flows through recomputeAC; ac/save are
+  // resummed there / by R107, so they are NOT applied here.
+  function applyItemStats(env, it, sign) {
+    if (!it) return;
+    var U = NS.util;
+    U.ABILITY_KEYS.forEach(function (ab) {
+      var b = it[ab.toLowerCase()] || 0; if (!b) return;
+      var before = U.abilityMod(env[ab]);
+      env[ab] = String((parseInt(env[ab], 10) || 10) + sign * b);
+      var dm = U.abilityMod(env[ab]) - before;
+      if (ab === 'STR') { env.ATK = String((parseInt(env.ATK, 10) || 0) + dm); env.DMGBON = String((parseInt(env.DMGBON, 10) || 0) + dm); }
+      if (ab === 'CON') { env.MAXHP = String((parseInt(env.MAXHP, 10) || 10) + dm * 2); env.HP = String((parseInt(env.HP, 10) || 0) + dm * 2); }
+    });
+    if (it.atk) env.ATK = String((parseInt(env.ATK, 10) || 0) + sign * it.atk);
+    if (it.dmg) env.DMGBON = String((parseInt(env.DMGBON, 10) || 0) + sign * it.dmg);
+    if (it.hp)  { env.MAXHP = String((parseInt(env.MAXHP, 10) || 10) + sign * it.hp); env.HP = String((parseInt(env.HP, 10) || 0) + sign * it.hp); }
+    var mh = parseInt(env.MAXHP, 10) || 1; if ((parseInt(env.HP, 10) || 0) > mh) env.HP = String(mh);   // clamp HP to the (possibly lowered) max
+  }
   function recomputeAC(env) {
     var amu = /(^|,)\s*amulet\s*(,|$)/.test(env.I || '') ? 2 : 0;
-    env.AC = String(10 + (parseInt(env.AARM, 10) || 0) + (parseInt(env.ASHD, 10) || 0) + amu);
+    var dex = NS.util.abilityMod(env.DEX);   // R106: DEX modifier adds to AC (defaults +0 at DEX 10)
+    env.AC = String(10 + (parseInt(env.AARM, 10) || 0) + (parseInt(env.ASHD, 10) || 0) + amu + dex + slotSum('ac'));   // R110: + worn-item AC
   }
   function equipB(ctx, args) {
     var slot = args[0], name = args[1], env = ctx.env;
@@ -519,6 +551,34 @@
     return 0;
   }
 
+  // R109: place or clear an item in one of the worn body slots (belt/neck/ring/
+  // ...). Hidden bq-* hook the R110 magic items call to occupy a slot. The held
+  // items (weapon/armor/shield) keep their dedicated bq-equip path above.
+  //   bq-slot <key> <item...>   -> wear <item> in slot <key>
+  //   bq-slot clear <key>       -> empty slot <key>
+  function slotB(ctx, args) {
+    var S = NS.state.session, env = ctx.env;
+    if (!S.slots) S.slots = {};
+    var worn = (NS.game && NS.game.wornSlotKeys) ? NS.game.wornSlotKeys() : [];
+    function vacate(k) {                                   // R110: reverse the leaving item's stat deltas
+      var old = S.slots[k]; if (old) applyItemStats(env, magicItem(old), -1);
+      S.slots[k] = '';
+    }
+    if (args[0] === 'clear') {
+      var ck = args[1];
+      if (worn.indexOf(ck) < 0) return 1;
+      vacate(ck); recomputeAC(env); NS.state.emit(); return 0;
+    }
+    var key = args[0], item = args.slice(1).join(' ');
+    if (worn.indexOf(key) < 0 || !item) return 1;
+    vacate(key);                                           // R110: anything already in the slot comes off first
+    S.slots[key] = item;
+    applyItemStats(env, magicItem(item), +1);             // R110: apply the new item's bonuses
+    recomputeAC(env);
+    NS.state.emit();
+    return 0;
+  }
+
   // Player-facing: equip a weapon / armor / shield you are ALREADY carrying, so
   // you can SWAP the active piece (the pickup prompt is no longer the only chance).
   // The pack stores only the NAME, so we look the stats back up from the gear
@@ -536,7 +596,18 @@
     var w = look([G.WEAPONS, G.TM_WEAPONS]); if (w) return equipB(ctx, ['weapon', w.n, w.d, w.s, w.b, w.h]);
     var a = look([G.ARMORS, G.TM_ARMORS]); if (a) return equipB(ctx, ['armor', a.n, a.ac]);
     var s = look([G.SHIELDS, G.TM_SHIELDS]); if (s) return equipB(ctx, ['shield', s.n, s.ac]);
-    ctx.io.write('The ' + name + ' is not a weapon, armor, or shield you can equip.\n');
+    // R110: a magic body-slot item -> wear it in its slot. A ring fills the first
+    // free ring slot (else replaces ring1); other slots replace what is there.
+    var mi = magicItem(name);
+    if (mi) {
+      var key = mi.slot;
+      if (key === 'ring') key = (NS.state.session.slots && !NS.state.session.slots.ring1) ? 'ring1' : ((NS.state.session.slots && !NS.state.session.slots.ring2) ? 'ring2' : 'ring1');
+      slotB(ctx, [key, name]);
+      var desc = (NS.generator && NS.generator.magicDesc) ? NS.generator.magicDesc(mi) : '';
+      ctx.io.write('You don the ' + name.replace(/-/g, ' ') + '.' + (desc ? '  (' + desc + ')' : '') + '  AC is now ' + ctx.env.AC + '.\n');
+      return 0;
+    }
+    ctx.io.write('The ' + name + ' is not something you can equip.\n');
     return 1;
   }
 
@@ -546,6 +617,7 @@
   var GEM_VALUE = { agate: 9, amethyst: 27, carnelian: 15, diamond: 90, emerald: 68, garnet: 21, jade: 33, opal: 38, pearl: 45, peridot: 24, ruby: 75, sapphire: 72, topaz: 30, zircon: 18, gem: 22 };
   function gearGp(name) {
     var G = NS.generator || {};
+    var mi = magicItem(name); if (mi) return mi.gp;            // R110: magic items sell at half their gp like other gear
     var tabs = [G.WEAPONS, G.ARMORS, G.SHIELDS, G.TM_WEAPONS, G.TM_ARMORS, G.TM_SHIELDS];   // R44: incl. premium gear so it sells right
     for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return a[i].gp; }
     return null;
@@ -603,7 +675,7 @@
   // shop bash) so bq-gear can render them in the RIGHT column beside the rotating
   // stock. Each carries an `action` (a command line bq-gear buy runs in the shop
   // ctx). The Crown of Sudo is always offered; the rest only in Spell-Mastery.
-  function fixedWares(mastery, premium) {
+  function fixedWares(mastery, premium, full) {
     // R44: the premium (Totality Mode) shop stocks a stronger flask.
     var flask = premium
       ? { label: 'Greater Healing Flask (+20 HP)', price: 30, action: 'bq-take greater-healing-flask 20 0 "You drain the greater flask; vigor surges back through you."' }
@@ -623,6 +695,37 @@
         w.push({ label: 'Heighten ' + h[0] + ' -' + h[1], price: h[2], action: 'bq-heighten ' + h[0] + ' ' + h[1] });
       });
     }
+    var MI = (NS.generator && NS.generator.MAGIC_ITEMS) || [];
+    function magicWare(it) {
+      return { label: NS.util.titleCase(it.n.replace(/-/g, ' ')) + ' (' + NS.generator.magicDesc(it) + ')', price: it.gp,
+        mi: it.n, action: 'export I="' + it.n + ',$I"; equip ' + it.n };
+    }
+    function gearWare(g, dice) {   // a premium weapon/armor/shield as a buyable ware
+      var desc = dice ? '(' + g.d + 'd' + g.s + (g.b ? '+' + g.b : '') + (g.h ? ', +' + g.h + ' hit' : '') + ')' : '(+' + g.ac + ' AC)';
+      return { label: NS.util.titleCase(g.n.replace(/-/g, ' ')) + ' ' + desc, price: g.gp, mi: g.n,
+        action: 'export I="' + g.n + ',$I"; equip ' + g.n };
+    }
+    if (full) {
+      // R111 black market: the WHOLE magic catalog + premium gear + spell tomes,
+      // minus anything already bought at a market this delve (shared session state,
+      // so a curio is gone from every market room - it is ALWAYS THE SAME SHOP).
+      var bought = NS.state.session.blackMarketBought || {};
+      MI.forEach(function (it) { if (!bought[it.n]) w.push(magicWare(it)); });
+      var G = NS.generator || {};
+      (G.TM_WEAPONS || []).forEach(function (g) { if (!bought[g.n]) w.push(gearWare(g, true)); });
+      (G.TM_ARMORS || []).forEach(function (g) { if (!bought[g.n]) w.push(gearWare(g, false)); });
+      (G.TM_SHIELDS || []).forEach(function (g) { if (!bought[g.n]) w.push(gearWare(g, false)); });
+      [['Tome of Grep', 'grep', 120], ['Tome of Sed', 'sed', 140], ['Tome of Find', 'find', 160], ['Tome of Tree', 'tree', 160]].forEach(function (sp) {
+        if (!bought['spell:' + sp[1]]) w.push({ label: sp[0], price: sp[2], mi: 'spell:' + sp[1], action: 'bq-learn ' + sp[1] });
+      });
+    } else if (MI.length) {
+      // R110: a few magic body-slot items at the regular shop (deterministic per
+      // delve so the stock is stable; the FULL catalog vends at the black market).
+      var miSeed = (((NS.game && NS.game.seed && NS.game.seed()) || 0) >>> 0);
+      var cap = premium ? 99999 : 800;
+      var elig = MI.filter(function (it) { return it.gp <= cap; });
+      for (var mn = 0; mn < 3 && elig.length; mn++) { w.push(magicWare(elig.splice((miSeed + mn * 7) % elig.length, 1)[0])); }
+    }
     var buy = econ().buy;                                   // R92: discount feats/heightenings/tomes/flask on easier presets
     if (buy !== 1) w.forEach(function (it) { if (it.price < 9999) it.price = Math.max(1, Math.round(it.price * buy)); });
     w.sort(function (a, b) { return a.price - b.price; });   // non-rotating: cheapest first
@@ -639,7 +742,7 @@
   //   bq-gear menu         renders the TWO-column table (rotating left + live timer, fixed right)
   //   bq-gear buy <slot>   buys slot 1-6 (rotating) or 7+ (fixed); shrugs at anything else
   async function gearB(ctx, args) {
-    if (args[0] === 'fixed') { NS.state.session.shopPremium = (args[2] === '1'); NS.state.session.shopFixed = fixedWares(args[1] === '1', args[2] === '1'); return 0; }
+    if (args[0] === 'fixed') { NS.state.session.shopPremium = (args[2] === '1'); NS.state.session.shopFixed = fixedWares(args[1] === '1', args[2] === '1', args[3] === '1'); return 0; }
     var gear = currentGear();
     NS.state.session.shopGear = gear;
     var fixed = NS.state.session.shopFixed || [];
@@ -664,6 +767,7 @@
       if (gold2 < fw.price) { ctx.io.write('You cannot afford that (' + fw.price + ' gp; you have ' + gold2 + ').\n'); return 0; }
       ctx.env.GOLD = String(gold2 - fw.price);
       await NS.interpreter.runScriptContent(fw.action, ctx, 'shop', []);   // apply the ware in the shop ctx
+      if (fw.mi) (NS.state.session.blackMarketBought || (NS.state.session.blackMarketBought = {}))[fw.mi] = true;   // R111: gone from every market room
       ctx.io.write('Bought for ' + fw.price + ' gp.  (' + ctx.env.GOLD + ' gp left.)\n');
       NS.state.emit();
       return 0;
@@ -709,6 +813,10 @@
   }
   // remove an item from the pack and credit `price` gold.
   function doSell(ctx, item, price) {
+    // R110: if the item is worn in a body slot, take it off first (reverse its
+    // bonuses + free the slot) so a sold ring stops granting AC.
+    var slots = NS.state.session.slots || {};
+    for (var sk in slots) { if (slots[sk] === item) { slotB(ctx, ['clear', sk]); } }
     ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
     ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + price);
     if (NS.state.session.potions) delete NS.state.session.potions[item];
@@ -807,7 +915,7 @@
       }
       // R58: a survived poison keeps gnawing - a short timed affliction.
       if (fx.harmful && fx.hp < 0 && NS.game && NS.game.afflict) {
-        NS.game.afflict('poison', 3, 2, { label: 'Poison gnaws at you', everyMs: 4000 });
+        NS.game.afflict('poison', 3, 2, { label: 'Poison gnaws at you', everyMs: 4000, dc: 13 });   // R107: a CON save halves each tick
         ctx.io.write('\x1b[2mThe venom lingers in your blood...\x1b[0m\n');
       }
       // R58: a healing draught purges a lingering poison (never a room trap).
@@ -820,7 +928,7 @@
   function afflictB(ctx, args) {
     var kind = args[0], ticks = parseInt(args[1], 10) || 3, dmg = parseInt(args[2], 10) || 2;
     if (!kind || !NS.game || !NS.game.afflict) return 1;
-    NS.game.afflict(kind, ticks, dmg, { label: kind === 'poison' ? 'Poison gnaws at you' : 'The ' + kind + ' burns you', everyMs: 4000 });
+    NS.game.afflict(kind, ticks, dmg, { label: kind === 'poison' ? 'Poison gnaws at you' : 'The ' + kind + ' burns you', everyMs: 4000, dc: 13 });   // R107: a CON save halves each tick
     return 0;
   }
   // R58 hidden hook: a magic scroll's effect (mapping / teleport / identify).
@@ -1134,13 +1242,24 @@
     equip: equipItemB, wield: equipItemB, wear: equipItemB,   // swap to a weapon/armor/shield you already carry
     ssh: sshB, logout: logoutB,   // R82: SSH portals (travel to a themed realm and back)
     'bq-courier': function (ctx) { return (NS.game && NS.game.fetchQuestAct) ? NS.game.fetchQuestAct(ctx) : 0; },   // R103: fetch-quest courier
+    'bq-zombie': function (ctx, args) {   // R99 v2: register the zombie as a defunct PROCESS (reaped by kill -9)
+      if (args[0] === 'wake' && NS.coreutils && NS.coreutils.procs) {
+        var p = NS.coreutils.procs();
+        if (!p.some(function (x) { return x.pid === 6666; })) {
+          p.push({ pid: 6666, user: ctx.env.USER || 'adventurer', cpu: 0.0, mem: 0.2, stat: 'Z', time: '0:00', cmd: '[zombie] <defunct>' });
+        }
+      }
+      return 0;
+    },
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
     'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
     'bq-afflict': afflictB, 'bq-scroll': scrollB,
-    'bq-deed': deedB   // R73: record an assignment deed (puzzle/forge/relay/...)
+    'bq-deed': deedB,   // R73: record an assignment deed (puzzle/forge/relay/...)
+    'bq-slot': slotB    // R109: place/clear an item in a worn body slot (R110 magic items use this)
   };
 
-  NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow };
+  NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow,
+    fixedWares: fixedWares, recomputeAC: recomputeAC, slotSum: slotSum };   // R110 (exported for tests)
 })(window.bashquest = window.bashquest || {});

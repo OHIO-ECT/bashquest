@@ -36,6 +36,39 @@
     ['Mutex Medusa', 18, 14, 5, 7, 200, 'medusa'],        ['Vim Vampire', 18, 16, 5, 8, 350, 'vampire'],   ['Grep Griffin', 19, 18, 6, 9, 2000, 'griffin'],
     ['Journald Jabberwock', 19, 20, 6, 10, 3000, 'jabberwock'],['Sudo Dragon', 20, 24, 7, 12, 5000, 'dragon']
   ];
+  // R108: a clean-room Pathfinder-style ability-score STAT BLOCK for every foe,
+  // DERIVED from its combat stats + creature type (pure function -> determinism-
+  // safe: no rng, no roster reindex). These are DESCRIPTIVE (shown in the
+  // Bestiary, and the basis for any R107 monster save) - the roster's ac/th/dmg
+  // stay the authoritative combat numbers, so abilities are NOT re-applied to
+  // combat (that would double-count). Physical scores scale with the foe's might;
+  // mental scores come from a per-archetype profile (a bat is dim, a dragon
+  // brilliant). Monsters may exceed the heroic 10-18 PC band (a dragon is mighty).
+  var MENTAL_RULES = [
+    [/dragon/, [16, 16, 16]],
+    [/vampire|medusa|nymph|unicorn|leprechaun|phantom|wraith|jabberwock|griffin/, [13, 13, 14]],
+    [/hobgoblin|orc|centaur|troll|yeti|xeroc/, [9, 10, 8]],
+    [/treant|flytrap|aquator/, [6, 12, 6]],
+    [/zombie|ice monster/, [3, 8, 4]],
+    [/bat|snake|rattlesnake|kestrel|emu|quagga/, [2, 12, 5]]
+  ];
+  function monsterAbilities(st) {
+    var type = (st && (st.type || st.t)) || '';
+    var ms = [7, 11, 8];                                   // default: a wary, ordinary mind
+    for (var i = 0; i < MENTAL_RULES.length; i++) if (MENTAL_RULES[i][0].test(type)) { ms = MENTAL_RULES[i][1]; break; }
+    var STR = Math.max(3, 8 + (st.dmg || 2) + (st.th || 0) * 2);
+    var DEX = Math.max(3, 8 + Math.floor(((st.ac || 10) - 10) / 2));
+    var CON = Math.max(3, 9 + (st.hp || 3));
+    return { STR: STR, DEX: DEX, CON: CON, INT: ms[0], WIS: ms[1], CHA: ms[2] };
+  }
+  // map a canonical creature TYPE (the MONSTERS 7th field) back to its roster row,
+  // so the Bestiary can show a stat block for a foe given only its type.
+  var MON_BY_TYPE = {}; MONSTERS.forEach(function (m) { MON_BY_TYPE[m[6]] = m; });
+  function monsterAbilitiesByType(type) {
+    var m = MON_BY_TYPE[type];
+    if (m) return monsterAbilities({ ac: m[1], hp: m[2], th: m[3], dmg: m[4], type: type });
+    return monsterAbilities({ ac: 13, hp: 8, th: 2, dmg: 4, type: type || '' });   // hand-authored / unknown foe: a middling block
+  }
   // NOTE: 'vault' is reserved for side-branch rooms, so it must NOT appear here.
   var ROOM_NAMES = ['crypt', 'cavern', 'gallery', 'ossuary', 'hollow', 'warren', 'catacomb', 'grotto', 'reliquary',
     'undercroft', 'barrow', 'tomb', 'cistern', 'oubliette', 'sepulchre', 'rookery', 'larder', 'foundry', 'mine',
@@ -97,6 +130,71 @@
     { n: 'bulwark', ac: 4, gp: 900 },
     TM_SHIELD
   ];
+  // R110: magic items for the eleven worn body slots (ref d20pfsrd.com magic
+  // items; clean-room - reproduce the mechanical IDEA, never the text). Each is
+  // {n, slot, gp} + any of {ac, str, dex, con, int, wis, cha, save, atk, dmg}.
+  // `ac` and `save` are RESUMMED (recomputeAC / R107 saves); ability + atk + dmg
+  // are applied as deltas on equip. At least four per slot, spread across the
+  // archetypes (martial STR/AC, finesse DEX, arcane INT, divine WIS, social CHA,
+  // defensive save) so every character type finds useful ones.
+  var MAGIC_ITEMS = [
+    // belt - the physical-ability boosters
+    { n: 'belt-of-giant-strength', slot: 'belt', str: 2, gp: 400 },
+    { n: 'belt-of-incredible-dexterity', slot: 'belt', dex: 2, gp: 400 },
+    { n: 'belt-of-mighty-constitution', slot: 'belt', con: 2, gp: 400 },
+    { n: 'belt-of-physical-perfection', slot: 'belt', str: 1, dex: 1, con: 1, gp: 1200 },
+    // body - robes worn over (or instead of) armor
+    { n: 'robe-of-the-archmagi', slot: 'body', ac: 2, save: 1, gp: 1500 },
+    { n: 'monks-robe', slot: 'body', ac: 1, gp: 500 },
+    { n: 'robe-of-stars', slot: 'body', save: 2, gp: 800 },
+    { n: 'vestments-of-faith', slot: 'body', wis: 1, save: 1, gp: 900 },
+    // chest - vests and shirts
+    { n: 'shirt-of-resistance', slot: 'chest', save: 1, gp: 400 },
+    { n: 'mantle-of-faith', slot: 'chest', ac: 1, gp: 500 },
+    { n: 'jerkin-of-vigor', slot: 'chest', con: 1, gp: 600 },
+    { n: 'breastplate-charm', slot: 'chest', ac: 1, save: 1, gp: 900 },
+    // eyes - lenses and goggles
+    { n: 'eyes-of-the-eagle', slot: 'eyes', save: 1, gp: 300 },
+    { n: 'goggles-of-night', slot: 'eyes', int: 1, gp: 400 },
+    { n: 'lenses-of-detection', slot: 'eyes', wis: 1, gp: 500 },
+    { n: 'third-eye-gem', slot: 'eyes', int: 1, save: 1, gp: 900 },
+    // feet - boots
+    { n: 'boots-of-speed', slot: 'feet', ac: 1, gp: 600 },
+    { n: 'boots-of-elvenkind', slot: 'feet', dex: 1, gp: 400 },
+    { n: 'boots-of-striding', slot: 'feet', con: 1, gp: 500 },
+    { n: 'winged-boots', slot: 'feet', dex: 1, ac: 1, gp: 1000 },
+    // hands - gloves and gauntlets
+    { n: 'gauntlets-of-ogre-power', slot: 'hands', str: 2, gp: 400 },
+    { n: 'gloves-of-dexterity', slot: 'hands', dex: 2, gp: 400 },
+    { n: 'gloves-of-arrow-snaring', slot: 'hands', ac: 1, gp: 500 },
+    { n: 'grasping-gauntlets', slot: 'hands', str: 1, atk: 1, gp: 800 },
+    // head - helms and crowns
+    { n: 'helm-of-brilliance', slot: 'head', int: 1, gp: 600 },
+    { n: 'crown-of-command', slot: 'head', cha: 2, gp: 700 },
+    { n: 'helm-of-comprehension', slot: 'head', wis: 1, gp: 500 },
+    { n: 'helm-of-teleportation', slot: 'head', int: 1, save: 1, gp: 900 },
+    // headband - the mental-ability boosters
+    { n: 'headband-of-intellect', slot: 'headband', int: 2, gp: 400 },
+    { n: 'headband-of-inspired-wisdom', slot: 'headband', wis: 2, gp: 400 },
+    { n: 'headband-of-alluring-charisma', slot: 'headband', cha: 2, gp: 400 },
+    { n: 'headband-of-mental-prowess', slot: 'headband', int: 1, wis: 1, cha: 1, gp: 1200 },
+    // neck - amulets, periapts, necklaces
+    { n: 'amulet-of-natural-armor', slot: 'neck', ac: 2, gp: 800 },
+    { n: 'amulet-of-health', slot: 'neck', con: 2, gp: 400 },
+    { n: 'periapt-of-wisdom', slot: 'neck', wis: 2, gp: 400 },
+    { n: 'necklace-of-warding', slot: 'neck', save: 2, gp: 700 },
+    // ring - worn in either ring slot (ring1/ring2)
+    { n: 'ring-of-protection', slot: 'ring', ac: 1, gp: 400 },
+    { n: 'ring-of-force-shield', slot: 'ring', ac: 2, gp: 800 },
+    { n: 'ring-of-evasion', slot: 'ring', save: 2, gp: 1000 },
+    { n: 'ring-of-mighty-fists', slot: 'ring', atk: 1, dmg: 1, gp: 600 },
+    // shoulders - cloaks and mantles
+    { n: 'cloak-of-resistance', slot: 'shoulders', save: 2, gp: 500 },
+    { n: 'cloak-of-protection', slot: 'shoulders', ac: 1, gp: 600 },
+    { n: 'cloak-of-the-bat', slot: 'shoulders', dex: 1, gp: 700 },
+    { n: 'mantle-of-spell-resistance', slot: 'shoulders', save: 1, ac: 1, gp: 1000 }
+  ];
+  var MAGIC_BY_NAME = {}; MAGIC_ITEMS.forEach(function (it) { MAGIC_BY_NAME[it.n] = it; });
   var ATMOS = ['damp and echoing', 'cold as a tomb', 'thick with dust', 'lit by no torch', 'silent as the grave',
     'reeking of mildew', 'choked with cobwebs', 'carved from black rock', 'strewn with old bones', 'slick with cave-slime'];
   var SENSE = ['Something skitters in the dark.', 'Water drips somewhere far off.', 'The air tastes of iron.',
@@ -303,6 +401,7 @@
     var gameMode = (modeRank === 0) ? 'apprentice' : (modeRank === 1) ? 'itadmin' : 'guru';
     var themeIdx = opts.theme | 0; activeTheme = themeAt(themeIdx);   // R81: vocabulary theme (0 = catacombs, unchanged)
     var tricksOn = !!opts.tricks;   // R99: opt-in "trick monsters" (gated so OFF is byte-identical)
+    var bmOn = !!opts.blackMarket;  // R111: opt-in "black market" (gated so OFF is byte-identical)
     var entries = [];
     function add(path, type, content, exec, target, owner, mode, group) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode, group: group }); }
     function dir(p) { add(p, 'dir'); }
@@ -314,7 +413,7 @@
     // R24/R27: credential store + one guaranteed "warden gate" per dungeon
     // (a locked strongbox a defeated warden surrenders the key to).
     var usersMap = {}, gateInfo = null, gatePlaced = false, trialPlaced = false, relayPlaced = false, stalkerPlaced = false;
-    var puzzlePlaced = false, forgePlaced = false, trickPlaced = false;   // R53 command-puzzle + R60 crafting + R99 trick foe (each guaranteed once, floor 2+)
+    var puzzlePlaced = false, forgePlaced = false, trickPlaced = false, bmPlaced = false;   // R53 command-puzzle + R60 crafting + R99 trick foe + R111 black market (each guaranteed once, floor 2+)
     var floorOf = {};   // R55: room path -> its floor number, for the under-prepared warning
     var trapOf = {};    // R59: room path -> {file, dmg, label} (read by game.onEnter)
     var GUARDS = ['warden', 'keeper', 'gaoler', 'sentinel', 'castellan', 'turnkey', 'jailer'];
@@ -408,6 +507,8 @@
             addCrafting(rp, f, floors); forgePlaced = true;        // R60: a crafting station
           } else if (tricksOn && ((!trickPlaced && f >= 2) || (f >= 2 && rng.chance(0.12)))) {
             addTrickFoe(rp, f, floors); trickPlaced = true;        // R99: a trick monster (OPT-IN; OFF short-circuits before any rng)
+          } else if (bmOn && ((!bmPlaced && f >= 2) || (f >= 2 && rng.chance(0.15)))) {
+            addBlackMarket(rp); bmPlaced = true;                   // R111: a black-market fence (OPT-IN; OFF short-circuits before any rng)
           } else {
             populate(rp, f, floors);
             if (rng.chance(0.18)) vault(rp, f, floors);
@@ -688,11 +789,15 @@
     // ── R99: opt-in TRICK MONSTERS - encounters that TEACH a command. Gated by
     // the `tricks` New Quest toggle (dispatch short-circuits when off, so OFF
     // delves are byte-identical). Each reuses an existing pattern (d20Body /
-    // read-and-answer). v1 = mimic / encrypted-horror / swarm; fork-bomb, zombie
-    // (kill -9), and symlink-serpent are the planned v2.
+    // read-and-answer). v1 = mimic / encrypted-horror / swarm; v2 (2026-06-13) =
+    // fork-bomb (glob-rm a brood), zombie (ps + kill -9), symlink-serpent (ls -l /
+    // rm the link). The zombie's defunct PROCESS is registered by `bq-zombie wake`.
+    function addBlackMarket(roomPath) {   // R111: a fence selling the premium + full magic stock
+      exe(roomPath + '/black-market', blackMarketScript());
+    }
     function addTrickFoe(roomPath, floor, total) {
       puzzleFloor = floor;   // floor-scaled XP for the reward (shared puzzleReward)
-      rng.pick([trickMimic, trickCipher, trickSwarm])(roomPath, floor, total);
+      rng.pick([trickMimic, trickCipher, trickSwarm, trickForkBomb, trickZombie, trickSerpent])(roomPath, floor, total);
     }
     function trickMimic(roomPath, floor, total) {                  // a CHEST that is really a monster (teaches stat/file)
       var t = Math.min(MONSTERS.length - 1, Math.max(2, 1 + floor + rng.range(0, 2))), m = MONSTERS[t];
@@ -732,6 +837,64 @@
         '  echo -e "' + hi('With the last gnat gone, the swarm scatters to nothing!') + '"\n' +
         puzzleReward('(one glob clears a whole swarm.)') +
         '  rm -f "$0"\nfi\n');
+    }
+    // R99 v2 ----------------------------------------------------------------
+    function trickForkBomb(roomPath, floor, total) {               // spawns copies; clear with a glob (teaches rm + "don't run it")
+      file(roomPath + '/scroll.txt', 'A FORK-BOMB sits here, ' + hi(':(){ :|:& };:') + ' scratched on its shell.\n\n' +
+        'TRIGGER it ( ' + hi('./fork-bomb') + ' ) and it spits out a swarm of copies. Then\n' +
+        'sweep the WHOLE brood in one glob and seal the room:\n' +
+        '    ' + hi('rm fork-bomb clone-*') + '\n    ' + hi('./contain') + '\n' +
+        '(In Spell Mastery the glob is bought - or  ' + hi('rm clone-1') + '  them one by one.)\n');
+      exe(roomPath + '/fork-bomb', '#!/bin/bash\n' +
+        'echo "The fork-bomb DETONATES, flinging copies into every corner!"\n' +
+        'for i in 1 2 3 4 5 6 7 8; do echo "a ticking copy of the bomb" > clone-$i; done\n' +
+        'echo -e "Eight clones skitter out ( ' + hi('ls') + ' ). Do not feed them - wipe them ALL: ' + hi('rm fork-bomb clone-*') + '"\n');
+      exe(roomPath + '/contain', '#!/bin/bash\n' +
+        'if [ -e fork-bomb ] || [ -n "$(ls | grep clone)" ]; then\n' +
+        '  echo "The brood still spreads. Sweep it ALL ( ' + hi('rm fork-bomb clone-*') + ' ), then ./contain."\n' +
+        '  let HP=HP-2; export HP; echo "(A clone bites: -2 HP, now $HP.)"\n' +
+        '  if [ "$HP" -le 0 ]; then echo "Consumed by copies. The dark claims you..."; unset I; unset HP; $SHELL; fi\n' +
+        'else\n' +
+        '  echo -e "' + hi('The room falls silent - the fork-bomb is contained!') + '"\n' +
+        puzzleReward('(rm with a glob: clear a whole brood in one stroke.)') +
+        '  rm -f "$0"\nfi\n');
+    }
+    function trickZombie(roomPath, floor, total) {                 // a defunct PROCESS - reap it with ps + kill -9
+      file(roomPath + '/scroll.txt', 'A ZOMBIE shambles here, stuck \x1b[2m<defunct>\x1b[0m. Hack it and it knits itself\n' +
+        'back together - steel is useless. It is a PROCESS that will not die. Reap it:\n' +
+        '    ' + hi('ps aux') + '       find its PID (the  [zombie] <defunct>  line)\n' +
+        '    ' + hi('kill -9 <pid>') + '   the signal nothing survives\n' +
+        'Then face the room again:  ' + hi('./zombie') + '\n');
+      exe(roomPath + '/zombie', '#!/bin/bash\n' +
+        'bq-zombie wake\n' +
+        'if ps aux | grep --quiet "\\[zombie\\]"; then\n' +
+        '  echo "You hack the zombie apart - and it knits back together and RISES. No blade ends this thing."\n' +
+        '  echo -e "It runs as a defunct PROCESS: find it ( ' + hi('ps aux') + ' ) and ' + hi('kill -9 <pid>') + '."\n' +
+        '  let HP=HP-3; export HP; echo "(Its claws rake you: -3 HP, now $HP.)"\n' +
+        '  if [ "$HP" -le 0 ]; then echo "The zombie drags you down. The dark claims you..."; unset I; unset HP; $SHELL; fi\n' +
+        'else\n' +
+        '  echo -e "' + hi('Its process reaped, the zombie crumbles to still dust. It does not rise again.') + '"\n' +
+        puzzleReward('(kill -9: the signal nothing survives.)') +
+        '  rm -f "$0"\nfi\n');
+    }
+    function trickSerpent(roomPath, floor, total) {                // a SYMLINK foe - sever the link, not the coil (ls -l / rm)
+      add(roomPath + '/serpent', 'link', null, false, '.coil');    // serpent -> .coil (a symlink)
+      exe(roomPath + '/.coil', '#!/bin/bash\n' +
+        'echo "You strike the serpent\'s COIL - it constricts and FLINGS you back down the passage!"\n' +
+        'let HP=HP-2; export HP\n  cd ..\n' +
+        'echo "(Thrown from the room: -2 HP, now $HP. Chasing its coils is folly.)"\n' +
+        'if [ "$HP" -le 0 ]; then echo "It crushes the breath from you. The dark claims you..."; unset I; unset HP; $SHELL; fi\n');
+      file(roomPath + '/scroll.txt', 'A SYMLINK SERPENT coils here - but it is never quite where it seems.\n\n' +
+        'It is a LINK, pointing at its coil elsewhere. ' + hi('ls -l serpent') + ' bares the trick\n' +
+        '( serpent -> .coil ). Do NOT chase the coil ( ' + hi('./serpent') + ' flings you away ) -\n' +
+        'SEVER THE LINK ITSELF:  ' + hi('rm serpent') + '\nThen be sure:  ' + hi('./serpent-bane') + '\n');
+      exe(roomPath + '/serpent-bane', '#!/bin/bash\n' +
+        'if [ -L serpent ]; then\n' +
+        '  echo "The serpent still writhes - you struck its coils, not the LINK. ' + hi('rm serpent') + ' severs it (the link, not  .coil )."\n' +
+        'else\n' +
+        '  echo -e "' + hi('With the link severed, the Symlink Serpent unravels into nothing!') + '"\n' +
+        puzzleReward('(rm a symlink removes the LINK itself, not its target - lstat.)') +
+        '  rm -f "$0"\n  rm -f .coil\nfi\n');
     }
 
     // ── R60: a crafting station - combine reagents in the crucible ──────────
@@ -905,9 +1068,14 @@
         xp: Math.max(1, Math.round(m[5] * (mult || 1)))                     // R39: XP award on defeat
       };
       var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;       // null reward => a gold drop (R34)
+      // R112: ~1/3 of would-be GEM drops become a GEAR drop instead - DECIDED
+      // deterministically (tier%3, no new rng draw) so the maze stays byte-identical;
+      // the magic "plus" is computed at KILL time from the HP gap (see monsterScript).
+      var gear = (reward && tier % 3 === 0) ? gearForTier(tier) : null;
+      if (gear) reward = null;
       var goldAmt = Math.round((12 + rng.range(0, 16 + tier * 2)) * goldScale);   // R90 + user 2026-06-13: bigger drops so shop gear is reachable
       var fname = slug(name);
-      exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type));
+      exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type, gear));
     }
     function addPotion(roomPath) {
       var color = rng.pick(potionColors);
@@ -1062,7 +1230,7 @@
       '  TOTAL=$(( ROLL + BON ))\n' +
       '  HIT=0; RN=0\n' +                                    // R37: roll the equipped weapon dice (WDICE d WSIDES + WBONUS)
       '  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n' +
-      '  HIT=$(( HIT + WBONUS ))\n' +
+      '  HIT=$(( HIT + WBONUS + DMGBON ))\n' +
       '  if [ "$ROLL" = "20" ]; then\n' +                    // R: natural 20 = CRITICAL HIT (auto-hit, double damage)
       '    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))\n' +
       '    echo -e "  ' + YEL + 'CRITICAL HIT! You strike for $HIT' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n' +
@@ -1116,8 +1284,40 @@
       desc + '\n' +
       'CARC\n';
   }
-  function monsterScript(name, fname, st, reward, goldAmt, type) {
-    var spoils = reward
+  // R112: pick a tier-appropriate gear drop (deterministic - no rng). Mostly a
+  // weapon (the marquee drop); 1-in-5 armor, 1-in-5 shield. Slot stats come from
+  // the base tables; the magic "plus" is added at KILL time (magicGearSpoils).
+  function gearForTier(tier) {
+    var p = tier % 5;
+    if (p === 3) return { slot: 'armor', g: ARMORS[Math.min(ARMORS.length - 1, Math.floor(tier / 5))] };
+    if (p === 4) return { slot: 'shield', g: SHIELDS[tier % SHIELDS.length] };
+    return { slot: 'weapon', g: WEAPONS[Math.min(WEAPONS.length - 1, Math.floor(tier / 4))] };
+  }
+  // The gear drop's `spoils` body. The magic PLUS is computed at RUN time from the
+  // HP GAP (the foe's HP pool vs your $MAXHP): a kill well above your weight class
+  // yields a more magical item (+0..+3). The plus binds when you EQUIP it.
+  function magicGearSpoils(foeName, gear, foeHp) {
+    var g = gear.g, slot = gear.slot, nm = g.n.replace(/-/g, ' ');
+    var verb = slot === 'weapon' ? 'Wield' : slot === 'armor' ? 'Wear' : 'Bear';
+    var eq = slot === 'weapon'
+      ? 'bq-equip weapon ' + g.n + ' ' + g.d + ' ' + g.s + ' $((' + g.b + '+PLUS)) $((' + g.h + '+PLUS))'
+      : 'bq-equip ' + slot + ' ' + g.n + ' $((' + g.ac + '+PLUS))';
+    return 'PLUS=0\n' +
+      'if [ "${MAXHP:-10}" -gt 0 ]; then GAP=$(( ' + foeHp + ' * 100 / MAXHP )); if [ "$GAP" -ge 200 ]; then PLUS=3; elif [ "$GAP" -ge 120 ]; then PLUS=2; elif [ "$GAP" -ge 70 ]; then PLUS=1; fi; fi\n' +
+      'NM="' + nm + '"; if [ "$PLUS" -gt 0 ]; then NM="+$PLUS ' + nm + '"; fi\n' +
+      'echo "The ' + foeName + ' was guarding a $NM!"\n' +
+      'export I="' + g.n + ',$I"\n' +
+      'echo -ne "' + verb + ' the $NM now, or stow it? (\\e[1;33m[Enter]\\e[0m=equip, \\e[1;33ms\\e[0m=stow): "\n' +
+      'read A\n' +
+      'case "$A" in\n' +
+      '  s|S|stow|store|n|N|no) echo "You stow the ' + nm + '. (Its enchantment binds only when wielded at the kill; ' + hi('equip ' + g.n) + ' later gives the plain item.)" ;;\n' +
+      '  *) ' + eq + '; echo "You ready the $NM." ;;\n' +
+      'esac\n';
+  }
+  function monsterScript(name, fname, st, reward, goldAmt, type, gear) {
+    var spoils = gear
+      ? magicGearSpoils(name, gear, st.hp)                        // R112: a magic gear drop (plus scales with the HP gap)
+      : reward
       ? 'echo "You loot ' + reward + ' from the ' + name + '."\n' +   // dupes stack to sell (user 2026-06-13)
         'export I="' + reward + ',$I"\n'
       : 'let GOLD=GOLD+' + goldAmt + '\n' +                       // R34: gold drop
@@ -1264,6 +1464,21 @@
     return pickupScript(s.n, 'You find a ' + s.n.replace(/-/g, ' ') + '  (+' + s.ac + ' AC).',
       'bq-equip shield ' + s.n + ' ' + s.ac, 'Bear');
   }
+  // R110: a human-readable bonus list for a magic item, and a pickup that adds it
+  // to the pack and offers to don it ( equip <name>  routes it to its body slot ).
+  function magicDesc(it) {
+    var parts = [];
+    ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(function (a) { if (it[a]) parts.push('+' + it[a] + ' ' + a.toUpperCase()); });
+    if (it.ac) parts.push('+' + it.ac + ' AC');
+    if (it.save) parts.push('+' + it.save + ' saves');
+    if (it.atk) parts.push('+' + it.atk + ' to hit');
+    if (it.dmg) parts.push('+' + it.dmg + ' damage');
+    return parts.join(', ');
+  }
+  function magicItemScript(it) {
+    return pickupScript(it.n, 'You find a ' + it.n.replace(/-/g, ' ') + '  (' + magicDesc(it) + ').',
+      'equip ' + it.n, 'Don');
+  }
   // R30: a spellstone teaches one command (a "spell") when touched.
   function spellstoneScript(spell, floor) {
     return '#!/bin/bash\n' +
@@ -1316,6 +1531,30 @@
       '    q|Q) echo "You step away from the counter."; break ;;\n' +
       '    "") ;;\n' +                                                    // Enter alone just redraws
       '    *) bq-gear buy "$CH" ;;\n' +                                   // any slot number buys; bq-gear shrugs at the rest
+      '  esac\n' +
+      'done\n';
+  }
+  // R111: the black market - the SAME shop machinery (bq-gear), but a premium +
+  // FULL stock: the whole R110 magic-item catalog, premium (Totality-table) gear,
+  // and spell tomes. `bq-gear fixed 0 1 1` = mastery off / premium on / full on.
+  // session.blackMarketBought is shared, so a curio bought in one market room is
+  // gone from every market room this delve (it is ALWAYS THE SAME SHOP).
+  function blackMarketScript() {
+    return '#!/bin/bash\n' +
+      'echo -e "\\e[1;35mA black-market fence melts out of the shadows. \\"Coin for the finest curios,\\" it murmurs.\\e[0m"\n' +
+      'bq-gear fixed 0 1 1\n' +                                           // premium + FULL magic catalog
+      'while true; do\n' +
+      '  echo\n' +
+      '  bq-gear menu\n' +
+      '  echo -e "  (\\e[1;33mS\\e[0m)ell an item from your pack   /   (\\e[1;33mQ\\e[0m)uit Market"\n' +
+      '  echo -e "  \\e[2mGold: $GOLD gp\\e[0m"\n' +
+      '  echo -ne "  \\e[1;33mSelect Choice\\e[0m: "\n' +
+      '  read CH\n' +
+      '  case "$CH" in\n' +
+      '    s|S) bq-sellmenu ;;\n' +
+      '    q|Q) echo "The fence fades back into the dark."; break ;;\n' +
+      '    "") ;;\n' +
+      '    *) bq-gear buy "$CH" ;;\n' +
       '  esac\n' +
       'done\n';
   }
@@ -1523,7 +1762,7 @@
       '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
       '  esac\n' +
       '  echo\n  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
-      '  HIT=0; RN=0\n  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n  HIT=$(( HIT + WBONUS ))\n' +
+      '  HIT=0; RN=0\n  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n  HIT=$(( HIT + WBONUS + DMGBON ))\n' +
       '  if [ "$ROLL" = "20" ]; then\n    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))\n    echo -e "  ' + YEL + 'CRITICAL HIT! You strike for $HIT' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n  elif [ "$ROLL" = "1" ]; then\n    echo -e "  ' + DIM + 'You fumble and miss   (natural 1)' + RST + '"\n  elif [ "$TOTAL" -ge ' + ac + ' ]; then\n    MHP=$(( MHP - HIT ))\n    echo -e "  ' + GRN + 'You hit for $HIT' + RST + '   ' + DIM + '(d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  else\n    echo -e "  ' + DIM + 'You miss   (d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  fi\n' +
       '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + 'The ' + name + ' shatters into static and is gone. The arena falls silent.' + RST + '"\n    bq-xp ' + (1500 + floors * 200) + '\n    rm -f "$HPF"\n' +
       corpse('carcass', 'Here lies the ' + name + ' (pit boss), undone in its own arena.\nThe rift it crawled from has sealed for good.') +
@@ -1864,7 +2103,7 @@
       '    auto|AUTO|Auto|a|A)\n      AUTO=1\n      echo -e "' + YEL + 'You commit to the kill -- trading blows until one of you falls.' + RST + '"\n    ;;\n' +
       '  esac\n' +
       '  echo\n  ROLL=$(( RANDOM % 20 + 1 ))\n  TOTAL=$(( ROLL + BON ))\n' +
-      '  HIT=0; RN=0\n  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n  HIT=$(( HIT + WBONUS ))\n' +
+      '  HIT=0; RN=0\n  while [ "$RN" -lt "$WDICE" ]; do HIT=$(( HIT + RANDOM % WSIDES + 1 )); RN=$(( RN + 1 )); done\n  HIT=$(( HIT + WBONUS + DMGBON ))\n' +
       '  if [ "$ROLL" = "20" ]; then\n    HIT=$(( HIT * 2 )); MHP=$(( MHP - HIT ))\n    echo -e "  ' + YEL + 'CRITICAL HIT! You strike for $HIT' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n  elif [ "$ROLL" = "1" ]; then\n    echo -e "  ' + DIM + 'You fumble and miss   (natural 1)' + RST + '"\n  elif [ "$TOTAL" -ge ' + ac + ' ]; then\n    MHP=$(( MHP - HIT ))\n    echo -e "  ' + GRN + 'You hit for $HIT' + RST + '   ' + DIM + '(d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  else\n    echo -e "  ' + DIM + 'You miss   (d20=$ROLL +$BON = $TOTAL vs AC ' + ac + ')' + RST + '"\n  fi\n' +
       '  if [ "$MHP" -le 0 ]; then\n    echo\n    echo -e "' + YEL + name + ' shudders, its scales going dark. The Lord of Permissions is overthrown.' + RST + '"\n    bq-xp 5000\n    rm -f "$HPF"\n' +
       '    if grep --quiet sword-of-root <<< "$I"; then :; else export I="sword-of-root,$I"; fi\n' +
@@ -1881,6 +2120,8 @@
 
   NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
     TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS,
+    MAGIC_ITEMS: MAGIC_ITEMS, MAGIC_BY_NAME: MAGIC_BY_NAME, magicItemScript: magicItemScript, magicDesc: magicDesc,   // R110
+    monsterAbilities: monsterAbilities, monsterAbilitiesByType: monsterAbilitiesByType,   // R108: clean-room stat blocks
     respawnFoe: respawnFoe,   // R89: a level-appropriate foe for the respawn tick engine
     THEMES: THEMES };          // R81: theme packs (vocabulary only)
 })(window.bashquest = window.bashquest || {});

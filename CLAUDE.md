@@ -255,6 +255,20 @@ menu main`.
   - **Selling** goes through `bq-sell <item>`: a `GEM_VALUE` table (gems vary -
     ruby 50, diamond 60, agate 6...), gear at half its `gp`, potions 8, misc 5;
     the `amulet` is unsellable.
+  - **R111 black market:** an OPT-IN New Quest toggle (`opts.blackMarket`, gated in
+    the dead-end chain `bmOn && (...)` so OFF is BYTE-IDENTICAL, like tricks/respawn).
+    When on, `addBlackMarket` plants a `black-market` fence in floor-2+ dead ends
+    running `blackMarketScript` = the SAME `bq-gear` machinery but `bq-gear fixed 0 1
+    1` (mastery off / premium / a new **FULL** flag). `builtins.fixedWares(mastery,
+    premium, full)` with `full` stocks the WHOLE R110 `MAGIC_ITEMS` catalog + premium
+    (`TM_WEAPONS/ARMORS/SHIELDS`) gear + spell tomes - each ware carries `mi` (its
+    item/spell key). It is ALWAYS THE SAME SHOP: `bq-gear buy` marks `fw.mi` in
+    `session.blackMarketBought` (shared), and `fixedWares(full)` filters bought keys,
+    so a curio is gone from every market room. `blackMarketBought` re-seeds per delve
+    (`afterLoad`) + rides Save/Load + hardcore `optsUsed`. The regular shop keeps its
+    R110 ~3-item magic stock (the non-full path). NOTE: the shop loop blocks on
+    `read`, so a self-test/screenshot must drive `bq-gear fixed`/`menu` directly, not
+    run `./black-market`.
 - **Potions to pack (R41):** the generated `potionScript` offers `(d)rink` /
   `(t)ake` / `(l)eave`. Take calls `bq-take <item> <hp> <0|1 harmful> "<msg>"`
   which stashes the (hidden) effect in `session.potions[item]` and adds the
@@ -286,6 +300,19 @@ menu main`.
   skull-iconed `Bestiary` chip LEADS the backpack (`hud.renderInv`, a
   `.bq-chip-bestiary` span carrying `data-act="bestiary"` so the menu's click
   delegate opens the window).
+  - **R108 monster stat blocks:** every foe also shows a clean-room Pathfinder
+    ability-score block in the Bestiary. `generator.monsterAbilities(st)` DERIVES
+    STR/DEX/CON/INT/WIS/CHA from the foe's combat stats + type (STR from
+    damage+to-hit, CON from HP, DEX from AC; mental from a per-type `MENTAL_RULES`
+    profile), and `monsterAbilitiesByType(type)` looks the row up via `MON_BY_TYPE`
+    so the Bestiary can show a block from just the stored `type`. It is a PURE
+    function (no rng, never called inside `generate()`), so the maze is byte-
+    identical - the MONSTERS table is NOT reindexed (that would break adventure-code
+    reproducibility). The block is DESCRIPTIVE only (the roster's ac/th/dmg stay the
+    authoritative combat numbers; abilities are NOT re-applied to combat). Surfaced
+    in `game.printBestiary` (an indented mods line) + `menu.bestiaryHtml` (an
+    Abilities column of `.bq-best-abil` chips). Monsters may exceed the 10-18 PC band
+    (a dragon is STR 34). Reuses `util.abilityMod`; the basis for R107 monster saves.
 - **Equipped-gear glow (HUD):** a backpack chip whose name matches the equipped
   `$WEAPON`/`$ARMOR`/`$SHIELD` gets a green glow (`.bq-chip-equipped`,
   `hud.renderInv`). The STARTING dagger/leather are equipped-only (not in `$I`),
@@ -608,6 +635,84 @@ menu main`.
     roll (0.55..0.85) runs the loot script via `interpreter.runScriptContent`
     (past the perm gate); a botched pick wounds (lethal via `NS.game.reset`).
     Refuses directories (never steal a whole room) and refuses non-Infiltrators.
+  - **R106 D20 ability scores (`game.applyAbilities`; first of the d20 chain):**
+    six abilities **STR/DEX/CON/INT/WIS/CHA** in env, in the heroic **10-18** band.
+    `freshEnv` DEFAULTS all six to 10 (so every modifier is +0 and a plain boot /
+    code-entry / programmatic `newRandom({})` is combat BYTE-IDENTICAL to pre-R106);
+    a New Quest character-creation choice raises them. The one source of truth for
+    every ability bonus is **`util.abilityMod(score)` = floor((score-10)/2)**.
+    `applyAbilities` (run in `afterLoad` AFTER `applyClass`, on the FRESH env so it
+    is additive-on-base, NOT idempotent on a dirty env) folds the modifiers into the
+    EXISTING flat combat stats - **STR -> `$ATK` (to-hit) + `$DMGBON` (the melee
+    damage the d20 roll adds; bare `DMGBON` in `$(( ))` since the arith tokenizer
+    can't parse `${:-}`)**, **DEX -> AC via `builtins.recomputeAC`** (so re-armoring
+    keeps it; recompute is `10+AARM+ASHD+amulet+DEXmod`), **CON -> a one-time
+    +2/point `$MAXHP` bump (healed to full)**; INT/WIS/CHA are carried for R107
+    saves. The chosen scores live on **`current.abilities`** (NOT in the adventure
+    code - a player choice like class), so they re-apply on a death-reset and ride
+    Save/Load (`save.abilities`) + the hardcore re-roll (`optsUsed`) + NG+
+    (`enterTotality`/`enterRealm`). New Quest "Abilities": **Standard Array**
+    (`game.STD_ARRAY` 15/14/13/12/11/10, default), **Point Buy** (PF1e
+    `game.POINTBUY_COST`, a 20-point `POINTBUY_BUDGET`; the modal grid's +/-
+    `data-act="abil-inc|abil-dec"` route through the menu dispatch -> `adjustAbil`,
+    with a live mod + budget readout), or **Random Roll** (`game.rollAbilities`,
+    4d6-drop-low rejected into 10-18 at Begin). `status` prints the six + mods; the
+    About box carries an OGL / ORC + d20pfsrd.com clean-room notice. Monster ability
+    scores were DEFERRED to R108 (its stated job - it reuses `util.abilityMod`).
+  - **R109 twelve body slots (`game.BODY_SLOTS`; the equipment framework):** two
+    HELD items (weapon, shield) + the twelve Pathfinder body-slot TYPES (armor,
+    belt, body, chest, eyes, feet, hands, head, headband, neck, **ring x2** =
+    ring1/ring2, shoulders) -> `BODY_SLOTS` has 15 entries (`src` = weapon|shield|
+    armor|slot). `armor` is the EXISTING body-armor env (`ARMOR`/`AARM`); the
+    twelve other worn slots live in **`session.slots`** (`wornSlotKeys()`), EMPTY
+    until R110 magic items fill them - so R109 changes no combat number (AC stays
+    `10+AARM+ASHD+amulet+DEX`). `slotOccupant(key)` reads held+armor from env, the
+    rest from `session.slots`. A hidden **`bq-slot <key> <item>` / `bq-slot clear
+    <key>`** builtin (builtins.js `slotB`) places/clears a worn item - R110's magic
+    items call it. The HUD has a **"Gear" pane** (`hud.renderEquip` -> `#bq-equip`,
+    a two-column `.bq-slot` grid, filled bright / empty dimmed; mirror it into
+    selftest.html). The pane is **COLLAPSIBLE and DEFAULTS CLOSED** (user 2026-06-13):
+    `#bq-equip` carries `hidden` in the HTML and the `#bq-equip-h` header button
+    shows/hides it (a `&#9656;`/`&#9662;` caret); the grid is still populated when
+    hidden, so the open/closed state survives a re-render. **Backpack (`#bq-inv-h`)
+    and Map (`#bq-map-h`) are collapsible too but DEFAULT OPEN** - all three go
+    through one helper `hud.wireCollapse(headEl, bodyEl, openByDefault)`. The header
+    buttons share the `.bq-hud-toggle` class whose font is set EXPLICITLY (not
+    `inherit`) to the `.bq-hud-h` look (0.72rem/700/uppercase/accent) so "Gear" /
+    "Map" - whose parent is the panel, not a `.bq-hud-h` - match "Backpack" exactly
+    (user 2026-06-13). The Backpack toggle is `width:auto` so the gold widget sits
+    beside it. The **Map tree uses a Courier monospace font** so the `tree`
+    connectors align (`.bq-map-tree` font-family leads with `"Courier New"`). The
+    Map header also has a **Zoom button** (`#bq-map-zoom`, magnifier, `data-act=
+    "map-zoom"`) that opens the discovered-rooms tree in a larger resizable modal;
+    the tree HTML is built once by **`hud.mapTreeHtml()`** (shared by `renderMap`
+    and the modal) so both stay in sync.
+    `status` prints filled slots + the open ones (the line is labelled **`Gear:`**).
+    `session.slots` re-seeds per delve (`freshSlots()` in `afterLoad`), rides
+    Save/Load (`save.slots`). Existing gear re-slots (weapon/armor/shield); potions/
+    gems keep NO slot.
+  - **R110 magic items (`generator.MAGIC_ITEMS`; fills the R109 slots):** a catalog
+    of 44 clean-room items (`MAGIC_BY_NAME` for lookup), >=4 per worn slot, each
+    `{n, slot, gp}` + any of `{ac, str, dex, con, int, wis, cha, save, atk, dmg}`.
+    Equipping goes through **`bq-slot <key> <item>`** (builtins `slotB`) or the
+    player-facing **`equip <name>`** (`equipItemB` routes a magic item to its slot;
+    a `ring` fills the first free ring1/ring2). `builtins.applyItemStats(env, it,
+    sign)` applies/reverses bonuses: **ability bonuses move the EFFECTIVE env score
+    and fold the resulting MODIFIER delta into `$ATK`/`$DMGBON` (STR) and `$MAXHP`
+    (CON)** - the deltas TELESCOPE exactly across stacking items, so order doesn't
+    matter; **DEX + worn-item `ac` are RE-SUMMED in `recomputeAC` (via
+    `builtins.slotSum('ac')`), never delta-accumulated**; `save` is summed on demand
+    for R107. Unequip (`bq-slot clear`) reverses; **`doSell` takes a worn item OFF
+    before selling** (frees the slot + reverses bonuses). The regular shop's
+    `fixedWares` stocks ~3 magic items per delve (deterministic by `game.seed()`,
+    capped at 800 gp for base / unlimited for premium); the FULL catalog vends at
+    R111's black market. `gearGp` returns a magic item's gp so it sells at half.
+    Worn items glow in the backpack HUD (`renderInv` adds `session.slots` occupants).
+    Rides Save/Load + a merciful revive (`snapVitals`/the merciful branch clone
+    `session.slots`). A delve with NO magic items is combat BYTE-IDENTICAL (every
+    `slotSum`/delta is 0). **NOTE:** ability/HP/atk/dmg are DELTA-accumulated in env
+    (so they survive TM/realm NG+ carry-over, which has no clean base to recompute
+    from), while AC/saves are RE-SUMMED - keep that split when adding bonus kinds.
   - **R89 random/respawning monsters (`game.respawnTick`/`respawnInfo` +
     `generator.respawnFoe`):** opt-in New Quest toggle (`current.respawn`, rides
     Save/Load + hardcore `optsUsed`). A slow `setInterval` (18s; `respawnTick(true)`
@@ -661,6 +766,16 @@ menu main`.
     straight to the terminal; HP <= 0 (after the god-mode clamp in emit) calls
     `reset()`. Afflictions show in `status` and are cleared by every load
     (`afterLoad`) - they do NOT ride Save/Load.
+  - **R107 saving throws (5e-style; `game.savingThrow`/`saveBonus`):** a save is
+    `d20 + saveBonus(ability)` vs a DC - ONE save per ability, NO 3e FORT/REF/WILL
+    split. `saveBonus(ability)` = `util.abilityMod(env[ability])` + worn-item save
+    (`builtins.slotSum('save')`, the R110 Cloak of Resistance / Ring of Evasion) +
+    `floor(LVL/2)`. `savingThrow` rolls a nat 20 = auto-save, nat 1 = auto-fail.
+    Wired where `afflict()` carries a `dc`: **traps** roll a DEX save (DC `12 +
+    floor`, set in `checkTrap`) and **poison** rolls a CON save (DC 13, set at the
+    `bq-afflict`/`drink` call sites) - a success HALVES that tick's bite (shown
+    inline in `tickAffliction`). `status` prints a Saves line (the six bonuses).
+    Monster-effect saves can reuse the same API (foes carry R108 ability scores).
   - **R58 magic scrolls:** `populate` scatters `scroll-of-mapping|passage|seeing`
     (exec, self-rm FIRST - passage changes the cwd, after which `$0` would
     resolve wrong). `bq-scroll` -> `game.castScroll`: mapping reveals the
@@ -902,6 +1017,12 @@ menu main`.
     SHORT-CIRCUITS before any `rng.chance` -> OFF delves are BYTE-IDENTICAL. v1 =
     `trickMimic` (a `chest` that is a `monsterScript` Mimic), `trickCipher`
     (base64-encoded weakness), `trickSwarm` (a `swarm/` dir cleared by glob/xargs).
+    v2 = `trickForkBomb` (`fork-bomb` spawns `clone-1..8`; `rm fork-bomb clone-*`
+    then `./contain`), `trickZombie` (`./reanimated` -> `bq-zombie wake` injects PID
+    6666 `[zombie] <defunct>` into the `ps` table; reap with
+    `ps aux | grep`/`kill -9 6666` - the `bq-zombie` builtin removes the proc, and
+    `coreutils.procs` is EXPORTED so it can), `trickSerpent` (a `serpent` symlink to
+    `.coil` that `cd`-loops; `[ -L serpent ]` + `rm serpent` then `./serpent-bane`).
   - **R103 ssh fetch-quests:** `plantCourier()` writes `/entrance/courier` (runs
     `bq-courier` -> `game.fetchQuestAct`) on every HOME random delve in `afterLoad`.
     The quest (`session.fetchQuest`) assigns a realm+relic; `enterRealm` lays the
@@ -912,6 +1033,14 @@ menu main`.
     refuse-and-delete - `treasureScript`/`monsterScript` spoils dropped their grep
     checks too). `terminal.complete` tab-completes equip/wield/wear/drink/sell args
     from `$I`.
+  - **R112 magic-scaled gear drops:** `generator.gearForTier(tier)` picks a
+    deterministic weapon/armor/shield by `tier%5` (NO new rng draw - it reuses the
+    already-rolled tier, so the rng sequence is unshifted); `addMonster` sets the 7th
+    `monsterScript` arg `gear` only when `reward && tier%3===0` (and nulls the gem
+    reward) so non-gear delves are byte-identical. `magicGearSpoils(foeName,gear,
+    foeHp)` is the victory block: it computes a magic `+N` at KILL time from
+    `GAP=foeHp*100/MAXHP` (>=200 -> +3, >=120 -> +2, >=70 -> +1, else +0) and
+    offers equip-or-stow - a kill far above your weight class drops a more magical item.
   - **Amulet ward:** `builtins.recomputeAC` adds **+2 AC** when `amulet` is in `$I`
     (the amulet pickup also bumps AC immediately); `bq-victory amulet` is a NO-OP in
     Totality (`session.totality`) so the amulet does not re-win there.
@@ -1030,6 +1159,12 @@ menu main`.
   ENE-light surface), holding Dark Mode, High Visibility, Status Panel (R3:
   On/Off pill, hides the HUD sidebar; not persisted), and Clear All Local
   Data; it closes whenever the main menu closes (user 2026-06-10).
+- **The status panel (HUD) is RESIZABLE widthwise** (user 2026-06-13): a
+  `#bq-hud-splitter` between the terminal and the HUD (`hud.js initSplitter`,
+  pointer-drag) sets `#bq-hud`'s `flexBasis` (clamped 180-640px) - drag LEFT to
+  widen, since the HUD is right-docked. The width PERSISTS to
+  `localStorage['bashquest.hudWidth']`. The splitter hides with the panel
+  (`toggle-hud`) and below the 760px stacked breakpoint.
 - **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on one menu row
   with a state pill.
 - **Menu surface is ENE-light** (white/dark-surface, green border, sycamore
@@ -1049,12 +1184,23 @@ menu main`.
   w:\ene standalone windows. I like the style of those" - see ENE's
   `.floating-console`): dark-green (#024230) title bar carrying the window
   name (bold white, 13px) + an &times; close button, 2px green-dark border,
-  8px radius, deep shadow, draggable by the title bar AND **resizable** (user
-  2026-06-12: `.bq-modal-card` has `resize: both` + min/max sizes, the body is
-  `flex:1 1 auto` so it grows/scrolls; `closeModal` clears the inline
-  width/height/position so the next open re-centers at the 640px default).
-  Window titles: `New Quest`, `Getting Started`, `About Bashquest` - set via
-  `showModal(title, html)`; bodies have no h2.
+  8px radius, deep shadow, draggable by the title bar (`menu.makeDraggable`) AND
+  **fully resizable from ANY edge/corner** (user 2026-06-13: was CSS `resize:
+  both`, only the bottom-right + fought the flex-centering). `menu.makeResizable`
+  adds eight `.bq-resize-*` handles (n/s/e/w + corners) that adjust width/height/
+  left/top per the dragged edge, decoupling from flex centering on grab (like
+  drag). `min-width/height` clamp, `closeModal` clears the inline width/height/
+  position so the next open re-centers at the 640px default; the body is
+  `flex:1 1 auto` so it grows/scrolls. Window titles: `New Quest`, `Getting
+  Started`, `About Bashquest`, `Character Sheet` - set via `showModal(title,
+  html)`; bodies have no h2.
+- **Character sheet (`game.characterSheetHtml`):** a full character-sheet modal -
+  the same data as `status` (name/title/class/level, HP/AC/Attack/Gold vitals, the
+  six abilities + mods, saving throws, the 15 equipment slots, backpack) laid out
+  as a `.bq-cs-*` card. Opened from a **RED d20 icon** (white lines on a cream
+  chip, `.bq-cs-btn`, an inline-SVG hexagon die) in the HUD stats box's HP row,
+  `data-act="character-sheet"` (tooltip "Full Character Sheet") routed through the
+  menu dispatch. Mirror the button into selftest.html.
 - **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
   (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
   2026-06-10), an Inspirations section linking Bashcrawl

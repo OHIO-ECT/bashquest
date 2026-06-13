@@ -50,6 +50,17 @@
   function randomInt(n) { return Math.floor(Math.random() * n); }
   function bashRandom() { return Math.floor(Math.random() * 32768); }
 
+  // R106: D&D 3.5e / Pathfinder 1e ability modifier - floor((score - 10) / 2).
+  // 10-11 -> +0, 12-13 -> +1, ... 18 -> +4, 8-9 -> -1 (we never go below 10).
+  // The single source of truth for every ability-derived bonus (to-hit via STR,
+  // AC via DEX, HP via CON, and the R107 saving throws).
+  function abilityMod(score) {
+    var n = parseInt(score, 10);
+    if (isNaN(n)) n = 10;
+    return Math.floor((n - 10) / 2);
+  }
+  var ABILITY_KEYS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+
   // ~ display: turn "/entrance/cellar" into "~/entrance/cellar".
   // R44: in Totality Mode `/` is the REAL system root and `~` is the user's
   // HOME, so abbreviate HOME and print absolute system paths as-is. In the base
@@ -128,6 +139,8 @@
     escapeHtml: escapeHtml,
     randomInt: randomInt,
     bashRandom: bashRandom,
+    abilityMod: abilityMod,
+    ABILITY_KEYS: ABILITY_KEYS,
     tildeDisplay: tildeDisplay,
     titleCase: titleCase,
     colorizeCmds: colorizeCmds,

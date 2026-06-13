@@ -462,6 +462,46 @@
     bar.addEventListener('pointercancel', function () { dragging = false; });
   }
 
+  // Fully resize a modal window from ANY edge or corner (user 2026-06-13: the
+  // character sheet must resize up/down + left/right). CSS `resize: both` only
+  // grabs the bottom-right and fights the flex-centering; instead we add eight
+  // handles and adjust width/height/left/top per the dragged edge - decoupling
+  // from flex centering on grab, exactly like makeDraggable.
+  function makeResizable(card) {
+    if (!card) return;
+    var MINW = 340, MINH = 220;
+    ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach(function (dir) {
+      var h = document.createElement('div');
+      h.className = 'bq-resize bq-resize-' + dir;
+      card.appendChild(h);
+      var rz = false, sx = 0, sy = 0, r0 = null;
+      h.addEventListener('pointerdown', function (e) {
+        rz = true; sx = e.clientX; sy = e.clientY; r0 = card.getBoundingClientRect();
+        card.style.position = 'fixed'; card.style.margin = '0';
+        card.style.left = r0.left + 'px'; card.style.top = r0.top + 'px';
+        card.style.width = r0.width + 'px'; card.style.height = r0.height + 'px';
+        if (h.setPointerCapture) h.setPointerCapture(e.pointerId);
+        e.preventDefault(); e.stopPropagation();
+      });
+      h.addEventListener('pointermove', function (e) {
+        if (!rz) return;
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        var left = r0.left, top = r0.top, w = r0.width, hgt = r0.height;
+        if (dir.indexOf('e') >= 0) w = r0.width + dx;
+        if (dir.indexOf('s') >= 0) hgt = r0.height + dy;
+        if (dir.indexOf('w') >= 0) { w = r0.width - dx; left = r0.left + dx; }
+        if (dir.indexOf('n') >= 0) { hgt = r0.height - dy; top = r0.top + dy; }
+        if (w < MINW) { if (dir.indexOf('w') >= 0) left = r0.left + (r0.width - MINW); w = MINW; }
+        if (hgt < MINH) { if (dir.indexOf('n') >= 0) top = r0.top + (r0.height - MINH); hgt = MINH; }
+        card.style.width = w + 'px'; card.style.height = hgt + 'px';
+        card.style.left = left + 'px'; card.style.top = top + 'px';
+      });
+      function end() { rz = false; }
+      h.addEventListener('pointerup', end);
+      h.addEventListener('pointercancel', end);
+    });
+  }
+
   // confirm before turning Spell Mastery OFF (it leaves a visible trail)
   function masteryOffConfirmHtml() {
     return [
@@ -563,8 +603,12 @@
       '<label class="bq-ng-row bq-ng-tricks"><input type="checkbox" id="bq-ng-tricks"> ',
         '<b>Trick Monsters</b> - encounters that must be beaten with the RIGHT ',
         'command (a mimic chest, an encrypted horror, a gnat swarm), not just the sword</label>',
+      '<label class="bq-ng-row bq-ng-market"><input type="checkbox" id="bq-ng-market"> ',
+        '<b>Black Market</b> - a hidden fence appears in the depths, selling magic ',
+        'items, premium gear, and spell tomes for those with the gold to spend</label>',
       selectControl('bq-ng-cls', 'Class', clsOpts),
       selectControl('bq-ng-death', 'Death Rules', deathOpts),
+      abilitiesHtml(),
       '<h3>Adventure Code</h3>',
       '<p>Have a code from another adventurer? Enter it to delve the very ',
       'same dungeon. (A code overrides the difficulty above; your current ',
@@ -578,15 +622,78 @@
     ].join('');
   }
 
+  // ── R106: D20 ability-score character creation ───────────────────────────
+  // Three methods: a balanced Standard Array (default), interactive Point Buy
+  // (PF1e costs, a 20-point budget), or a Random Roll (4d6-drop-low at Begin).
+  // The point-buy grid starts at all-10 and is revealed only when "Point Buy"
+  // is chosen (the modal change listener toggles it). Humans only - no races.
+  function abilitiesHtml() {
+    var keys = NS.util.ABILITY_KEYS, std = NS.game.STD_ARRAY || {};
+    var rows = keys.map(function (k) {
+      return '<div class="bq-pb-row">' +
+        '<span class="bq-pb-name">' + k + '</span>' +
+        '<button type="button" class="bq-pb-btn" data-act="abil-dec" data-abil="' + k + '">&minus;</button>' +
+        '<span class="bq-pb-val" id="bq-pb-' + k + '">10</span>' +
+        '<button type="button" class="bq-pb-btn" data-act="abil-inc" data-abil="' + k + '">+</button>' +
+        '<span class="bq-pb-mod" id="bq-pb-mod-' + k + '">+0</span>' +
+        '</div>';
+    }).join('');
+    var stdText = keys.map(function (k) { return k + ' ' + (std[k] || 10); }).join(', ');
+    return [
+      '<h3 class="bq-ng-h">Abilities</h3>',
+      '<p class="bq-ng-sub">Your six d20 ability scores (10-18) shape to-hit, AC, HP, and damage. Humans only.</p>',
+      '<label class="bq-ng-sel">Method<select id="bq-ng-abil-method">',
+        '<option value="standard" selected>Standard Array - a balanced heroic spread (' + stdText + ')</option>',
+        '<option value="pointbuy">Point Buy - spend a 20-point budget your way</option>',
+        '<option value="random">Random Roll - 4d6 drop lowest, rolled at the start</option>',
+      '</select></label>',
+      '<div class="bq-ng-pb" id="bq-ng-pb" hidden>',
+        rows,
+        '<p class="bq-pb-budget">Points spent: <span id="bq-pb-spent">0</span> / ' + (NS.game.POINTBUY_BUDGET || 20) + '</p>',
+      '</div>'
+    ].join('');
+  }
+  // Read a point-buy value off the grid (or fall back to 10).
+  function pbGet(key) { var el = $('bq-pb-' + key); return el ? (parseInt(el.textContent, 10) || 10) : 10; }
+  function pbAbilities() { var o = {}; NS.util.ABILITY_KEYS.forEach(function (k) { o[k] = pbGet(k); }); return o; }
+  function pbModText(v) { var m = NS.util.abilityMod(v); return (m >= 0 ? '+' : '') + m; }
+  function pbRefresh() {                       // repaint each mod + the running budget total
+    NS.util.ABILITY_KEYS.forEach(function (k) {
+      var mod = $('bq-pb-mod-' + k); if (mod) mod.textContent = pbModText(pbGet(k));
+    });
+    var sp = $('bq-pb-spent'); if (sp) sp.textContent = String(NS.game.pointBuySpent(pbAbilities()));
+  }
+  function adjustAbil(key, delta) {
+    var el = $('bq-pb-' + key); if (!el) return;
+    var v = parseInt(el.textContent, 10) || 10, nv = Math.max(10, Math.min(18, v + delta));
+    if (nv === v) return;
+    if (delta > 0) {                           // can we afford the raise within the budget?
+      var trial = pbAbilities(); trial[key] = nv;
+      if (NS.game.pointBuySpent(trial) > (NS.game.POINTBUY_BUDGET || 20)) return;
+    }
+    el.textContent = String(nv);
+    pbRefresh();
+  }
+  // Resolve the chosen ability scores from the New Quest form.
+  function chosenAbilities() {
+    var m = ($('bq-ng-abil-method') && $('bq-ng-abil-method').value) || 'standard';
+    if (m === 'random') return NS.game.rollAbilities();
+    if (m === 'pointbuy') return pbAbilities();
+    return cloneAbil(NS.game.STD_ARRAY);
+  }
+  function cloneAbil(a) { var o = {}; NS.util.ABILITY_KEYS.forEach(function (k) { o[k] = a[k]; }); return o; }
+
   function beginNewGame() {
     var codeEl = $('bq-ng-code'), err = $('bq-ng-err');
     var mastery = !!($('bq-ng-mastery') && $('bq-ng-mastery').checked);   // R42/R43
     var respawn = !!($('bq-ng-respawn') && $('bq-ng-respawn').checked);   // R89: roaming monsters
     var tricks = !!($('bq-ng-tricks') && $('bq-ng-tricks').checked);      // R99: trick monsters
+    var blackMarket = !!($('bq-ng-market') && $('bq-ng-market').checked); // R111: black market
     var cls = ($('bq-ng-cls') && $('bq-ng-cls').value) || 'adventurer';             // R57 (dropdown)
     var deathMode = ($('bq-ng-death') && $('bq-ng-death').value) || 'merciful';     // death rules (dropdown)
     var gameMode = ($('bq-ng-gamemode') && $('bq-ng-gamemode').value) || 'apprentice';   // Game Mode (dropdown)
     var theme = parseInt($('bq-ng-theme') && $('bq-ng-theme').value, 10) || 0;           // R81 theme (dropdown)
+    var abilities = chosenAbilities();    // R106: the chosen ability scores (rides the session, like class)
     var code = codeEl ? codeEl.value.trim() : '';
     if (code) {
       var dec = NS.share.decode(code);
@@ -594,13 +701,15 @@
       dec.mastery = mastery;        // the code rebuilds the maze; mastery rides on the session
       dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
       dec.cls = cls; dec.deathMode = deathMode; dec.respawn = respawn; dec.tricks = tricks;   // R89/R99 ride the session
+      dec.blackMarket = blackMarket;   // R111: black market rides the session
+      dec.abilities = abilities;    // R106: ability scores ride the session, not the code
       // dec.gameMode came FROM the code (it fully specifies the dungeon) - keep it.
       closeModal();
       if (NS.game) NS.game.newRandom(dec);
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, blackMarket: blackMarket, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme, abilities: abilities };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
@@ -799,14 +908,21 @@
         'come back once you have crossed blades.</p>' +
         '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
     }
+    var keys = NS.util.ABILITY_KEYS;
+    function abilCell(type) {   // R108: the foe's clean-room ability-score stat block
+      var ab = (NS.game && NS.generator && NS.generator.monsterAbilitiesByType) ? NS.generator.monsterAbilitiesByType(type) : null;
+      if (!ab) return '';
+      return keys.map(function (k) { return '<span class="bq-best-abil">' + k + ' ' + ab[k] + '</span>'; }).join(' ');
+    }
     var rows = foes.map(function (e) {
       return '<tr><td class="bq-best-name">' + esc(e.name) + '</td>' +
         '<td class="bq-best-type">(' + esc(e.type) + ')</td>' +
         '<td>1-' + e.dmg + '</td>' +
-        '<td>' + e.count + '</td></tr>';
+        '<td>' + e.count + '</td>' +
+        '<td class="bq-best-stats">' + abilCell(e.type) + '</td></tr>';
     }).join('');
-    return '<p>Every creature you have faced this delve:</p>' +
-      '<table class="bq-bestiary"><thead><tr><th>Creature</th><th>Type</th><th>Damage</th><th>Fought</th></tr></thead>' +
+    return '<p>Every creature you have faced this delve, with its ability scores:</p>' +
+      '<table class="bq-bestiary"><thead><tr><th>Creature</th><th>Type</th><th>Damage</th><th>Fought</th><th>Abilities</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table>' +
       '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
   }
@@ -832,6 +948,16 @@
         '<li>Rogue - <a href="https://en.wikipedia.org/wiki/Rogue_(video_game)" target="_blank" rel="noopener noreferrer">en.wikipedia.org/wiki/Rogue_(video_game)</a></li>',
         '<li>Rogue (source) - <a href="https://github.com/Davidslv/rogue" target="_blank" rel="noopener noreferrer">github.com/Davidslv/rogue</a></li>',
       '</ul>',
+      '<h3>Game Rules</h3>',
+      '<p>Bashquest\'s ability scores, modifiers, and d20 combat are inspired by ',
+      'the d20 System. Mechanics are reproduced clean-room from the freely ',
+      'published rules; no rules text is copied. Reference: ',
+      '<a href="https://www.d20pfsrd.com" target="_blank" rel="noopener noreferrer">d20pfsrd.com</a>.</p>',
+      '<p class="bq-about-ogl">Portions derive from the d20 System Reference ',
+      'Document and Pathfinder Reference Document, made available under the Open ',
+      'Game License v1.0a and the ORC License. "Pathfinder" is a trademark of ',
+      'Paizo Inc.; this game is unaffiliated with and unendorsed by Paizo or ',
+      'Wizards of the Coast.</p>',
       '<h3>J. Warren McClure School of Emerging Communication Technologies</h3>',
       '<p class="bq-about-link"><a href="https://www.ohio.edu/scripps-college/mcclure" target="_blank" rel="noopener noreferrer">ohio.edu/scripps-college/mcclure</a></p>',
       '<p class="bq-about-cr">&copy; ' + new Date().getFullYear() + ' Douglas R. Bowie and Bruce R. Tong. All rights reserved.</p>',
@@ -843,7 +969,11 @@
   function dispatch(act, el) {
     switch (act) {
       case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
+      case 'character-sheet': if (NS.game && NS.game.characterSheetHtml) showModal('Character Sheet', NS.game.characterSheetHtml()); break;
+      case 'map-zoom':        showModal('Map', '<div class="bq-map-zoomed">' + ((NS.hud && NS.hud.mapTreeHtml) ? NS.hud.mapTreeHtml() : '') + '</div><div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'); break;
       case 'ng-begin':        beginNewGame(); break;
+      case 'abil-inc':        adjustAbil(el && el.getAttribute('data-abil'), +1); break;   // R106 point-buy
+      case 'abil-dec':        adjustAbil(el && el.getAttribute('data-abil'), -1); break;
       case 'daily-challenge': menuOpen(false); startDaily(); break;   // R61: seed-of-the-day
 
       case 'settings-toggle': toggleFlyout('bq-settings-menu'); break;
@@ -851,6 +981,8 @@
         var hud = document.getElementById('bq-hud');
         if (hud) {
           hud.hidden = !hud.hidden;
+          var sp = document.getElementById('bq-hud-splitter');   // the resize splitter hides with the panel
+          if (sp) sp.hidden = hud.hidden;
           var pill = document.querySelector('[data-role="bq-hud-state"]');
           if (pill) { pill.textContent = hud.hidden ? 'Off' : 'On'; pill.classList.toggle('is-off', hud.hidden); }
         }
@@ -959,6 +1091,10 @@
       if (t && t.name === 'bq-ng-diff') {
         var c = $('bq-ng-custom');
         if (c) c.hidden = (t.value !== 'custom');
+      } else if (t && t.id === 'bq-ng-abil-method') {     // R106: reveal the point-buy grid only for Point Buy
+        var pb = $('bq-ng-pb');
+        if (pb) pb.hidden = (t.value !== 'pointbuy');
+        if (t.value === 'pointbuy') pbRefresh();
       } else if (t && t.id === 'bq-load-file') {
         loadQuestFile(t.files && t.files[0]);
       }
@@ -971,10 +1107,12 @@
       if (e.key === 'Escape') { menuOpen(false); closeModal(); }
     });
 
-    // ENE-style window drag (grab the title bar)
-    makeDraggable(modal ? modal.querySelector('.bq-modal-card') : null, $('bq-modal-title'));
+    // ENE-style window: drag the title bar to move, drag any edge/corner to resize
+    var modalCard = modal ? modal.querySelector('.bq-modal-card') : null;
+    makeDraggable(modalCard, $('bq-modal-title'));
+    makeResizable(modalCard);
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, aboutHtml: aboutHtml, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
     buildAssignment: buildAssignment, parseAssignment: parseAssignment };   // R64 (exported for tests)
 })(window.bashquest = window.bashquest || {});

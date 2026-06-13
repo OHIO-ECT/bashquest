@@ -750,14 +750,17 @@
       clsS && clsS.tagName === 'SELECT' && clsS.value === 'adventurer' &&
       dthS && dthS.tagName === 'SELECT' && dthS.value === 'merciful');
     var card = modalEl.querySelector('.bq-modal-card');
-    check('ng-resizable', !!card && getComputedStyle(card).resize === 'both');
+    check('ng-resizable', !!card && card.querySelectorAll('.bq-resize').length === 8);   // fully resizable from any edge/corner (was CSS resize:both)
     // each choice's description rides ON its option text ("Name - description")
     check('ng-opt-desc', / - /.test(gmS.options[gmS.selectedIndex].text) && /basic commands/i.test(gmS.options[gmS.selectedIndex].text) &&
       Array.prototype.some.call(clsS.options, function (o) { return /Warrior - /.test(o.text) && /mace/i.test(o.text); }));
     document.querySelector('input[name="bq-ng-diff"][value="casual"]').checked = true;
     document.querySelector('[data-act="ng-begin"]').click();
     await delay(30);
-    check('ng-begin-casual', modalEl.hidden && NS.game.isRandom() && S.session.env.HP === '15');
+    // R106: the UI Begin uses the default Standard Array, whose CON raises MAXHP
+    // (+2 per CON modifier point) on top of the preset's base HP.
+    var conBump = NS.util.abilityMod(NS.game.STD_ARRAY.CON) * 2;
+    check('ng-begin-casual', modalEl.hidden && NS.game.isRandom() && (parseInt(S.session.env.HP, 10) || 0) === 15 + conBump);
 
     // entering the brutal dungeon's code rebuilds that exact dungeon
     document.querySelector('#bq-menu [data-act="new-game"]').click();
@@ -765,7 +768,7 @@
     document.getElementById('bq-ng-code').value = code777;
     document.querySelector('[data-act="ng-begin"]').click();
     await delay(30);
-    check('ng-begin-code', NS.game.seed() === 777 && NS.game.code() === code777 && S.session.env.HP === '8');
+    check('ng-begin-code', NS.game.seed() === 777 && NS.game.code() === code777 && (parseInt(S.session.env.HP, 10) || 0) === 8 + conBump);
     check('codebox-updates', document.getElementById('bq-code-field').value === code777);
 
     // menu rework: Settings flyout + hostbound-style About with inspirations
@@ -1736,6 +1739,36 @@
       var word = (cipherE && cipherE.content) ? atob(cipherE.content.trim()) : '';
       check('r99-horror-cipher', !!cipherE && !!horrorE && !!word && horrorE.content.indexOf('"$ANS" = "' + word + '"') >= 0);
     } else { check('r99-horror-cipher', false); }
+    // R99 v2: fork-bomb / zombie / symlink-serpent set-pieces all appear (tricks on)
+    var sawFork = false, sawZombie = false, sawSerpent = false;
+    for (var tv = 1; tv <= 40; tv++) {
+      var gv = NS.generator.generate(tv, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru', tricks: true });
+      gv.entries.forEach(function (e) {
+        if (/\/fork-bomb$/.test(e.path)) sawFork = true;
+        if (/\/zombie$/.test(e.path) && /kill -9/.test(e.content || '')) sawZombie = true;
+        if (/\/serpent$/.test(e.path) && e.type === 'link') sawSerpent = true;
+      });
+    }
+    check('r99v2-mechanics', sawFork && sawZombie && sawSerpent);
+    // the zombie is a defunct PROCESS in ps that `kill -9` reaps
+    S.session.procs = null;
+    await T.submit('bq-zombie wake');
+    var psZ = await seg('ps aux');
+    check('r99v2-zombie-proc', /\[zombie\] <defunct>/.test(psZ) && /\b6666\b/.test(psZ));
+    await T.submit('kill -9 6666');
+    check('r99v2-zombie-reaped', !/zombie/.test(await seg('ps aux')));
+
+    // ── R112: monsters sometimes drop GEAR with a magic plus scaled by the HP gap ──
+    var sawGearDrop = false, gearDropOk = true;
+    for (var gd = 1; gd <= 20; gd++) {
+      NS.generator.generate(gd, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru' }).entries.forEach(function (e) {
+        if (e.content && /was guarding a/.test(e.content)) {
+          sawGearDrop = true;
+          if (!/PLUS=/.test(e.content) || !/GAP=/.test(e.content) || !/bq-equip/.test(e.content)) gearDropOk = false;
+        }
+      });
+    }
+    check('r112-gear-drops', sawGearDrop && gearDropOk);
 
     // ── Totality finale: dragon hoard (warded until kill) + /bin delegation + loot ──
     var tmG = NS.generator.totality(123, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
@@ -1898,8 +1931,8 @@
     check('wear-armor', S.session.env.ARMOR === 'plate' && (parseInt(S.session.env.AARM, 10) || 0) === 8);
     var notMine = await seg('equip large-shield');     // not in the pack
     check('equip-not-carried', /not carrying/i.test(notMine));
-    var notGear = await seg('equip ruby');             // carried, but not equippable
-    check('equip-not-gear', /not a weapon/i.test(notGear));
+    var notGear = await seg('equip ruby');             // carried, but not equippable (R110: also not a magic item)
+    check('equip-not-gear', /not something you can equip/i.test(notGear));
 
     // ── `ll` uses -a whenever -a is available (user follow-up) ────────────
     NS.game.newRandom({ seed: 4, preset: 'normal', mastery: true }); await delay(20);
@@ -1924,6 +1957,240 @@
     // the statue (hand-authored d20 fight) also seeds-not-bumps MAXHP + has the cap
     var statueD5 = V.readFile('/entrance/cellar/armoury/chamber/statue', {});
     check('d5-statue-hardened', statueD5.ok && !/-gt "\$MAXHP"/.test(statueD5.content) && /ROUNDS" -gt 300/.test(statueD5.content));
+
+    // ── R106: D20 ability scores (STR/DEX/CON/INT/WIS/CHA) ─────────────────
+    // the modifier helper: floor((score-10)/2)
+    check('r106-mod-helper', NS.util.abilityMod(10) === 0 && NS.util.abilityMod(18) === 4 &&
+      NS.util.abilityMod(14) === 2 && NS.util.abilityMod(8) === -1);
+    // point-buy: PF1e cost table + the Standard Array fits the 20-point budget
+    check('r106-pointbuy', NS.game.pointBuyCost(18) === 17 && NS.game.pointBuyCost(10) === 0 &&
+      NS.game.pointBuySpent(NS.game.STD_ARRAY) === 18 && NS.game.POINTBUY_BUDGET === 20);
+    // a random roll stays inside the heroic 10-18 band
+    var rollOk = true; for (var rr = 0; rr < 40; rr++) { var ra = NS.game.rollAbilities(); NS.util.ABILITY_KEYS.forEach(function (k) { if (ra[k] < 10 || ra[k] > 18) rollOk = false; }); }
+    check('r106-roll-band', rollOk);
+    // DEFAULT (no chosen abilities) is all-10 / DMGBON 0 -> combat byte-identical
+    NS.game.newRandom({ seed: 21, preset: 'normal' }); await delay(20);
+    var defOk = NS.util.ABILITY_KEYS.every(function (k) { return (parseInt(S.session.env[k], 10) || 0) === 10; });
+    check('r106-default-allten', defOk && S.session.env.DMGBON === '0');
+    // chosen abilities fold into to-hit (ATK), damage (DMGBON), AC (DEX), HP (CON)
+    NS.game.newRandom({ seed: 21, preset: 'normal', abilities: { STR: 16, DEX: 14, CON: 14, INT: 12, WIS: 11, CHA: 10 } }); await delay(20);
+    var e106 = S.session.env;
+    check('r106-scores-set', e106.STR === '16' && e106.DEX === '14' && e106.CON === '14' && e106.INT === '12');
+    check('r106-str-tohit', (parseInt(e106.ATK, 10) || 0) === 3 && e106.DMGBON === '3');        // STR 16 -> +3
+    check('r106-dex-ac', (parseInt(e106.AC, 10) || 0) === 14);                                  // 10 + leather 2 + DEX +2
+    check('r106-con-hp', (parseInt(e106.MAXHP, 10) || 0) === 14 && e106.HP === '14');           // 10 + CON +2 *2
+    // the build re-applies from current.abilities on a death-reset. afterLoad runs
+    // freshEnv FIRST (ATK 0 / base AC 12 / base MAXHP 10), THEN applyAbilities, so
+    // reset that baseline here and confirm applyAbilities rebuilds the FULL build.
+    e106.STR = '10'; e106.DEX = '10'; e106.CON = '10'; e106.DMGBON = '0';
+    e106.ATK = '0'; e106.AC = '12'; e106.MAXHP = '10'; e106.HP = '10';
+    NS.game.applyAbilities();
+    check('r106-survives-reset', S.session.env.STR === '16' && S.session.env.DMGBON === '3' &&
+      (parseInt(S.session.env.ATK, 10) || 0) === 3 && (parseInt(S.session.env.AC, 10) || 0) === 14 &&
+      (parseInt(S.session.env.MAXHP, 10) || 0) === 14);
+    // the d20 combat template adds $DMGBON to the player's melee damage roll
+    var foe106 = NS.generator.generate(3, hardCfg(3)).entries.filter(function (e) { return /bq-seen/.test(e.content || '') && /fight\(\)/.test(e.content || ''); })[0];
+    check('r106-dmgbon-in-combat', !!foe106 && /HIT=\$\(\( HIT \+ WBONUS \+ DMGBON \)\)/.test(foe106.content));
+    // status prints the ability line
+    check('r106-status-shows', /Abilities:/.test(await seg('status')) && /STR 16/.test(await seg('status')));
+    // About box carries the OGL/ORC + d20pfsrd licence notice
+    var aboutTxt = NS.menu.aboutHtml();
+    check('r106-about-ogl', /Open Game License/.test(aboutTxt) && /ORC License/.test(aboutTxt) && /d20pfsrd/.test(aboutTxt));
+
+    // ── R109: twelve Pathfinder body slots (the equipment framework) ───────
+    NS.game.newRandom({ seed: 31, preset: 'normal' }); await delay(20);
+    var slots109 = NS.game.bodySlots(), keys109 = slots109.map(function (s) { return s.key; });
+    check('r109-slots-defined', slots109.length === 15 &&
+      keys109.indexOf('weapon') >= 0 && keys109.indexOf('shield') >= 0 && keys109.indexOf('armor') >= 0 &&
+      keys109.indexOf('ring1') >= 0 && keys109.indexOf('ring2') >= 0 && keys109.indexOf('neck') >= 0);
+    // the twelve worn slots live in session.slots; armor is env-driven (not in it)
+    check('r109-worn-twelve', NS.game.wornSlotKeys().length === 12 && NS.game.wornSlotKeys().indexOf('armor') < 0);
+    // the worn slots start EMPTY (R110 fills them) so combat numbers are unchanged
+    var empty109 = NS.game.wornSlotKeys().every(function (k) { return NS.game.slotOccupant(k) === ''; });
+    check('r109-slots-empty', empty109 && (parseInt(S.session.env.AC, 10) || 0) === 12);
+    // existing gear re-slots sensibly: weapon -> weapon, armor -> armor
+    check('r109-gear-reslotted', NS.game.slotOccupant('armor') === 'leather' && NS.game.slotOccupant('weapon') === 'dagger');
+    // bq-slot places + clears a worn item; a bad slot key is refused (no change)
+    await T.submit('bq-slot belt belt-of-giants');
+    check('r109-bq-slot-put', NS.game.slotOccupant('belt') === 'belt-of-giants');
+    await T.submit('bq-slot clear belt');
+    check('r109-bq-slot-clear', NS.game.slotOccupant('belt') === '');
+    await T.submit('bq-slot bogus thing');
+    check('r109-bq-slot-bad', !S.session.slots.bogus);
+    // status shows the Gear section; the HUD renders all 15 slot rows
+    var st109 = await seg('status');
+    check('r109-status', /Gear:/.test(st109) && /Weapon Dagger/.test(st109) && /open slot/.test(st109));
+    NS.hud.render();
+    check('r109-hud', document.querySelectorAll('#bq-equip .bq-slot').length === 15);
+    // the Gear pane is collapsible and DEFAULTS CLOSED; the header toggles it
+    var eqEl = document.getElementById('bq-equip'), eqH = document.getElementById('bq-equip-h');
+    check('r109-gear-closed', !!eqEl && eqEl.hidden === true && !!eqH && /Gear/.test(eqH.textContent));
+    eqH.click();
+    check('r109-gear-opens', eqEl.hidden === false && eqH.getAttribute('aria-expanded') === 'true');
+    NS.hud.render();   // a re-render must NOT reopen/reclose it
+    check('r109-gear-state-sticks', eqEl.hidden === false);
+    eqH.click();
+    check('r109-gear-closes', eqEl.hidden === true && eqH.getAttribute('aria-expanded') === 'false');
+    // the status panel is resizable widthwise: dragging the splitter sets the HUD width
+    var sp = document.getElementById('bq-hud-splitter'), hudEl = document.getElementById('bq-hud');
+    var hudWok = false;
+    if (sp && hudEl && typeof PointerEvent !== 'undefined') {
+      sp.dispatchEvent(new PointerEvent('pointerdown', { clientX: 600, pointerId: 7, bubbles: true }));
+      sp.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, pointerId: 7, bubbles: true }));   // drag left -> wider
+      sp.dispatchEvent(new PointerEvent('pointerup', { clientX: 500, pointerId: 7, bubbles: true }));
+      hudWok = /^\d+px$/.test(hudEl.style.flexBasis) && parseInt(hudEl.style.flexBasis, 10) >= 180;
+    }
+    check('hud-resizable', hudWok);
+    // Backpack + Map are collapsible but DEFAULT OPEN; their headers toggle them
+    var invB = document.getElementById('bq-inv'), invH = document.getElementById('bq-inv-h');
+    var mapB = document.getElementById('bq-map'), mapH = document.getElementById('bq-map-h');
+    check('panes-open-default', !!invB && invB.hidden === false && !!mapB && mapB.hidden === false &&
+      !!invH && /Backpack/.test(invH.textContent) && !!mapH && /Map/.test(mapH.textContent));
+    invH.click(); mapH.click();
+    check('panes-collapse', invB.hidden === true && mapB.hidden === true && invH.getAttribute('aria-expanded') === 'false');
+    NS.hud.render();   // a re-render must not reopen them
+    check('panes-collapse-sticks', invB.hidden === true && mapB.hidden === true);
+    invH.click(); mapH.click();
+    check('panes-reopen', invB.hidden === false && mapB.hidden === false);
+    // the stats box has a red-d20 character-sheet icon (tooltip "Full Character Sheet")
+    var csBtn = document.querySelector('.bq-cs-btn[data-act="character-sheet"]');
+    var csHtml = NS.game.characterSheetHtml();
+    check('char-sheet-content', !!csBtn && /Abilities/.test(csHtml) && /Saving Throws/.test(csHtml) &&
+      /Equipment/.test(csHtml) && /bq-cs-abil/.test(csHtml) && /STR/.test(csHtml));
+    check('char-sheet-icon', !!csBtn && csBtn.title === 'Full Character Sheet' && !!csBtn.querySelector('svg polygon'));
+    csBtn.click();
+    var csBody = (document.getElementById('bq-modal-body') || {}).textContent || '';
+    check('char-sheet-opens', /Abilities/.test(csBody) && /Saving Throws/.test(csBody) && /Backpack/.test(csBody));
+    // the modal window is fully resizable: 8 edge/corner handles, anchored to the
+    // CARD (not the full-screen overlay) so they sit at the window's own edges
+    var rzCard = document.querySelector('.bq-modal-card');
+    var rzSE = document.querySelector('.bq-modal-card .bq-resize-se');
+    check('modal-resizable', document.querySelectorAll('.bq-modal-card .bq-resize').length === 8 &&
+      !!document.querySelector('.bq-modal-card .bq-resize-n') && !!document.querySelector('.bq-modal-card .bq-resize-sw') &&
+      !!rzSE && rzSE.offsetParent === rzCard);
+    if (NS.menu && NS.menu.closeModal) NS.menu.closeModal();
+    // the Map pane has a Zoom button that opens the map in a larger modal
+    var mapZoom = document.querySelector('.bq-map-zoom[data-act="map-zoom"]');
+    check('map-zoom-btn', !!mapZoom && mapZoom.title === 'Zoom the map' && !!mapZoom.querySelector('svg'));
+    mapZoom.click();
+    var mapBody = document.getElementById('bq-modal-body');
+    check('map-zoom-opens', !!mapBody && !!mapBody.querySelector('.bq-map-zoomed') &&
+      (!!mapBody.querySelector('.bq-map-tree') || /uncharted/.test(mapBody.textContent)));
+    if (NS.menu && NS.menu.closeModal) NS.menu.closeModal();
+    // a worn item rides Save/Load
+    await T.submit('bq-slot neck periapt');
+    var code109 = await NS.game.saveState();
+    NS.game.newRandom({ seed: 99, preset: 'normal' }); await delay(20);   // disrupt
+    var lr109 = await NS.game.loadState(code109);
+    check('r109-save-rides', !!(lr109 && lr109.ok) && NS.game.slotOccupant('neck') === 'periapt');
+
+    // ── R110: magic items fill the body slots and grant bonuses ────────────
+    var MI = NS.generator.MAGIC_ITEMS;
+    var slotTypes110 = ['belt', 'body', 'chest', 'eyes', 'feet', 'hands', 'head', 'headband', 'neck', 'ring', 'shoulders'];
+    var per4 = slotTypes110.every(function (s) { return MI.filter(function (it) { return it.slot === s; }).length >= 4; });
+    check('r110-catalog', MI.length >= 44 && per4);
+    NS.game.newRandom({ seed: 41, preset: 'normal' }); await delay(20);
+    var e110 = S.session.env;
+    var ac0 = parseInt(e110.AC, 10) || 0;        // base 12 (leather + DEX 10)
+    // a +1 AC ring lands in ring1 and raises AC
+    await T.submit('export I=ring-of-protection,$I');
+    await T.submit('equip ring-of-protection');
+    check('r110-equip-ac', NS.game.slotOccupant('ring1') === 'ring-of-protection' && (parseInt(e110.AC, 10) || 0) === ac0 + 1);
+    // a +2 STR belt raises STR and the STR-derived to-hit + damage
+    await T.submit('export I="belt-of-giant-strength,$I"');
+    await T.submit('equip belt-of-giant-strength');
+    check('r110-str-item', (parseInt(e110.STR, 10) || 0) === 12 && (parseInt(e110.ATK, 10) || 0) === 1 && e110.DMGBON === '1');
+    // a +2 CON amulet raises MAXHP by 2 (one CON modifier point x2)
+    var mh0 = parseInt(e110.MAXHP, 10) || 0;
+    await T.submit('export I="amulet-of-health,$I"');
+    await T.submit('equip amulet-of-health');
+    check('r110-con-item', NS.game.slotOccupant('neck') === 'amulet-of-health' && (parseInt(e110.MAXHP, 10) || 0) === mh0 + 2);
+    // a second ring fills ring2 (auto-pick)
+    await T.submit('export I="ring-of-force-shield,$I"');
+    await T.submit('equip ring-of-force-shield');
+    check('r110-ring-autopick', NS.game.slotOccupant('ring2') === 'ring-of-force-shield');
+    // unequipping reverses the bonus exactly (STR + to-hit back to base)
+    await T.submit('bq-slot clear belt');
+    check('r110-unequip', (parseInt(e110.STR, 10) || 0) === 10 && (parseInt(e110.ATK, 10) || 0) === 0 && e110.DMGBON === '0' && NS.game.slotOccupant('belt') === '');
+    // selling a worn ring frees its slot AND reverses its AC
+    var acBeforeSell = parseInt(e110.AC, 10) || 0;
+    await T.submit('bq-sell ring-of-force-shield');
+    check('r110-sell-unequips', NS.game.slotOccupant('ring2') === '' && !S.hasItem('ring-of-force-shield') && (parseInt(e110.AC, 10) || 0) === acBeforeSell - 2);
+    // the shop's fixed wares carry magic items (the full set comes from R111)
+    var wares = NS.builtins.fixedWares(false, false);
+    var miNames = {}; MI.forEach(function (it) { miNames[it.n] = it; });
+    var sawMagicWare = wares.some(function (w) { return /export I=/.test(w.action || '') && Object.keys(miNames).some(function (n) { return (w.action || '').indexOf('equip ' + n) >= 0; }); });
+    check('r110-shop-sells', sawMagicWare);
+    // the whole equipped set rides Save/Load (slots + composed AC)
+    var acNow = parseInt(e110.AC, 10) || 0;
+    var code110 = await NS.game.saveState();
+    NS.game.newRandom({ seed: 7, preset: 'hard' }); await delay(20);   // disrupt
+    var lr110 = await NS.game.loadState(code110);
+    check('r110-save-rides', !!(lr110 && lr110.ok) && NS.game.slotOccupant('ring1') === 'ring-of-protection' &&
+      NS.game.slotOccupant('neck') === 'amulet-of-health' && (parseInt(S.session.env.AC, 10) || 0) === acNow);
+    // a fresh delve with NO magic items is byte-identical (AC 12, STR 10, DMGBON 0)
+    NS.game.newRandom({ seed: 41, preset: 'normal' }); await delay(20);
+    check('r110-default-clean', (parseInt(S.session.env.AC, 10) || 0) === 12 && S.session.env.STR === '10' && S.session.env.DMGBON === '0' &&
+      NS.builtins.slotSum('ac') === 0);
+
+    // ── R108: monster ability-score stat blocks (clean-room, determinism-safe) ──
+    var dAb = NS.generator.monsterAbilities({ ac: 20, hp: 24, th: 7, dmg: 12, type: 'dragon' });
+    check('r108-derive-dragon', dAb.STR === 34 && dAb.DEX === 13 && dAb.CON === 33 && dAb.INT === 16 && dAb.WIS === 16 && dAb.CHA === 16);
+    var kAb = NS.generator.monsterAbilities({ ac: 11, hp: 3, th: 0, dmg: 2, type: 'kestrel' });
+    check('r108-derive-beast', kAb.STR === 10 && kAb.DEX === 8 && kAb.CON === 12 && kAb.INT === 2 && kAb.WIS === 12 && kAb.CHA === 5);
+    var byType = NS.generator.monsterAbilitiesByType('dragon');
+    check('r108-by-type', byType.STR === 34 && byType.CON === 33);
+    var unk = NS.generator.monsterAbilitiesByType('totally-made-up-thing');
+    check('r108-by-type-default', unk.STR >= 3 && unk.INT === 7 && unk.WIS === 11);
+    // the Bestiary surfaces the stat block once a foe is catalogued
+    NS.game.newRandom({ seed: 51, preset: 'normal' }); await delay(20);
+    await T.submit('bq-seen dragon Sudo-Dragon 12');
+    var best108 = await seg('bestiary');
+    check('r108-bestiary-shows', /Sudo-Dragon/.test(best108) && /STR 34/.test(best108) && /CON 33/.test(best108));
+
+    // ── R107: 5e-style saving throws (d20 + ability mod vs a DC) ───────────
+    NS.game.newRandom({ seed: 61, preset: 'normal', abilities: { STR: 10, DEX: 14, CON: 10, INT: 10, WIS: 10, CHA: 10 } }); await delay(20);
+    check('r107-save-bonus', NS.game.saveBonus('DEX') === 2 && NS.game.saveBonus('CON') === 0);   // DEX 14 -> +2; CON 10 -> +0; LVL 1
+    // a +2-save item (Cloak of Resistance) raises EVERY save
+    await T.submit('export I="cloak-of-resistance,$I"');
+    await T.submit('equip cloak-of-resistance');
+    check('r107-item-save', NS.game.saveBonus('DEX') === 4 && NS.game.saveBonus('CON') === 2);
+    // natural 20 always saves, natural 1 always fails (regardless of the DC)
+    var hiOk = true, loOk = true;
+    for (var sv7 = 0; sv7 < 80; sv7++) { var s = NS.game.savingThrow('CON', 1000); if (s.total !== s.roll + s.bonus) hiOk = false; if (s.success && s.roll !== 20) hiOk = false; }
+    for (var sv8 = 0; sv8 < 80; sv8++) { var s2 = NS.game.savingThrow('CON', -1000); if (!s2.success && s2.roll !== 1) loOk = false; }
+    check('r107-nat20-nat1', hiOk && loOk);
+    // status shows the saving-throw line
+    check('r107-status-saves', /Saves:/.test(await seg('status')));
+
+    // ── R111: black market (opt-in; OFF byte-identical; full magic stock) ──
+    var bmCfg = { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru' };
+    var bmNo = JSON.stringify(NS.generator.generate(9, bmCfg).entries.map(function (e) { return e.path; }));
+    var bmOff = JSON.stringify(NS.generator.generate(9, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru', blackMarket: false }).entries.map(function (e) { return e.path; }));
+    check('r111-off-identical', bmNo === bmOff);   // toggle OFF must not shift the maze
+    var sawMarket = false;
+    for (var bm = 1; bm <= 16 && !sawMarket; bm++) {
+      if (NS.generator.generate(bm, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.5, gameMode: 'guru', blackMarket: true })
+        .entries.some(function (e) { return /\/black-market$/.test(e.path) && /bq-gear fixed 0 1 1/.test(e.content || ''); })) sawMarket = true;
+    }
+    check('r111-planted', sawMarket);
+    // the FULL stock carries the whole magic catalog + premium gear + spell tomes
+    NS.state.session.blackMarketBought = {};
+    var fullW = NS.builtins.fixedWares(false, true, true);
+    var miCount = NS.generator.MAGIC_ITEMS.length;
+    var hasAllMagic = NS.generator.MAGIC_ITEMS.every(function (it) { return fullW.some(function (w) { return w.mi === it.n; }); });
+    var hasPremium = fullW.some(function (w) { return w.mi === 'vorpal-blade'; });
+    var hasSpell = fullW.some(function (w) { return w.mi === 'spell:grep'; });
+    check('r111-full-stock', hasAllMagic && hasPremium && hasSpell && fullW.length >= miCount + 5);
+    // buying a curio removes it from EVERY market room (shared session.blackMarketBought)
+    NS.state.session.blackMarketBought = { 'ring-of-protection': true };
+    var filtered = NS.builtins.fixedWares(false, true, true);
+    check('r111-shared-removal', !filtered.some(function (w) { return w.mi === 'ring-of-protection'; }) && (fullW.length - filtered.length) === 1);
+    NS.state.session.blackMarketBought = {};
+    // the regular shop is UNCHANGED (full off) - still just a few magic items, not the whole catalog
+    var regW = NS.builtins.fixedWares(false, false);
+    var regMagic = regW.filter(function (w) { return w.mi && NS.generator.MAGIC_BY_NAME[w.mi]; }).length;
+    check('r111-regular-shop-small', regMagic <= 3);
 
     finish(log, null);
   }

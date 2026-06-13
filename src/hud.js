@@ -11,7 +11,7 @@
 (function (NS) {
   'use strict';
   var U = NS.util;
-  var hpEl, hpFill, hpNum, statsEl, invEl, goldEl, mapEl;
+  var hpEl, hpFill, hpNum, statsEl, equipEl, invEl, goldEl, mapEl;
   var lastHp = null, maxHp = 0;
 
   // ── procedural item glyphs (no embedded images, per the asset rule) ──
@@ -90,6 +90,35 @@
       row('AC', String(ac), arm);
   }
 
+  // Collapsible HUD panes (user 2026-06-13): a header button shows/hides its body
+  // and flips a caret (&#9662; down = open, &#9656; right = closed). innerHTML
+  // re-renders never touch the body's own `hidden`, so the open/closed state
+  // survives a re-render. Gear DEFAULTS CLOSED; Backpack + Map DEFAULT OPEN.
+  function wireCollapse(headEl, bodyEl, openByDefault) {
+    if (!headEl || !bodyEl) return;
+    bodyEl.hidden = !openByDefault;
+    function sync() {
+      var open = !bodyEl.hidden;
+      headEl.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var tw = headEl.querySelector('.bq-tw');
+      if (tw) tw.innerHTML = open ? '&#9662;' : '&#9656;';
+    }
+    sync();
+    headEl.addEventListener('click', function () { bodyEl.hidden = !bodyEl.hidden; sync(); });
+  }
+  // R109: the twelve Pathfinder body slots + the two held items. Filled slots
+  // show their occupant; empty ones dim to a dash (scaffolding for R110 items).
+  function renderEquip() {
+    if (!equipEl || !NS.game || !NS.game.bodySlots) return;
+    var rows = NS.game.bodySlots().map(function (sl) {
+      var occ = NS.game.slotOccupant(sl.key);
+      return '<div class="bq-slot' + (occ ? ' filled' : '') + '">' +
+        '<span class="bq-slot-k">' + U.escapeHtml(sl.label) + '</span>' +
+        '<span class="bq-slot-v">' + (occ ? U.escapeHtml(U.titleCase(occ)) : '-') + '</span></div>';
+    }).join('');
+    equipEl.innerHTML = rows;
+  }
+
   function renderInv() {
     var items = NS.state.inventory();
     var e = NS.state.session.env;
@@ -99,6 +128,8 @@
     if (e.WEAPON) equipped[e.WEAPON] = 1;
     if (e.ARMOR) equipped[e.ARMOR] = 1;
     if (e.SHIELD) equipped[e.SHIELD] = 1;
+    var slots = NS.state.session.slots || {};   // R110: worn magic items glow too
+    for (var sk in slots) if (slots[sk]) equipped[slots[sk]] = 1;
     if (goldEl) goldEl.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + glyph('coins') + '</svg><b>' + gold + '</b> gp';
     // R32: once you have met a foe, a clickable Bestiary chip leads the backpack
     var bestN = Object.keys(NS.state.session.bestiary || {}).length;
@@ -112,7 +143,9 @@
   // ── minimap (R16): discovered rooms as a `tree`-style directory listing,
   // because the dungeon IS a directory tree. Undiscovered ancestors of a
   // discovered room are synthesized (you passed through them to get there).
-  function renderMap() {
+  // The tree HTML is built by mapTreeHtml() so the HUD pane AND the Zoom modal
+  // (a larger, readable view) share one renderer.
+  function mapTreeHtml() {
     var disc, full = !!NS.state.session.fullmap, seen = null;
     if (full) {                                     // R54 cheat: chart the WHOLE folder tree, live
       disc = [];
@@ -127,7 +160,7 @@
     } else {
       disc = (NS.game && NS.game.discoveredList) ? NS.game.discoveredList() : [NS.state.session.cwd];
     }
-    if (!disc.length) { mapEl.innerHTML = '<div class="bq-map-empty">uncharted</div>'; return; }
+    if (!disc.length) { return '<div class="bq-map-empty">uncharted</div>'; }
 
     var root = { name: '/', path: '/', children: {} };
     disc.forEach(function (p) {
@@ -155,12 +188,13 @@
         walk(ch, prefix + (last ? '    ' : '│   '));
       });
     })(root, '');
-    mapEl.innerHTML = '<div class="bq-map-tree">' + rows.join('') + '</div>';
+    return '<div class="bq-map-tree">' + rows.join('') + '</div>';
   }
+  function renderMap() { if (mapEl) mapEl.innerHTML = mapTreeHtml(); }
 
   function render() {
     if (!hpFill) return;
-    renderHp(); renderStats(); renderInv(); renderMap();
+    renderHp(); renderStats(); renderEquip(); renderInv(); renderMap();
   }
 
   function init() {
@@ -168,14 +202,49 @@
     hpFill = document.getElementById('bq-hp-fill');
     hpNum = document.getElementById('bq-hp-num');
     statsEl = document.getElementById('bq-stats');
+    equipEl = document.getElementById('bq-equip');
     invEl = document.getElementById('bq-inv');
     goldEl = document.getElementById('bq-gold');
     mapEl = document.getElementById('bq-map');
+    // collapsible panes: Gear closed by default, Backpack + Map open by default
+    wireCollapse(document.getElementById('bq-equip-h'), equipEl, false);
+    wireCollapse(document.getElementById('bq-inv-h'), invEl, true);
+    wireCollapse(document.getElementById('bq-map-h'), mapEl, true);
+    initSplitter();
     NS.state.onChange(render);
     render();
   }
 
+  // Drag the splitter to resize the status panel widthwise. The chosen width is
+  // persisted to localStorage so it sticks across reloads. (User 2026-06-13.)
+  function clampHudW(w) { return Math.max(180, Math.min(640, w)); }
+  function initSplitter() {
+    var sp = document.getElementById('bq-hud-splitter');
+    var hud = document.getElementById('bq-hud');
+    if (!sp || !hud) return;
+    try { var w0 = parseInt(localStorage.getItem('bashquest.hudWidth'), 10); if (w0) hud.style.flexBasis = clampHudW(w0) + 'px'; } catch (e) {}
+    var dragging = false, startX = 0, startW = 0;
+    sp.addEventListener('pointerdown', function (e) {
+      dragging = true; startX = e.clientX; startW = hud.offsetWidth;
+      sp.classList.add('dragging');
+      try { sp.setPointerCapture(e.pointerId); } catch (er) {}
+      e.preventDefault();
+    });
+    sp.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      hud.style.flexBasis = clampHudW(startW - (e.clientX - startX)) + 'px';   // HUD is on the right: drag left -> wider
+    });
+    function end(e) {
+      if (!dragging) return;
+      dragging = false; sp.classList.remove('dragging');
+      try { sp.releasePointerCapture(e.pointerId); } catch (er) {}
+      try { localStorage.setItem('bashquest.hudWidth', String(hud.offsetWidth)); } catch (er2) {}
+    }
+    sp.addEventListener('pointerup', end);
+    sp.addEventListener('pointercancel', end);
+  }
+
   function resetScale() { maxHp = 0; lastHp = null; }
 
-  NS.hud = { init: init, render: render, resetScale: resetScale };
+  NS.hud = { init: init, render: render, resetScale: resetScale, mapTreeHtml: mapTreeHtml };
 })(window.bashquest = window.bashquest || {});
