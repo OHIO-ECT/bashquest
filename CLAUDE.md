@@ -331,9 +331,15 @@ menu main`.
     (a dragon is STR 34). Reuses `util.abilityMod`; the basis for R107 monster saves.
 - **Equipped-gear glow (HUD):** a backpack chip whose name matches the equipped
   `$WEAPON`/`$ARMOR`/`$SHIELD` gets a green glow (`.bq-chip-equipped`,
-  `hud.renderInv`). The STARTING dagger/leather are equipped-only (not in `$I`),
-  so they don't show a chip at all - only found/bought gear that sits in `$I`
-  glows.
+  `hud.renderInv`). **The starting dagger/leather now SIT IN `$I` too** (user
+  2026-06-14, reversing the old equipped-only decision) so they show as glowing
+  equipped chips and the pack matches the stat lines; `freshEnv` seeds
+  `I='dagger,leather'`. A death-reset re-grants them via `freshEnv` (loot is still
+  lost - the `*-wipes`/`reset-cleared-I` tests now expect `'dagger,leather'`, not
+  empty). **Sell/swap keep the pack and slots in sync:** `builtins.doSell` now
+  UNEQUIPS a held weapon/armor/shield when its LAST copy leaves `$I` (so the stat
+  box / combat never use gear you sold; a SPARE copy keeps it equipped) -
+  `sell-unequips-last` / `sell-spare-stays-equipped` tests.
 - **R132 duplicate item names:** stacked copies of the same item in `$I` are
   disambiguated as `mace`, `mace.1`, `mace.2`... by **`state.dedupeInventory()`**
   (idempotent - it strips any existing `.N` to the base, then re-suffixes - and is
@@ -455,8 +461,9 @@ menu main`.
     arg is `args.join('-')` so `equip short bow` also works. Nothing is lost (the
     old piece stays in `$I`, the HUD glow just moves); a name not in the pack or
     not gear is refused. The pickup "stow" messages now point at it. NOTE: the
-    starting dagger/leather are equipped-ONLY (not in `$I`), so they cannot be
-    re-equipped once you swap away - intentional (starter gear is disposable).
+    starting dagger/leather are NOW in `$I` (user 2026-06-14), so they ARE
+    re-equippable and sellable like any other gear (the old "equipped-only,
+    disposable starter" rule is gone).
   - **R39 XP/level:** env `XP` (0) + `LVL` (1). The hidden `bq-xp <n>` builtin
     (called by monster/warden victory blocks) adds XP; every 1000 = a level
     (max 99), each level +10 `MAXHP` (and heals it) and +1 `ATK`; one big award
@@ -479,9 +486,11 @@ menu main`.
     check was also comma-anchored, same whole-field fix as the gear pickups.)
   - **R49 survivability:** new PCs start LESS squishy. `freshEnv` equips a
     starting **dagger** (`WEAPON/WDICE/WSIDES/WBONUS/WHIT` = dagger 1d6+1) and
-    **leather** (`ARMOR`=leather, `AARM`=2, base `AC`=12) - EQUIPPED ONLY, not
-    added to `$I` (so the `$SHELL` death-reset still wipes the backpack to empty;
-    `reset-cleared-I`). The XP-to-level curve is `builtins.levelForXp`
+    **leather** (`ARMOR`=leather, `AARM`=2, base `AC`=12), and ALSO seeds
+    `I='dagger,leather'` (user 2026-06-14) so the gear shows in the backpack as
+    equipped chips. A `$SHELL` death-reset re-grants them via `freshEnv` (loot is
+    still lost, so the wipe tests now expect `'dagger,leather'`). The XP-to-level
+    curve is `builtins.levelForXp`
     (`T(L)=50*(L-1)*L`: L2@100, L3@300, L4@600, L5@1000 - fast early so `MAXHP`
     grows while fragile, steep late), replacing the old flat 1000/level. The
     remaining R49 levers (raise HP, soften the death penalty, gentler early

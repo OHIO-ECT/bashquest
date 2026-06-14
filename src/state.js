@@ -21,15 +21,18 @@
       PWD:    ENTRANCE,
       OSTYPE: 'linux-gnu',
       PS1:    '',
-      I:      '',              // inventory, comma-separated
+      I:      'dagger,leather', // inventory, comma-separated (R49b starting gear, user 2026-06-14)
       GOLD:   '0',             // R34: gold currency, a running numeric total
       HP:     '10',            // every adventurer starts with 10 HP
       MAXHP:  '10',            // max HP (for the combat X/Y readout); R39 level raises it
       ATK:    '0',             // R36: attack bonus (to-hit); R37 weapons / R39 level add
       AC:     '12',            // R36/R49: base 10 + the starting leather (+2)
-      // R49(b): a new adventurer is no longer rock-bottom unarmed/AC-10 - they
-      // start with a dagger (1d6+1) and leather (+2 AC), EQUIPPED (not in the
-      // backpack, so $I stays empty and the death-reset still clears cleanly).
+      // R49(b): a new adventurer starts with a dagger (1d6+1) and leather (+2 AC),
+      // EQUIPPED. They also SIT IN THE BACKPACK ($I) now (user 2026-06-14) so they
+      // show as equipped (glowing) chips and the inventory model is consistent -
+      // everything you hold, including the equipped piece, is in $I. A death-reset
+      // re-grants the starting gear via freshEnv (loot is still lost), so the pack
+      // is never silently out of sync with the WEAPON/ARMOR stat lines.
       WEAPON: 'dagger', WDICE: '1', WSIDES: '6', WBONUS: '1', WHIT: '0',
       ARMOR:  'leather', AARM: '2',
       // R106: D20 ability scores. Default ALL 10 (every modifier +0) so a plain

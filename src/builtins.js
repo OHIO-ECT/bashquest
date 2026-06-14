@@ -832,13 +832,20 @@
     // R110: if the item is worn in a body slot, take it off first (reverse its
     // bonuses + free the slot) so a sold ring stops granting AC. R132: the slot +
     // potion maps are keyed by the BASE name, while $I removes the LITERAL copy.
-    var base = NS.util.baseItem(item);
+    var base = NS.util.baseItem(item), env = ctx.env;
     var slots = NS.state.session.slots || {};
     for (var sk in slots) { if (slots[sk] === base) { slotB(ctx, ['clear', sk]); } }
-    ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
-    ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + price);
+    env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
+    env.GOLD = String((parseInt(env.GOLD, 10) || 0) + price);
     if (NS.state.session.potions) delete NS.state.session.potions[base];
-    ctx.io.write('Sold ' + titleCase(base) + ' for ' + price + ' gp.  (' + ctx.env.GOLD + ' gp.)\n');
+    // If the LAST copy of a HELD piece is gone, UNEQUIP it so the stat box /
+    // combat do not keep using gear you no longer carry (user 2026-06-14: the
+    // pack and the equipped slots must stay in sync).
+    function noneLeft(eq) { return eq && !NS.state.inventory().some(function (x) { return NS.util.baseItem(x) === NS.util.baseItem(eq); }); }
+    if (noneLeft(env.WEAPON)) { env.WEAPON = ''; env.WDICE = ''; env.WSIDES = ''; env.WBONUS = ''; env.WHIT = ''; }   // back to unarmed (1d3)
+    if (noneLeft(env.ARMOR)) { env.ARMOR = ''; env.AARM = '0'; recomputeAC(env); }
+    if (noneLeft(env.SHIELD)) { env.SHIELD = ''; env.ASHD = '0'; recomputeAC(env); }
+    ctx.io.write('Sold ' + titleCase(base) + ' for ' + price + ' gp.  (' + env.GOLD + ' gp.)\n');
     NS.state.emit();
   }
   // hidden hook: sell a NAMED pack item for the precise value (gems/gear/potions).

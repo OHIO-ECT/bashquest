@@ -39,9 +39,10 @@
     check('codebox-hidden-starter', document.getElementById('bq-code-box').hidden);
     check('start-hp-10', S.session.env.HP === '10' && S.hp() === 10);
     // R49(b): a new PC starts armed (dagger 1d6) and armored (leather, AC 12),
-    // equipped only - the backpack ($I) is still empty.
+    // and the starting gear NOW sits in the backpack ($I) too (user 2026-06-14)
+    // so it shows as equipped glowing chips and the inventory stays consistent.
     check('start-gear', S.session.env.WEAPON === 'dagger' && S.session.env.WDICE === '1' && S.session.env.WSIDES === '6' &&
-      S.session.env.ARMOR === 'leather' && S.session.env.AC === '12' && (S.session.env.I || '') === '');
+      S.session.env.ARMOR === 'leather' && S.session.env.AC === '12' && S.session.env.I === 'dagger,leather');
     check('ubuntu-prompt', /adventurer@catacombs/.test(document.getElementById('bq-prompt').innerHTML) && /bq-pr-wd/.test(document.getElementById('bq-prompt').innerHTML));
 
     await T.submit('cat scroll.txt');
@@ -247,7 +248,7 @@
     await T.submit('export PROBE=zzz');
     await T.submit('/bin/bash');     // == $SHELL -> reset
     check('reset-entrance', S.session.cwd === '/entrance');
-    check('reset-cleared-I', (S.session.env.I || '') === '');
+    check('reset-cleared-I', S.session.env.I === 'dagger,leather');   // loot wiped; only the re-granted starting gear remains
     check('reset-cleared-probe', !S.session.env.PROBE);
     check('reset-hp-10', S.session.env.HP === '10');
     check('ll-survives-reset', S.session.aliases.ll === 'ls -alh');   // non-SM starter -> ls -alh after reset
@@ -1112,7 +1113,7 @@
     // disrupt: a different dungeon wipes position, gold, inventory, the marker
     NS.game.newRandom({ seed: 888, preset: 'normal' });
     await delay(20);
-    check('save-disrupted', S.session.cwd === '/entrance' && (S.session.env.I || '') === '' && !V.exists('/entrance/vault-x/save-marker', {}));
+    check('save-disrupted', S.session.cwd === '/entrance' && S.session.env.I === 'dagger,leather' && !V.exists('/entrance/vault-x/save-marker', {}));
     var lr = await NS.game.loadState(saveCode);
     check('load-ok', !!(lr && lr.ok));
     check('load-restores-pos', S.session.cwd === '/entrance/vault-x');
@@ -1500,7 +1501,7 @@
     NS.game.newRandom({ seed: 36, preset: 'normal', deathMode: 'classic' }); await delay(20);
     await T.submit('export I=ruby');
     await T.submit('$SHELL'); await delay(20);
-    check('death-classic-wipes', (S.session.env.I || '') === '');
+    check('death-classic-wipes', S.session.env.I === 'dagger,leather' && !/ruby/.test(S.session.env.I));   // looted ruby wiped; starting gear re-granted
     var hcBefore = NS.game.code();
     NS.game.newRandom({ seed: 37, preset: 'casual', deathMode: 'hardcore' }); await delay(20);
     await T.submit('export GOLD=55');
@@ -2123,6 +2124,14 @@
     S.session.env.I = 'ruby,ruby.1';                                              // sell a .1 copy -> leaves the base
     var sell132 = (await seg('bq-sell ruby.1')).replace(/\x1b\[[0-9;]*m/g, '');
     check('r132-sell-copy', S.session.env.I === 'ruby' && /Sold Ruby/.test(sell132));
+    // selling the LAST copy of an EQUIPPED held item unequips it (no stale stats)
+    S.session.env.I = 'spear'; S.session.env.WEAPON = 'spear'; S.session.env.WDICE = '2'; S.session.env.WSIDES = '3';
+    await seg('bq-sell spear');
+    check('sell-unequips-last', S.session.env.WEAPON === '' && (S.session.env.I || '') === '');
+    // but selling a SPARE copy keeps it equipped (another copy remains in the pack)
+    S.session.env.I = 'spear,spear.1'; S.session.env.WEAPON = 'spear';
+    await seg('bq-sell spear.1');
+    check('sell-spare-stays-equipped', S.session.env.WEAPON === 'spear' && S.session.env.I === 'spear');
 
     // ── R134: tilde (~) expansion in command ARGUMENTS -> $HOME ────────────
     NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);            // base game: HOME = /entrance
