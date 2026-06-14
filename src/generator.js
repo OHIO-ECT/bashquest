@@ -968,7 +968,13 @@
     }
     function addSpellstone(roomPath, floor) {
       var SPELLS = ['grep', 'find', 'sed', 'cut', 'chmod', 'su', 'ln', 'base64', 'sha256sum', 'sort', 'wc', 'tree', 'tail', 'head'];
-      exe(roomPath + '/spellstone', spellstoneScript(rng.pick(SPELLS), floor));
+      // R127: the rng pick is the PRIMARY spell (one draw, unchanged -> byte-identical);
+      // the rest of the pool follows in fixed order (no extra rng) as fallbacks, so
+      // bq-learn always finds an UNKNOWN spell to teach even if the player's class
+      // already knows the primary.
+      var primarySpell = rng.pick(SPELLS);
+      var spellPool = [primarySpell].concat(SPELLS.filter(function (s) { return s !== primarySpell; }));
+      exe(roomPath + '/spellstone', spellstoneScript(spellPool, floor));
     }
     function vault(roomPath, i, total) {
       var v = roomPath + '/vault';
@@ -1514,11 +1520,14 @@
     return pickupScript(it.n, 'You find a ' + it.n.replace(/-/g, ' ') + '  (' + magicDesc(it) + ').',
       'equip ' + it.n, 'Don');
   }
-  // R30: a spellstone teaches one command (a "spell") when touched.
-  function spellstoneScript(spell, floor) {
+  // R30: a spellstone teaches one command (a "spell") when touched. R127: it is
+  // handed the whole ordered pool so bq-learn teaches (and NAMES) the first spell
+  // you do not already know - never a silent no-op.
+  function spellstoneScript(pool, floor) {
+    var spells = Array.isArray(pool) ? pool.join(' ') : pool;
     return '#!/bin/bash\n' +
       'echo "A rune-etched spellstone hums underfoot. As you touch it, knowledge floods in."\n' +
-      'bq-learn ' + spell + '\n' +
+      'bq-learn ' + spells + '\n' +
       'bq-xp ' + scaleXp(20, floor) + '\n' +     // learning a spell is real growth (scales with floor; one-shot)
       'echo "The spellstone crumbles to dust, its lesson spent."\n' +
       'rm -f "$0"\n';                            // R35: the spellstone is consumed once used
@@ -1787,7 +1796,7 @@
       'gameover() {\n  echo\n  echo -e "' + RED + 'The ' + name + ' overwhelms you in the arena. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
       '  echo\n' +
-      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  Rage +$RAGE' + RST + '"\n' +
+      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  AC ' + ac + '  Atk +' + th + '  Rage +$RAGE' + RST + '"\n' +
       '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
       '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
       '  case "$SWING" in\n' +
@@ -2128,7 +2137,7 @@
       'gameover() {\n  echo\n  echo -e "' + RED + name + ' burns you to ash upon the throne. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
       '  echo\n' +
-      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  Rage +$RAGE' + RST + '"\n' +
+      '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  AC ' + ac + '  Atk +' + th + '  Rage +$RAGE' + RST + '"\n' +
       '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
       '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
       '  case "$SWING" in\n' +

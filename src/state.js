@@ -79,6 +79,7 @@
     disarmedTraps: {},   // R59: trap rooms already disarmed this run (path -> true)
     assignment: null,    // R64: active faculty assignment {title, req[]} - SURVIVES death
     deeds: {},           // R73: feat/puzzle accomplishments this delve (puzzle/forge/trap/relay/trial/win) - SURVIVES death like the assignment
+    quests: [],          // R115: acquired-quest store (seeded start quests + scouts discovered as you explore); re-seeded per delve by game.afterLoad, rides Save/Load
     slots: {},           // R109: the 12 Pathfinder body slots (belt/body/.../ring1/ring2/shoulders -> item name); seeded per delve by game.afterLoad
     blackMarketBought: {},   // R111: curios already bought at a black market this delve (shared across market rooms)
     mutators: {},            // R100: active ascension mutators (fog/noShops/glass/doubleFoes/permadeath)
@@ -106,6 +107,7 @@
     session.slots = {};             // R109: body slots, re-seeded per delve by game.afterLoad
     session.blackMarketBought = {}; // R111: black-market purchases, fresh each delve
     session.mutators = {};          // R100: re-applied per dungeon by game.afterLoad
+    session.quests = [];            // R115: acquired quests, re-seeded per delve by game.afterLoad (seedStartQuests)
     // NOTE: session.assignment is deliberately NOT cleared here (R64) - a death
     // mid-assignment keeps the assignment; game.newRandom/startStarter clear it.
     session.bestiary = {};          // R32: foes met, fresh each delve
@@ -134,6 +136,22 @@
       .filter(function (s) { return s.length; });
   }
   function hasItem(name) { return inventory().indexOf(name) >= 0; }
+
+  // R132: give stacked duplicate pack items unique names so each can be glowed /
+  // equipped / sold on its own - the first copy keeps its base name, later copies
+  // get  .1 ,  .2 ... Idempotent (existing suffixes are re-derived from the base),
+  // so it is safe to run after every command. Returns the normalized list.
+  function dedupeInventory() {
+    var list = inventory(), seen = {}, out = [];
+    for (var i = 0; i < list.length; i++) {
+      var base = String(list[i]).replace(/\.\d+$/, '');
+      if (seen[base] == null) { seen[base] = 0; out.push(base); }
+      else { seen[base] += 1; out.push(base + '.' + seen[base]); }
+    }
+    var joined = out.join(',');
+    if (joined !== (session.env.I || '')) { session.env.I = joined; emit(); }
+    return out;
+  }
 
   function hp() {
     var v = session.env.HP;
@@ -170,6 +188,7 @@
     setCwd: setCwd,
     inventory: inventory,
     hasItem: hasItem,
+    dedupeInventory: dedupeInventory,
     hp: hp,
     hasFeat: hasFeat,
     hasHeighten: hasHeighten,

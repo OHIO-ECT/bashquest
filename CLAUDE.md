@@ -72,7 +72,17 @@ menu main`.
   `if`/`while`/`for`/`case`, function defs, `[[ ]]`, redirs (`> >> < << <<< &> 2>`).
 - [src/expand.js](src/expand.js) - `$VAR`/`${...}`/`${#}`/`${:-}`, `$@`/`$?`/
   the live `$RANDOM`, command substitution `$()`/backtick (async), arithmetic
-  `$(())`, IFS field splitting, and a small `*`/`?` glob.
+  `$(())`, IFS field splitting, and a small `*`/`?` glob. **R134 tilde expansion:**
+  at the TOP of `expandFields`, a LEADING unquoted `~` (alone or `~/...`) becomes
+  `ctx.env.HOME` - so `cat ~/scroll.txt`, `ls ~/entrance`, AND `cd ~` resolve
+  everywhere, not just `cd`. A quoted/escaped tilde starts with `"`/`'`/`\` (so the
+  raw word's char 0 is not `~`) and stays literal; mid-word `a~b` stays literal;
+  `~user` is left literal in v1. `$HOME` is `/entrance` in the base game (so `cd ~`
+  goes to the entrance, allowed by the cd-seal) and `/home/adventurer` in Totality
+  (where the seal is lifted and `~/scroll.txt` is the home scroll the TM banner
+  points at). NOTE: this is separate from `util.tildeDisplay`, which COSMETICALLY
+  shows base-game `/x` as `~/x` (there `~` reads as the dungeon root `/`); the
+  EXPANSION goes to `$HOME`.
 - [src/interpreter.js](src/interpreter.js) - the **fully-async** AST executor.
   Resolution order: shell function -> builtin -> `./path` script -> coreutil ->
   127. Control flow uses thrown signals `{__ctl:'exit'|'return'|'break'|
@@ -154,7 +164,13 @@ menu main`.
 - **Spellbook (R30):** `state.session.spells` is the set of known spell names,
   re-seeded with `game.BASIC_SPELLS` each load. `bq-learn` adds one;
   `spellstone` pickups in random dungeons teach (and crumble once used). NOT a
-  hard gate - unknown spells still run.
+  hard gate - unknown spells still run. **R127:** `bq-learn` takes a LIST - with
+  multiple args it learns the FIRST one not already known and NAMES it (the
+  graceful "already mastered" line if all are known); a single arg keeps the old
+  behavior (learn-if-unknown, silent if known). `spellstoneScript` is now handed
+  the WHOLE pool (the `rng.pick` primary first - ONE draw, byte-identical - then
+  the rest of the pool in fixed order, no extra rng), so a stone never silently
+  no-ops when the player's class already knows the primary spell.
 - **Monster names (R33):** the `MONSTERS` roster row is now `[funName, ac, hp,
   th, dmg, xp, type]` - a bash/Linux-flavoured display name plus the original
   Rogue creature as the canonical `type` (what R32's Bestiary will group by).
@@ -318,6 +334,19 @@ menu main`.
   `hud.renderInv`). The STARTING dagger/leather are equipped-only (not in `$I`),
   so they don't show a chip at all - only found/bought gear that sits in `$I`
   glows.
+- **R132 duplicate item names:** stacked copies of the same item in `$I` are
+  disambiguated as `mace`, `mace.1`, `mace.2`... by **`state.dedupeInventory()`**
+  (idempotent - it strips any existing `.N` to the base, then re-suffixes - and is
+  hooked into `terminal.submit` AFTER every command, so pickups normalise before
+  the HUD/status render). This fixes two things: the equipped-glow now lights only
+  the EQUIPPED instance (the equipped env field holds the BASE name, so only the
+  bare `mace` chip matches, not `mace.1`), and `equip`/`sell`/`drink` can target a
+  specific copy. **`util.baseItem(name)`** strips a trailing `.<digits>` (item names
+  are hyphenated, never dotted, so it is unambiguous); `builtins.equipItemB` /
+  `sellValue` / `doSell` / `drinkB` look gear/gem/potion STATS up by the base name
+  while removing the LITERAL copy from `$I` and keying `session.slots`/`potions` by
+  the base. NOTE: a self-test that counts `$I` copies must count by `baseItem`
+  (`mace` + `mace.1`), not by an exact-string match (the `dup-pickup-stacks` gotcha).
 - **Groups + trials (R31):** the VFS gained a `group` layer - `canAccess` now
   resolves owner -> group (if the player is a member) -> other rwx; nodes carry
   an optional `group`, seeded like `owner`/`mode`. The player's memberships live
@@ -480,7 +509,11 @@ menu main`.
   This layout is shared across `d20Body`, the pit boss + Sudozar, the
   hand-authored `statue`, the JS `stalkerFight`, and the `archer` (a ranged
   aim-vs-wind duel, so it shows the player's AC only). `$MAXHP` (env, set at
-  dungeon load, clamped up at combat start) drives the player's X/Y.
+  dungeon load, clamped up at combat start) drives the player's X/Y. **R137:** the
+  hand-authored Sudozar (`sudozarScript`) + pit-boss (`bossScript`) bodies used to
+  print only `<Foe> HP A/B  Rage +N` (no AC/Atk); they now match the shared layout
+  - `<Foe> HP A/B  AC <ac>  Atk +<th>  Rage +N` (and the player line gained `Atk
+  +$BON`) - so the dragon's AC is visible while choosing to fight.
   **R45 RUN AWAY!:** typing `run` (a `case` on the read input) provokes one free
   Attack of Opportunity (the foe's d20 vs `$AC`) then returns - the foe is NOT
   defeated (the AoO is the cost). **A fled foe KEEPS its wounds:** the script
@@ -652,13 +685,25 @@ menu main`.
     code - a player choice like class), so they re-apply on a death-reset and ride
     Save/Load (`save.abilities`) + the hardcore re-roll (`optsUsed`) + NG+
     (`enterTotality`/`enterRealm`). New Quest "Abilities": **Standard Array**
-    (`game.STD_ARRAY` 15/14/13/12/11/10, default), **Point Buy** (PF1e
-    `game.POINTBUY_COST`, a 20-point `POINTBUY_BUDGET`; the modal grid's +/-
-    `data-act="abil-inc|abil-dec"` route through the menu dispatch -> `adjustAbil`,
-    with a live mod + budget readout), or **Random Roll** (`game.rollAbilities`,
-    4d6-drop-low rejected into 10-18 at Begin). `status` prints the six + mods; the
-    About box carries an OGL / ORC + d20pfsrd.com clean-room notice. Monster ability
-    scores were DEFERRED to R108 (its stated job - it reuses `util.abilityMod`).
+    (`game.STD_ARRAY` 15/14/13/12/11/10, default), **Point Buy** (R120: 5e-style -
+    every score STARTS at the floor **`game.POINTBUY_MIN`=8** and is bought up to
+    `POINTBUY_MAX`=15 within a 27-point `POINTBUY_BUDGET`, `game.POINTBUY_COST`
+    `{8:0,9:1,10:2,11:3,12:4,13:5,14:7,15:9}`; so 8/9 are real PENALTIES; the modal
+    grid's +/- `data-act="abil-inc|abil-dec"` route through the menu dispatch ->
+    `adjustAbil` clamped to [MIN,MAX], with a live mod + budget readout), or **Random
+    Roll** (`game.rollAbilities`, 4d6-drop-low rejected into 10-18 at Begin). `status`
+    prints the six + mods; the About box carries an OGL / ORC + d20pfsrd.com clean-room
+    notice. Monster ability scores were DEFERRED to R108 (its stated job - it reuses
+    `util.abilityMod`).
+    - **R121/R122 (penalties count, verified):** a sub-10 score (now reachable via
+      R120 point-buy) gives a NEGATIVE `util.abilityMod`, and BOTH AC and HP apply it
+      with no clamp at +0: `applyAbilities` does `AC += dexM` and (when `conM`)
+      `MAXHP = max(1, MAXHP + conM*2); HP = MAXHP`, and `builtins.recomputeAC`
+      RECOMPUTES `10+AARM+ASHD+amulet+dexM+slotSum` (so equip/unequip keep the DEX
+      penalty). MAXHP floors at 1 (a CON penalty cannot kill on creation), AC has no
+      floor. No code change was needed - the engine already handled negatives; the
+      `r121-*`/`r122-*` selftests lock it in (DEX 8 -> AC 11 in leather; CON 8 ->
+      MAXHP 8 at L1).
   - **R109 twelve body slots (`game.BODY_SLOTS`; the equipment framework):** two
     HELD items (weapon, shield) + the twelve Pathfinder body-slot TYPES (armor,
     belt, body, chest, eyes, feet, hands, head, headband, neck, **ring x2** =
@@ -829,7 +874,14 @@ menu main`.
     on any win window. It seeds `generator.totality(seed)` (a full Ubuntu `/` that
     CONTAINS the re-rooted delve at `~/entrance = /home/adventurer/entrance`),
     sets `session.totality`, keeps the player's gear (NG+), drops them at
-    `~/entrance`. The flag unseals the **cd-seal** (see `builtins.cd`: outside TM,
+    `~/entrance`. **R138: TM has NO effect on Spell Mastery either way** (user
+    2026-06-14) - it neither forces SM off nor on, it PRESERVES the live setting.
+    `enterTotality` captures `keepMastery = session.gated` and sets
+    `current.mastery = keepMastery` (it does NOT clear `gated`/`feats`/
+    `heightenings`), so SM rides across entry unchanged AND a TM death-reset
+    (`afterLoad` -> `gated = current.mastery`) keeps it the SAME - never
+    auto-enabling SM the player never turned on (the reported Sudozar-death bug).
+    The flag unseals the **cd-seal** (see `builtins.cd`: outside TM,
     `cd` to a real path above `/entrance` is refused) and makes the prompt + map
     HOME-aware (`util.tildeDisplay`, `hud.renderMap` show `/` as `/`, `~` =
     `/home/adventurer`). `current.totality`/`homeRoom`/`homeDir`/`rootpw` drive
@@ -1269,6 +1321,53 @@ menu main`.
   `questLogHtml()` renders `.bq-quest-item` rows (a completed quest/objective gets
   `.is-done` -> `text-decoration: line-through`). Because it derives, NOTHING new
   was added to `saveState`/`loadState`/`afterLoad`/`state.reset`.
+  - **R115 acquired quests (`session.quests`):** the derive-only rule above was
+    RELAXED with a real store layered ON TOP. `session.quests` holds serialisable
+    descriptors `{id, cat:'Side', size, name, note, reward:{xp?,gold?}, goal,
+    claimed}`. **Kept ENTIRELY game-side** (NO generator change), so every seeded
+    dungeon + adventure code stays byte-identical (the whole risk that pushed this
+    off `addQuest` generator hooks). The player STARTS with a couple of seeded
+    quests (`seedStartQuests`, called from `afterLoad` + `enterTotality`): home
+    mazes get "Amass 100 gold" + "Explore 8 rooms"; Totality gets "Find the sudo
+    charm" (visit `meta.sudoRoom`); realms/starter/boss-rush get none. They GATHER
+    more as they explore: `discoverQuestAt(path, ctx)` (called from `onEnter`,
+    before its floorOf early-return so it runs in TM too) offers a **scout** notice
+    in ~1/3 of side rooms - deterministic per `(seed, path)` via `questHash` (stable
+    across re-entry/Save-Load), capped at 4, only on NON-true-path rooms, aimed at a
+    real true-path room two floors deeper (`deeperScoutTarget`, never the amulet
+    floor so it doesn't dup Main). **Completion is DERIVED** from the goal vs. live
+    state by `questGoalDone(goal)` - goal types `gold` ($GOLD>=n) / `rooms`
+    (discovered count>=n) / `visit` (target discovered) / `carry` (target in $I);
+    `questDone(q)= claimed || goalDone`. The reward is **granted ONCE** by
+    `checkQuests(ctx)` (also from `onEnter`): it marks `claimed`, adds gold to env,
+    and awards XP via `NS.builtins.table['bq-xp']`. **`checkQuests` falls back to
+    `NS.state.session.env` + a no-op writer** when the ctx is partial (a programmatic
+    `onEnter` has no `.env`) - the under-prepared selftest calls `onEnter` with an
+    env-less ctx, so this guard is load-bearing. `session.quests` re-seeds per delve
+    (cleared in `state.reset`, re-seeded in afterLoad) and rides Save/Load
+    (`save.quests`); `buildTruePath()` is re-run after a load so scouts still
+    discover/complete. The quest engine is the ONLY change outside game.js/state.js
+    (plus the CSS chip + selftest).
+  - **R116 XP-worth:** every `questLog()` entry now carries a `reward {xp?, gold?}`,
+    rendered as a `.bq-quest-reward` chip (accent, dimmed when `.is-done`) to the
+    right of the name in `questLogHtml`, AND listed in the terminal `quest` output
+    (`printAcquiredQuests` - a Side-quests checklist with worth). Sources: acquired
+    quests carry their own reward; Deeds show the BASE XP from `DEED_REWARD`
+    (puzzle/relay 35, forge 30, trial 25; trap/win none - the real grant scales by
+    floor via `generator.scaleXp`, so the log shows the representative base); Fetch
+    shows the courier gold (`60+fetchCount*25`); Boss Rush its `1500+floors*200`;
+    Main-amulet, Assignment, and rewardless deeds show no chip. `questRewardText(r)`
+    formats "+N XP  +M gold".
+  - **R119 terminal `quest`:** the typed `quest` command prints the FULL `questLog()`
+    (every category - Main / Fetch / Assignment / Side / Deed - with `[x]`/`[ ]` done
+    state + the R116 reward worth + indented assignment objectives) via
+    `game.printQuestLog`, after the prose goal-hint lead, so the terminal view matches
+    the Quest Log modal (it used to list only the Side acquired quests). The Totality
+    branch reprints its briefing then the same full log.
+  - **Selftest harness:** `run()` is now wrapped in `runGuarded` so a mid-run throw
+    lands on `window.__selftestError` (with a stack) instead of a silent
+    `window.__selftest === null` timeout - probe that field when a run "captures no
+    result".
 - **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
   (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
   2026-06-10), an Inspirations section linking Bashcrawl

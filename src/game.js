@@ -331,13 +331,14 @@
   //   CON mod -> a one-time +2/point $MAXHP bump (healed to full)
   //   INT/WIS/CHA -> carried for the R107 saving throws (no combat effect yet).
   var STD_ARRAY = { STR: 15, DEX: 14, CON: 13, INT: 12, WIS: 11, CHA: 10 };   // a balanced heroic spread within 10-18
-  // Pathfinder 1e point-buy cost from a base of 10 (we never sell below 10).
-  var POINTBUY_COST = { 10: 0, 11: 1, 12: 2, 13: 3, 14: 5, 15: 7, 16: 10, 17: 13, 18: 17 };
-  var POINTBUY_BUDGET = 20;   // PF1e "high fantasy" budget
+  // R120: 5e-style point-buy from a FLOOR of 8 (every score starts at 8 and is
+  // bought up; 8 and 9 are real penalties). 27-point budget, scores 8..15.
+  var POINTBUY_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+  var POINTBUY_MIN = 8, POINTBUY_MAX = 15, POINTBUY_BUDGET = 27;
   function defaultAbilities() { return { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 }; }
-  function pointBuyCost(score) { return POINTBUY_COST[Math.max(10, Math.min(18, score | 0))] || 0; }
+  function pointBuyCost(score) { return POINTBUY_COST[Math.max(POINTBUY_MIN, Math.min(POINTBUY_MAX, score | 0))] || 0; }
   function pointBuySpent(ab) {
-    return NS.util.ABILITY_KEYS.reduce(function (s, k) { return s + pointBuyCost(parseInt(ab[k], 10) || 10); }, 0);
+    return NS.util.ABILITY_KEYS.reduce(function (s, k) { return s + pointBuyCost(parseInt(ab[k], 10) || POINTBUY_MIN); }, 0);
   }
   function rollAbilities() {                 // 4d6 drop lowest, rejected back into the 10-18 band
     var ab = {};
@@ -703,6 +704,10 @@
     trap: 'disarm a trap', relay: 'assemble the relay fragments',
     trial: 'beat a trial guardian', win: 'win any ending'
   };
+  // R116: the base XP a deed is worth (shown in the Quest Log). These are the
+  // BASE values the generated scripts pay; the real grant scales with the floor
+  // (generator.scaleXp), so the log shows the representative base, not a promise.
+  var DEED_REWARD = { puzzle: 35, forge: 30, relay: 35, trial: 25, trap: 0, win: 0 };
   function recordDeed(key) {
     if (!key) return;
     var d = NS.state.session.deeds || (NS.state.session.deeds = {});
@@ -979,6 +984,8 @@
     armStats();                          // R62/R70: baseline the stat/sound trackers
     startRespawn();                      // R89: (re)start the respawn engine for this delve
     plantCourier();                      // R103: a fetch-quest courier at the home entrance
+    buildTruePath();                     // R115: map the descent path (scout-quest targets)
+    seedStartQuests();                   // R115: the per-delve seeded quests (re-seeded on a death-reset too)
     // R102: a short per-theme entry cue on a FRESH load (clearScreen), not a death-reset.
     if (clearScreen && NS.theme && NS.theme.playThemeCue && NS.generator && NS.generator.THEMES) {
       var tk = (NS.generator.THEMES[current.theme || 0] || {}).key;
@@ -1237,12 +1244,13 @@
     var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
     var keepCls = current.cls || 'adventurer';
     var keepAbil = current.abilities || null;    // R106: NG+ keeps the ability build   // R57: NG+ keeps the class
+    var keepMastery = !!NS.state.session.gated;  // R138: TM has NO effect on Spell Mastery - preserve the player's live setting
     var gen = NS.generator.totality(seed, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
     NS.vfs.seed(gen.entries);
     clearAfflictions();                          // R58/R59: a clean crossing
     current = {
       random: false, totality: true, seed: seed, meta: gen.meta, code: null,
-      diffName: 'Totality', hp: 0, users: gen.meta.users || null, mastery: false,
+      diffName: 'Totality', hp: 0, users: gen.meta.users || null, mastery: keepMastery,
       homeRoom: gen.meta.homeRoom, homeDir: gen.meta.home, rootpw: gen.meta.rootpw,
       cls: keepCls, abilities: keepAbil, deathMode: 'classic'
     };
@@ -1256,11 +1264,19 @@
     var mh = parseInt(s.env.MAXHP, 10) || 10; s.env.HP = String(mh);   // full heal on crossing over
     s.hints = { used: 0, budget: 5, seen: {} }; s.dangerFloor = 0;   // R66/R55: fresh for TM
     s.assignment = null; s.deeds = {};                              // R64/R73: a fresh NG+ run
+    // R138: Totality has NO effect on Spell Mastery EITHER WAY - it does not force
+    // SM off (or on). It only PRESERVES the player's live setting: `gated`/`feats`/
+    // `heightenings` ride across untouched, and current.mastery mirrors `gated`, so
+    // a TM death-reset (`afterLoad` -> gated = current.mastery) keeps it the SAME -
+    // never auto-enabling SM the player did not turn on (the reported bug).
+    s.gated = keepMastery; s.env.MASTERY = keepMastery ? '1' : '';
     discovered = {};
     visit(gen.meta.homeRoom);
     NS.state.setCwd(gen.meta.homeRoom);      // drop at ~/entrance
     statsBegin();                            // R62: TM is a fresh run (keeps gear, new stats)
+    seedStartQuests();                       // R115: TM breadcrumb quests (find the sudo charm)
     updateCodeBox();
+    refreshLlAlias(); updateMasteryBadge();   // R138: reflect the PRESERVED SM state in the `ll` alias + the SM badge
     if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
     if (NS.terminal) NS.terminal.clear();
     bannerTotality(gen.meta, false);
@@ -1382,29 +1398,141 @@
   // category (Main / Side / Fetch / Assignment / Deed), a size (S/M/L), a done
   // flag (struck through in the UI), and assignment quests also carry objectives.
   var DEED_ORDER = ['puzzle', 'forge', 'trap', 'relay', 'trial', 'win'];
+
+  // ── R115: acquired quests ────────────────────────────────────────────────
+  // A real store (session.quests) layered ON TOP of the R113 derived list: the
+  // player starts with a couple of seeded quests and GATHERS more as they move
+  // (a notice discovered on entering a side room). Each is a serialisable
+  // descriptor {id, cat, size, name, note, reward:{xp,gold}, goal, claimed};
+  // completion is DERIVED from the goal vs. live state (so it rides Save/Load +
+  // the death-reset for free), and the reward is granted ONCE on completion.
+  // Goal types are all derivable from state - no event hooks needed:
+  //   gold  : $GOLD >= goal.n        rooms : discovered count >= goal.n
+  //   visit : goal.target discovered  carry : goal.target in $I
+  // The discoverable "scout" quests are computed at RUNTIME from current.meta
+  // (no generator change, so every seeded dungeon stays byte-identical) and aim
+  // at a real true-path room deeper down, so they complete as you descend.
+  var questTrueByFloor = {}, questMaxTrueFloor = 0;   // floor -> true-path room path (built per delve)
+  function buildTruePath() {
+    questTrueByFloor = {}; questMaxTrueFloor = 0;
+    var m = current.meta; if (!m || !m.amuletPath || !m.floorOf) return;
+    var segs = m.amuletPath.split('/').filter(Boolean), acc = '';
+    for (var i = 0; i < segs.length; i++) {
+      acc += '/' + segs[i];
+      var f = m.floorOf[acc];
+      if (f) { questTrueByFloor[f] = acc; if (f > questMaxTrueFloor) questMaxTrueFloor = f; }
+    }
+  }
+  function questHash(str) { var h = (current.seed >>> 0) ^ 0x9e3779b9; for (var i = 0; i < str.length; i++) h = (((h << 5) - h) + str.charCodeAt(i)) >>> 0; return h >>> 0; }
+  function questGoalDone(goal) {
+    if (!goal) return false;
+    var e = NS.state.session.env;
+    if (goal.type === 'gold') return (parseInt(e.GOLD, 10) || 0) >= (goal.n || 0);
+    if (goal.type === 'rooms') return discoveredList().length >= (goal.n || 0);
+    if (goal.type === 'visit') return !!discovered[goal.target];
+    if (goal.type === 'carry') return invList().indexOf(goal.target) >= 0;
+    return false;
+  }
+  function questDone(q) { return !!(q.claimed || questGoalDone(q.goal)); }
+  function acquiredQuests() { var q = NS.state.session.quests; return (q && q.length) ? q : []; }
+  // Re-seed the per-delve start quests. Called at the end of afterLoad (home
+  // mazes + a TM death-reset) and enterTotality. Random realms keep it light (no
+  // start quests - they are short side-trips); loadState restores from the save.
+  function seedStartQuests() {
+    var S = NS.state.session; S.quests = [];
+    if (current.totality && current.meta) {
+      if (current.meta.sudoRoom) S.quests.push({ id: 'tm-sudo', cat: 'Side', size: 'M',
+        name: 'Find the sudo charm to seize root', note: 'cat /etc/motd hints where it lies.',
+        reward: { xp: 40 }, goal: { type: 'visit', target: current.meta.sudoRoom }, claimed: false });
+      return;
+    }
+    if (!current.random || current.realm || !current.meta || !current.meta.floorOf) return;
+    S.quests.push({ id: 'start-gold', cat: 'Side', size: 'S', name: 'Amass 100 gold from the depths',
+      note: 'Loot, plunder, and sell your spoils.', reward: { xp: 30 }, goal: { type: 'gold', n: 100 }, claimed: false });
+    S.quests.push({ id: 'start-explore', cat: 'Side', size: 'S', name: 'Explore 8 rooms of the catacombs',
+      note: 'Wander the dark and map it.', reward: { xp: 25 }, goal: { type: 'rooms', n: 8 }, claimed: false });
+    buildTruePath();
+  }
+  // A deeper true-path room to scout (two floors down, never the amulet floor so
+  // it does not duplicate the Main goal). Returns null if there is nothing deeper.
+  function deeperScoutTarget(fromFloor) {
+    var want = Math.min(fromFloor + 2, questMaxTrueFloor - 1);
+    if (want <= fromFloor) return null;
+    return questTrueByFloor[want] || null;
+  }
+  // Discover a scout quest on entering a side room (deterministic per seed+room,
+  // so it is stable across re-entry and Save/Load). Home random mazes only.
+  function discoverQuestAt(path, ctx) {
+    if (!current.random || current.totality || current.realm) return;
+    var m = current.meta; if (!m || !m.floorOf || !m.floorOf[path]) return;
+    if (questTrueByFloor[m.floorOf[path]] === path) return;   // not on the descent itself
+    var S = NS.state.session, qid = 'scout-' + path;
+    var scouts = acquiredQuests().filter(function (q) { return q.id.indexOf('scout-') === 0; });
+    if (scouts.length >= 4) return;                            // cap the breadcrumbs
+    for (var i = 0; i < S.quests.length; i++) if (S.quests[i].id === qid) return;   // offered already
+    if ((questHash(path) % 100) >= 35) return;                // ~1 in 3 side rooms carries a notice
+    var target = deeperScoutTarget(m.floorOf[path]); if (!target) return;
+    var tName = target.split('/').pop();
+    var q = { id: qid, cat: 'Side', size: 'S', name: 'Scout the ' + tName + ' deeper down',
+      note: 'A scrawled notice names a room below.', reward: { xp: 20 }, goal: { type: 'visit', target: target }, claimed: false };
+    S.quests.push(q);
+    var w = (ctx && ctx.io) ? ctx.io.write : (NS.terminal ? NS.terminal.write : null);
+    if (w) w('\n\x1b[1;36mYou find a notice pinned to the wall.\x1b[0m  New quest: \x1b[1m' + q.name + '\x1b[0m   (' + cmd('quest') + ')\n');
+    if (NS.hud) NS.hud.render();
+  }
+  // Complete + reward any acquired quest whose goal is now met. Called from
+  // onEnter (which carries a real ctx), so XP/gold are awarded the moment you
+  // step into the next room after meeting the goal.
+  function checkQuests(ctx) {
+    var quests = acquiredQuests(); if (!quests.length) return;
+    // Fall back to the canonical session env / a no-op writer so a partial ctx
+    // (e.g. a programmatic onEnter) cannot break the award path. ctx.env in a
+    // real interactive cd IS the session env, so awards persist either way.
+    var env = (ctx && ctx.env) || NS.state.session.env;
+    var w = (ctx && ctx.io && ctx.io.write) ? ctx.io.write : (NS.terminal ? NS.terminal.write : function () {});
+    var awardCtx = { env: env, io: { write: w } };
+    var changed = false;
+    for (var i = 0; i < quests.length; i++) {
+      var q = quests[i];
+      if (q.claimed || !questGoalDone(q.goal)) continue;
+      q.claimed = true; changed = true;
+      var gold = (q.reward && q.reward.gold) || 0, xp = (q.reward && q.reward.xp) || 0;
+      if (gold) env.GOLD = String((parseInt(env.GOLD, 10) || 0) + gold);
+      w('\n\x1b[1;32mQuest complete:\x1b[0m \x1b[1m' + q.name + '\x1b[0m' +
+        (gold ? '   \x1b[1;33m+' + gold + ' gold\x1b[0m' : '') + '\n');
+      if (xp && NS.builtins && NS.builtins.table && NS.builtins.table['bq-xp']) NS.builtins.table['bq-xp'](awardCtx, [String(xp)]);
+    }
+    if (changed) { NS.state.emit(); if (NS.hud) NS.hud.render(); }
+  }
+
   function questLog() {
     var S = NS.state.session, out = [];
     var carried = invList();
     function has(n) { return carried.indexOf(n) >= 0; }
-    // 1) the core goal of THIS delve (the Main quest)
+    // 1) the core goal of THIS delve (the Main quest). R116: the Main reward is
+    //    the win itself (no flat XP) except the Boss Rush gauntlet, which pays out.
     if (current.totality) {
       out.push({ cat: 'Main', size: 'L', name: 'Claim the Sword of Root from /root', done: has('sword-of-root') });
     } else if (current.bossRush) {
-      out.push({ cat: 'Main', size: 'L', name: 'Defeat every realm champion in the gauntlet', done: false });
+      var floors = (current.meta && current.meta.floors) || 1;
+      out.push({ cat: 'Main', size: 'L', name: 'Defeat every realm champion in the gauntlet', done: false, reward: { xp: 1500 + floors * 200 } });
     } else {
       out.push({ cat: 'Main', size: 'L', name: 'Recover the Amulet of Bash and escape up the stairs',
         done: has('amulet'), note: has('amulet') ? 'amulet in hand - now climb to the stairs' : '' });
     }
     // 2) R103 courier fetch-quest (Side errand). Active one + a tally of delivered.
+    //    R116: the courier pays escalating GOLD, not XP.
     if (S.fetchQuest) {
       var ready = has(S.fetchQuest.relic);
       out.push({ cat: 'Fetch', size: 'M', name: 'Courier: bring the ' + S.fetchQuest.relic + ' home from ' + S.fetchQuest.realm,
-        done: false, note: ready ? 'relic in your pack - run ./courier at the entrance to deliver' : 'ssh adventurer@' + S.fetchQuest.realm });
+        done: false, reward: { gold: 60 + (S.fetchCount || 0) * 25 },
+        note: ready ? 'relic in your pack - run ./courier at the entrance to deliver' : 'ssh adventurer@' + S.fetchQuest.realm });
     }
     if (S.fetchCount) {
       out.push({ cat: 'Fetch', size: 'S', name: 'Courier contracts delivered: ' + S.fetchCount, done: true });
     }
     // 3) R64/R114 the assignment, modelled as a custom quest with objectives
+    //    (a grading artifact - no XP/gold reward).
     var rep = assignmentReport();
     if (rep) {
       out.push({ cat: 'Assignment', size: rep.total <= 2 ? 'S' : (rep.total <= 5 ? 'M' : 'L'),
@@ -1412,12 +1540,28 @@
         note: rep.done + ' / ' + rep.total + ' objectives',
         objectives: rep.items.map(function (i) { return { name: i.label || i.cmd, done: i.ok }; }) });
     }
-    // 4) R73 deeds - optional side accomplishments for this delve
+    // 4) R115 acquired quests (seeded start quests + discovered scouts). These
+    //    carry their OWN reward (granted once on completion by checkQuests).
+    acquiredQuests().forEach(function (q) {
+      out.push({ cat: q.cat || 'Side', size: q.size || 'S', name: q.name, done: questDone(q),
+        note: q.note || '', reward: q.reward });
+    });
+    // 5) R73 deeds - optional side accomplishments for this delve. R116: each
+    //    deed carries the base XP its task pays (the real grant scales by floor).
     var deeds = S.deeds || {};
     DEED_ORDER.forEach(function (k) {
-      out.push({ cat: 'Deed', size: 'S', name: (DEED_LABELS[k] || k).replace(/^./, function (c) { return c.toUpperCase(); }), done: !!deeds[k] });
+      out.push({ cat: 'Deed', size: 'S', name: (DEED_LABELS[k] || k).replace(/^./, function (c) { return c.toUpperCase(); }),
+        done: !!deeds[k], reward: DEED_REWARD[k] ? { xp: DEED_REWARD[k] } : null });
     });
     return out;
+  }
+  // R116: format a quest's reward as a compact chip ("+40 XP", "+30 gold").
+  function questRewardText(r) {
+    if (!r) return '';
+    var parts = [];
+    if (r.xp) parts.push('+' + r.xp + ' XP');
+    if (r.gold) parts.push('+' + r.gold + ' gold');
+    return parts.join('  ');
   }
   function questLogHtml() {
     var esc = NS.util.escapeHtml, quests = questLog();
@@ -1430,13 +1574,16 @@
           return '<li class="' + (o.done ? 'is-done' : '') + '">' + esc(o.name) + '</li>';
         }).join('') + '</ul>';
       }
+      var rwd = questRewardText(q.reward);   // R116: what the quest is worth
       return '<div class="bq-quest-item' + (q.done ? ' is-done' : '') + '">' +
         '<span class="bq-quest-cat ' + catClass(q.cat) + '">' + esc(q.cat) + '</span>' +
         '<span class="bq-quest-size" title="effort">' + esc(q.size) + '</span>' +
         '<span class="bq-quest-name">' + esc(q.name) +
           (q.custom ? ' <span class="bq-quest-tag">custom</span>' : '') +
           (q.note ? '<small class="bq-quest-note">' + esc(q.note) + '</small>' : '') +
-        '</span>' + objs + '</div>';
+        '</span>' +
+        (rwd ? '<span class="bq-quest-reward" title="reward">' + esc(rwd) + '</span>' : '') +
+        objs + '</div>';
     }).join('');
     return '<div class="bq-quests">' +
       '<p class="bq-quests-lead">Quests for this delve. ' + active + ' open; completed ones are struck through.</p>' +
@@ -1454,6 +1601,7 @@
       } else {
         tmBriefing(function (l) { ctx.io.write(l + '\n'); });
       }
+      printQuestLog(ctx);                                       // R119: the full quest log (Main + TM breadcrumbs)
       return 0;
     }
     var line;
@@ -1469,7 +1617,24 @@
       else line = 'Descend through the catacombs, best the guardians, and uncover the way out.';
     }
     ctx.io.write('\x1b[1m-- Quest --\x1b[0m\n  ' + line + '\n');
+    printQuestLog(ctx);                                         // R119: the FULL quest log (primary + side) with worth
     return 0;
+  }
+  // R119: print the FULL quest log (every category - Main / Fetch / Assignment /
+  // Side / Deed) with its done state + R116 reward worth, so the typed `quest`
+  // view matches the Quest Log modal (not just the side quests).
+  function printQuestLog(ctx) {
+    var qs = questLog(); if (!qs.length) return;
+    ctx.io.write('\x1b[2m  Quests:\x1b[0m\n');
+    qs.forEach(function (q) {
+      var rwd = questRewardText(q.reward);
+      ctx.io.write('   ' + (q.done ? '\x1b[2m[x] ' : '\x1b[1;36m[ ] ') +
+        '\x1b[2m(' + q.cat + ')\x1b[0m ' + (q.done ? '\x1b[2m' : '\x1b[0m') + q.name + '\x1b[0m' +
+        (rwd ? '   \x1b[1;33m' + rwd + '\x1b[0m' : '') + '\n');
+      if (q.objectives) q.objectives.forEach(function (o) {
+        ctx.io.write('       ' + (o.done ? '\x1b[2m[x] ' : '\x1b[0;36m[ ] ') + o.name + '\x1b[0m\n');
+      });
+    });
   }
   // R32: the bestiary as terminal text (the menu opens the same data as a window)
   function bestiaryList() {
@@ -1556,6 +1721,7 @@
       mutators: current.mutators || {},                                                      // R100: ascension mutators ride the save
       assignment: s.assignment || null,                                                      // R64
       deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
+      quests: s.quests || [],                                                                // R115: acquired quests ride the save
       slots: s.slots || {},                                                                  // R109: worn body slots ride the save
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
@@ -1622,6 +1788,7 @@
       s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
       s.assignment = save.assignment || null;                         // R64: the assignment rides the save
       s.deeds = save.deeds || {};                                     // R73: deeds ride the save
+      s.quests = save.quests || [];                                   // R115: acquired quests ride the save
       s.slots = save.slots || freshSlots();                           // R109: worn body slots ride the save
       s.blackMarketBought = save.blackMarketBought || {};             // R111: black-market purchases ride the save
       s.mutators = save.mutators || {};                               // R100: active mutators ride the save
@@ -1640,6 +1807,7 @@
       // 3) Restore the discovered-rooms minimap.
       discovered = {};
       (save.discovered && save.discovered.length ? save.discovered : [NS.state.ENTRANCE]).forEach(function (p) { discovered[p] = true; });
+      buildTruePath();                // R115: re-map the descent so loaded scouts still discover/complete
 
       statsBegin({ loaded: true });   // R62: a loaded run earns the Save-scummer badge
 
@@ -1669,6 +1837,8 @@
   // print a NON-blocking caution - once per deepening band, never a block.
   function onEnter(path, ctx) {
     checkTrap(path, ctx);                                    // R59: arm this room's trap first
+    discoverQuestAt(path, ctx);                              // R115: a side room may carry a quest notice
+    checkQuests(ctx);                                        // R115: complete + reward any quest now satisfied
     var m = current.meta;
     if (!m || !m.floorOf || !m.floorRec) return;            // TM / starter: no bands
     var f = m.floorOf[path]; if (!f) return;                 // sub-rooms (vault/rift/...) skip
@@ -1786,7 +1956,7 @@
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
     classUnlocked: classUnlocked,                                                   // R78: gated on a trophy
     // R106: D20 ability scores (exported for the New Quest character-creation UI + tests)
-    STD_ARRAY: STD_ARRAY, POINTBUY_BUDGET: POINTBUY_BUDGET, pointBuyCost: pointBuyCost, pointBuySpent: pointBuySpent,
+    STD_ARRAY: STD_ARRAY, POINTBUY_BUDGET: POINTBUY_BUDGET, POINTBUY_MIN: POINTBUY_MIN, POINTBUY_MAX: POINTBUY_MAX, pointBuyCost: pointBuyCost, pointBuySpent: pointBuySpent,
     defaultAbilities: defaultAbilities, rollAbilities: rollAbilities, applyAbilities: applyAbilities,
     abilities: function () { var e = NS.state.session.env; var o = {}; NS.util.ABILITY_KEYS.forEach(function (k) { o[k] = parseInt(e[k], 10) || 10; }); return o; },
     // R109: the twelve body slots (exported for the HUD, status, bq-slot + tests)
@@ -1807,7 +1977,8 @@
     castScroll: castScroll,                                                          // R58
     startAssignment: startAssignment, assignmentReport: assignmentReport,            // R64
     recordDeed: recordDeed,                                                          // R73: feat/puzzle deeds
-    questLog: questLog, questLogHtml: questLogHtml                                   // R113/R114: the quest log (derived)
+    questLog: questLog, questLogHtml: questLogHtml,                                  // R113/R114: the quest log (derived + R115 acquired)
+    checkQuests: checkQuests, questGoalDone: questGoalDone, seedStartQuests: seedStartQuests   // R115: acquired-quest engine (also drives the self-test)
   };
 
   // R62/R70: one state listener drives damage-tracking + sound triggers.

@@ -408,8 +408,23 @@
   }
   // hidden hook: content (a tome, a spellstone, a teacher) teaches a spell
   function learnB(ctx, args) {
-    var name = args[0]; if (!name) return 1;
+    if (!args.length) return 1;
     var sp = NS.state.session.spells || (NS.state.session.spells = {});
+    // R127: with MULTIPLE candidates (a spellstone passes its whole pool) learn the
+    // FIRST one not already known and NAME it, so a stone never silently teaches a
+    // spell the player's class already knows (the old single-pick could no-op).
+    if (args.length > 1) {
+      for (var i = 0; i < args.length; i++) {
+        if (!sp[args[i]]) {
+          sp[args[i]] = true; NS.state.emit();
+          ctx.io.write('You learn the  ' + hi(args[i]) + '  spell! ( ' + hi('spells') + '  to see your book.)\n');
+          return 0;
+        }
+      }
+      ctx.io.write('The lesson was one you had already mastered; the knowledge only settles deeper.\n');
+      return 0;
+    }
+    var name = args[0];
     if (sp[name]) return 0;
     sp[name] = true; NS.state.emit();
     ctx.io.write('You commit the  ' + hi(name) + '  spell to memory. ( ' + hi('spells') + '  to see your book.)\n');
@@ -590,21 +605,22 @@
     var name = (args || []).join('-');   // tolerate "equip short bow" AND "equip short-bow"
     if (!name) { ctx.io.write('Equip what? Name a weapon, armor, or shield from your pack ( \x1b[1;33mstatus\x1b[0m lists them ).\n'); return 0; }
     if (!NS.state.hasItem(name)) { ctx.io.write('You are not carrying a ' + name + '. ( \x1b[1;33mstatus\x1b[0m shows your pack.)\n'); return 1; }
-    if (SPECIAL_GEAR[name]) return equipB(ctx, SPECIAL_GEAR[name]);
+    var base = NS.util.baseItem(name);   // R132: a stacked copy (mace.1) equips by its BASE stats (mace)
+    if (SPECIAL_GEAR[base]) return equipB(ctx, SPECIAL_GEAR[base]);
     var G = NS.generator || {};
-    function look(tabs) { for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return a[i]; } return null; }
+    function look(tabs) { for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === base) return a[i]; } return null; }
     var w = look([G.WEAPONS, G.TM_WEAPONS]); if (w) return equipB(ctx, ['weapon', w.n, w.d, w.s, w.b, w.h]);
     var a = look([G.ARMORS, G.TM_ARMORS]); if (a) return equipB(ctx, ['armor', a.n, a.ac]);
     var s = look([G.SHIELDS, G.TM_SHIELDS]); if (s) return equipB(ctx, ['shield', s.n, s.ac]);
     // R110: a magic body-slot item -> wear it in its slot. A ring fills the first
     // free ring slot (else replaces ring1); other slots replace what is there.
-    var mi = magicItem(name);
+    var mi = magicItem(base);
     if (mi) {
       var key = mi.slot;
       if (key === 'ring') key = (NS.state.session.slots && !NS.state.session.slots.ring1) ? 'ring1' : ((NS.state.session.slots && !NS.state.session.slots.ring2) ? 'ring2' : 'ring1');
-      slotB(ctx, [key, name]);
+      slotB(ctx, [key, base]);   // R132: the slot holds the BASE name so its stats resolve
       var desc = (NS.generator && NS.generator.magicDesc) ? NS.generator.magicDesc(mi) : '';
-      ctx.io.write('You don the ' + name.replace(/-/g, ' ') + '.' + (desc ? '  (' + desc + ')' : '') + '  AC is now ' + ctx.env.AC + '.\n');
+      ctx.io.write('You don the ' + base.replace(/-/g, ' ') + '.' + (desc ? '  (' + desc + ')' : '') + '  AC is now ' + ctx.env.AC + '.\n');
       return 0;
     }
     ctx.io.write('The ' + name + ' is not something you can equip.\n');
@@ -627,10 +643,10 @@
   // same for everyone). Defaults to 1x for the starter / Totality / unknown.
   function econ() { return (NS.game && NS.game.econ && NS.game.econ()) || { buy: 1, sell: 1 }; }
   function sellValue(item) {
-    var base;
-    if (GEM_VALUE[item] != null) base = GEM_VALUE[item];          // gems vary
-    else if (/-potion$|flask/.test(item)) base = 8;               // potions + the healing flask
-    else { var gp = gearGp(item); base = (gp != null) ? Math.max(1, Math.floor(gp / 2)) : 5; }   // gear: half retail; else misc
+    var it = NS.util.baseItem(item), base;   // R132: a stacked copy (ruby.1) sells at its base value
+    if (GEM_VALUE[it] != null) base = GEM_VALUE[it];             // gems vary
+    else if (/-potion$|flask/.test(it)) base = 8;               // potions + the healing flask
+    else { var gp = gearGp(it); base = (gp != null) ? Math.max(1, Math.floor(gp / 2)) : 5; }   // gear: half retail; else misc
     return Math.max(1, Math.round(base * econ().sell));           // R92: easier presets pay more on sell-back
   }
   // Shop table formatting (shared by the rotating gear AND the baked fixed
@@ -814,13 +830,15 @@
   // remove an item from the pack and credit `price` gold.
   function doSell(ctx, item, price) {
     // R110: if the item is worn in a body slot, take it off first (reverse its
-    // bonuses + free the slot) so a sold ring stops granting AC.
+    // bonuses + free the slot) so a sold ring stops granting AC. R132: the slot +
+    // potion maps are keyed by the BASE name, while $I removes the LITERAL copy.
+    var base = NS.util.baseItem(item);
     var slots = NS.state.session.slots || {};
-    for (var sk in slots) { if (slots[sk] === item) { slotB(ctx, ['clear', sk]); } }
+    for (var sk in slots) { if (slots[sk] === base) { slotB(ctx, ['clear', sk]); } }
     ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
     ctx.env.GOLD = String((parseInt(ctx.env.GOLD, 10) || 0) + price);
-    if (NS.state.session.potions) delete NS.state.session.potions[item];
-    ctx.io.write('Sold ' + titleCase(item) + ' for ' + price + ' gp.  (' + ctx.env.GOLD + ' gp.)\n');
+    if (NS.state.session.potions) delete NS.state.session.potions[base];
+    ctx.io.write('Sold ' + titleCase(base) + ' for ' + price + ' gp.  (' + ctx.env.GOLD + ' gp.)\n');
     NS.state.emit();
   }
   // hidden hook: sell a NAMED pack item for the precise value (gems/gear/potions).
@@ -897,10 +915,11 @@
     var item = args[0];
     if (!item) { ctx.io.write('Drink what? (try  drink <colour>-potion )\n'); return 0; }
     if (!NS.state.hasItem(item)) { ctx.io.write('You carry no ' + item + '.\n'); return 0; }
-    var fx = (NS.state.session.potions || {})[item];
-    if (!fx) { ctx.io.write('The ' + item.replace(/-/g, ' ') + ' is not something you can drink.\n'); return 0; }
+    var pbase = NS.util.baseItem(item);   // R132: a stacked copy drinks the base potion's effect
+    var fx = (NS.state.session.potions || {})[pbase];
+    if (!fx) { ctx.io.write('The ' + pbase.replace(/-/g, ' ') + ' is not something you can drink.\n'); return 0; }
     ctx.env.I = NS.state.inventory().filter(function (x) { return x !== item; }).join(',');
-    delete NS.state.session.potions[item];
+    if (NS.state.inventory().indexOf(pbase) < 0 && !NS.state.inventory().some(function (x) { return NS.util.baseItem(x) === pbase; })) delete NS.state.session.potions[pbase];
     if (fx.msg) ctx.io.write(fx.msg + '\n');
     if (fx.hp) {
       var nhp = (parseInt(ctx.env.HP, 10) || 0) + fx.hp;

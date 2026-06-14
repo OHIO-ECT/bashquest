@@ -1442,6 +1442,51 @@
     var lsObj = qAsg2.objectives.filter(function (o) { return o.name === 'ls'; })[0];
     check('r114-objective-strikes', !!lsObj && lsObj.done === true && qAsg2.done === false);
     check('r114-html', /bq-quest-cat-assignment/.test(NS.game.questLogHtml()) && /bq-quest-objs/.test(NS.game.questLogHtml()) && /Lab Q/.test(NS.game.questLogHtml()));
+
+    // ── R115: acquired quests (store + discovery + completion) + R116: XP worth ──
+    NS.game.newRandom({ seed: 123, preset: 'normal' }); await delay(20);
+    var sq = S.session.quests || [];
+    check('r115-seeded', sq.length >= 2 && sq.some(function (q) { return q.id === 'start-gold'; }) && sq.some(function (q) { return q.id === 'start-explore'; }));
+    // the seeded quests merge into the quest log as Side quests carrying a reward
+    var qSide = NS.game.questLog().filter(function (q) { return q.cat === 'Side' && /Amass 100 gold/.test(q.name); })[0];
+    check('r115-in-log', !!qSide && qSide.done === false && !!qSide.reward && qSide.reward.xp === 30);
+    // completion is DERIVED from the goal vs. live state
+    check('r115-goal-gold', NS.game.questGoalDone({ type: 'gold', n: 100 }) === false && (function () { S.session.env.GOLD = '150'; return NS.game.questGoalDone({ type: 'gold', n: 100 }); })() === true);
+    check('r115-goal-visit', NS.game.questGoalDone({ type: 'visit', target: NS.state.ENTRANCE }) === true && NS.game.questGoalDone({ type: 'visit', target: '/entrance/nowhere-xyz' }) === false);
+    // completing a quest claims it once and awards its worth (XP)
+    var xp115 = parseInt(S.session.env.XP, 10) || 0;
+    var qctx = { interactive: true, env: S.session.env, io: { write: function () {} } };
+    NS.game.checkQuests(qctx);
+    var goldQ = (S.session.quests || []).filter(function (q) { return q.id === 'start-gold'; })[0];
+    check('r115-complete-awards', !!goldQ && goldQ.claimed === true && (parseInt(S.session.env.XP, 10) || 0) >= xp115 + 30 &&
+      NS.game.questLog().filter(function (q) { return /Amass 100 gold/.test(q.name); })[0].done === true);
+    var xp115b = parseInt(S.session.env.XP, 10) || 0;
+    NS.game.checkQuests(qctx);                                                     // a second pass must NOT re-award
+    check('r115-claim-once', (parseInt(S.session.env.XP, 10) || 0) === xp115b);
+    // scout quests are DISCOVERED on entering side rooms (gathered as you explore)
+    var lvN = NS.share.level('normal');
+    var g123 = NS.generator.generate(123, { seed: 123, preset: 'normal', depth: lvN.depth, dmgScale: lvN.dmgScale, hp: lvN.hp, encScale: lvN.encScale, lootScale: lvN.lootScale, branch: lvN.branch });
+    var foundScout = false, rms = Object.keys(g123.meta.floorOf);
+    for (var ri = 0; ri < rms.length && !foundScout; ri++) {
+      NS.game.onEnter(rms[ri], qctx);
+      foundScout = (S.session.quests || []).some(function (q) { return q.id.indexOf('scout-') === 0; });
+    }
+    check('r115-discovers', foundScout);
+    // acquired quests ride Save/Load
+    var qsave = await NS.game.saveState();
+    NS.game.newRandom({ seed: 9, preset: 'normal' }); await delay(20);
+    var qload = await NS.game.loadState(qsave); await delay(20);
+    check('r115-saveload', !!(qload && qload.ok) && (S.session.quests || []).some(function (q) { return q.id === 'start-gold' && q.claimed === true; }));
+    // R116: the quest log shows what a quest is worth - deed XP base + a reward chip
+    var qlR = NS.game.questLog();
+    var qPz = qlR.filter(function (q) { return q.cat === 'Deed' && /puzzle/i.test(q.name); })[0];
+    check('r116-deed-reward', !!qPz && !!qPz.reward && qPz.reward.xp === 35);
+    var qhtml = NS.game.questLogHtml();
+    check('r116-html-chip', /bq-quest-reward/.test(qhtml) && /\+30 XP/.test(qhtml) && /\+35 XP/.test(qhtml));
+    // R119: the terminal `quest` command lists the PRIMARY quests too (full log)
+    var qOut = await seg('quest');
+    check('r119-quest-full', /\(Main\)/.test(qOut) && /\(Side\)/.test(qOut) && /\(Deed\)/.test(qOut) && /\+35 XP/.test(qOut) && /Amulet of Bash/.test(qOut));
+
     NS.game.newRandom({ seed: 35, preset: 'normal' }); await delay(20);           // clear the assignment for later tests
 
     // Death rules: MERCIFUL is the default (keeps the pack); hardcore rolls a
@@ -1947,8 +1992,10 @@
     await T.submit('export I=ruby');
     V.writeFile(aroom + '/agate', '#!/bin/bash\necho "You find a glittering ruby and pocket it."\nexport I="ruby,$I"\nrm -f "$0"\n', { exec: true });
     var dupOut = await seg('./agate');
-    var rubies = String(S.session.env.I || '').split(',').filter(function (x) { return x === 'ruby'; }).length;
-    check('dup-pickup-stacks', /pocket it/.test(dupOut) && !/Nothing of worth/.test(dupOut) && rubies === 2);
+    var dupInv = String(S.session.env.I || '').split(',');
+    var rubies = dupInv.filter(function (x) { return NS.util.baseItem(x) === 'ruby'; }).length;   // R132: stacked as ruby + ruby.1
+    check('dup-pickup-stacks', /pocket it/.test(dupOut) && !/Nothing of worth/.test(dupOut) && rubies === 2 &&
+      dupInv.indexOf('ruby') >= 0 && dupInv.indexOf('ruby.1') >= 0);
 
     // player-facing `equip`/`wield`/`wear`: swap to gear you ALREADY carry
     NS.game.newRandom({ seed: 7, preset: 'normal' }); await delay(20);
@@ -1992,9 +2039,10 @@
     // the modifier helper: floor((score-10)/2)
     check('r106-mod-helper', NS.util.abilityMod(10) === 0 && NS.util.abilityMod(18) === 4 &&
       NS.util.abilityMod(14) === 2 && NS.util.abilityMod(8) === -1);
-    // point-buy: PF1e cost table + the Standard Array fits the 20-point budget
-    check('r106-pointbuy', NS.game.pointBuyCost(18) === 17 && NS.game.pointBuyCost(10) === 0 &&
-      NS.game.pointBuySpent(NS.game.STD_ARRAY) === 18 && NS.game.POINTBUY_BUDGET === 20);
+    // R120: 5e-style point-buy - every score starts at 8 (floor), 27-point budget
+    check('r106-pointbuy', NS.game.pointBuyCost(8) === 0 && NS.game.pointBuyCost(15) === 9 &&
+      NS.game.pointBuyCost(10) === 2 && NS.game.pointBuyCost(18) === 9 && NS.game.POINTBUY_BUDGET === 27 &&
+      NS.game.POINTBUY_MIN === 8 && NS.game.POINTBUY_MAX === 15);
     // a random roll stays inside the heroic 10-18 band
     var rollOk = true; for (var rr = 0; rr < 40; rr++) { var ra = NS.game.rollAbilities(); NS.util.ABILITY_KEYS.forEach(function (k) { if (ra[k] < 10 || ra[k] > 18) rollOk = false; }); }
     check('r106-roll-band', rollOk);
@@ -2026,6 +2074,94 @@
     // About box carries the OGL/ORC + d20pfsrd licence notice
     var aboutTxt = NS.menu.aboutHtml();
     check('r106-about-ogl', /Open Game License/.test(aboutTxt) && /ORC License/.test(aboutTxt) && /d20pfsrd/.test(aboutTxt));
+
+    // R120: a point-buy spread starting at 8 - all-8 costs nothing, and a 5e-style
+    // 27-point spread (15/14/13/12/10/8) spends exactly the budget.
+    check('r120-floor8', NS.game.pointBuySpent({ STR: 8, DEX: 8, CON: 8, INT: 8, WIS: 8, CHA: 8 }) === 0 &&
+      NS.game.pointBuySpent({ STR: 15, DEX: 14, CON: 13, INT: 12, WIS: 10, CHA: 8 }) === 27);
+    // R121: a DEX PENALTY (score < 10) LOWERS AC (not clamped at +0), on the fresh
+    // build AND through a recomputeAC (equip). R122: a CON penalty LOWERS MAXHP.
+    NS.game.newRandom({ seed: 21, preset: 'normal', abilities: { STR: 10, DEX: 8, CON: 8, INT: 10, WIS: 10, CHA: 10 } }); await delay(20);
+    var ePen = S.session.env;
+    check('r121-dex-penalty', ePen.DEX === '8' && (parseInt(ePen.AC, 10) || 0) === 11);            // 10 + leather 2 + DEX -1
+    NS.builtins.recomputeAC(ePen);
+    check('r121-dex-penalty-recompute', (parseInt(ePen.AC, 10) || 0) === 11);                       // recompute keeps the -1
+    check('r122-con-penalty', (parseInt(ePen.MAXHP, 10) || 0) === 8 && ePen.HP === '8');            // 10 + CON -1 *2 = 8
+    // a CON BONUS still raises MAXHP (symmetry)
+    NS.game.newRandom({ seed: 21, preset: 'normal', abilities: { STR: 10, DEX: 10, CON: 14, INT: 10, WIS: 10, CHA: 10 } }); await delay(20);
+    check('r122-con-bonus', (parseInt(S.session.env.MAXHP, 10) || 0) === 14);                        // 10 + CON +2 *2
+
+    // ── R126: pickup never heals; status HP reads env.HP (not MAXHP) ───────
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);
+    S.session.env.MAXHP = '38'; S.session.env.HP = '24'; S.emit();
+    await T.submit('bq-take ruby-potion 8 0 "a test draught"');                  // TAKE stows the effect, must NOT heal
+    check('r126-take-no-heal', S.session.env.HP === '24' && S.session.env.MAXHP === '38' && S.hasItem('ruby-potion'));
+    check('r126-status-hp', /HP:\s*24 \/ 38/.test((await seg('status')).replace(/\x1b\[[0-9;]*m/g, '')));   // status shows live HP, never auto-full
+
+    // ── R127: a spellstone teaches (and names) a spell you do NOT already know ─
+    S.session.spells = { grep: true };
+    var learn1 = (await seg('bq-learn grep find sed')).replace(/\x1b\[[0-9;]*m/g, '');
+    check('r127-learn-first-unknown', S.session.spells.find === true && !S.session.spells.sed && /\bfind\b/.test(learn1) && /learn/i.test(learn1));
+    S.session.spells = { grep: true, find: true, sed: true };
+    check('r127-learn-all-known', /already mastered/.test((await seg('bq-learn grep find sed')).replace(/\x1b\[[0-9;]*m/g, '')));
+    var stone = null;                                                            // the generated spellstone hands bq-learn the WHOLE pool
+    for (var ssd = 1; ssd <= 40 && !stone; ssd++) { stone = NS.generator.generate(ssd, { depth: 9, branch: 0.6 }).entries.filter(function (en) { return /\/spellstone$/.test(en.path); })[0]; }
+    check('r127-spellstone-pool', !!stone && ((stone.content.match(/bq-learn ([^\n]+)/) || ['', ''])[1].trim().split(/\s+/).length >= 5));
+
+    // ── R132: stacked duplicates get unique names; one glows; equip/sell by copy ─
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);
+    S.session.env.I = 'mace,mace'; S.session.env.WEAPON = 'mace';
+    NS.state.dedupeInventory();
+    check('r132-dedupe', S.session.env.I === 'mace,mace.1');
+    NS.state.dedupeInventory();
+    check('r132-dedupe-idempotent', S.session.env.I === 'mace,mace.1');           // re-running does not double-suffix
+    NS.hud.render();
+    check('r132-one-glow', document.querySelectorAll('#bq-inv .bq-chip-equipped').length === 1);
+    S.session.env.I = 'spear,spear.1'; S.session.env.WEAPON = '';                 // equip a .1 copy -> base stats
+    await T.submit('equip spear.1');
+    check('r132-equip-copy', S.session.env.WEAPON === 'spear');
+    S.session.env.I = 'ruby,ruby.1';                                              // sell a .1 copy -> leaves the base
+    var sell132 = (await seg('bq-sell ruby.1')).replace(/\x1b\[[0-9;]*m/g, '');
+    check('r132-sell-copy', S.session.env.I === 'ruby' && /Sold Ruby/.test(sell132));
+
+    // ── R134: tilde (~) expansion in command ARGUMENTS -> $HOME ────────────
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);            // base game: HOME = /entrance
+    check('r134-echo-tilde', (await seg('echo ~')).indexOf('/entrance') >= 0);
+    check('r134-echo-tilde-path', (await seg('echo ~/scroll.txt')).indexOf('/entrance/scroll.txt') >= 0);
+    var qlit = await seg("echo '~/x'");                                            // quoted -> literal, no expansion
+    check('r134-quoted-literal', /~\/x/.test(qlit) && qlit.indexOf('/entrance/x') < 0);   // the EXPANDED form must be absent (prompt shows ~/entrance, so don't match bare /entrance)
+    check('r134-midword-literal', /a~b/.test(await seg('echo a~b')));              // mid-word ~ stays literal
+    NS.game.enterTotality(); await delay(30);                                      // TM: HOME = /home/adventurer, cd-seal lifted
+    check('r134-echo-tilde-tm', (await seg('echo ~')).indexOf('/home/adventurer') >= 0);
+    await T.submit('cd ~');                                                        // cd ~ returns to HOME
+    check('r134-cd-tilde-tm', S.session.cwd === '/home/adventurer');
+    var sc134 = (await seg('cat ~/scroll.txt')).replace(/\x1b\[[0-9;]*m/g, '');    // the briefing's `cat ~/scroll.txt` now works
+    check('r134-cat-tilde-tm', /TOTALITY MODE/.test(sc134));
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);            // reset out of TM for later tests
+
+    // ── R137: the Sudozar (+ pit-boss) status line shows the FOE's AC + Atk ──
+    var tm137 = NS.generator.totality(12345, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
+    var sudo137 = tm137.entries.filter(function (e) { return /Lord of Permissions/.test(e.content || '') && /fight\(\)/.test(e.content || ''); })[0];
+    check('r137-sudozar-ac', !!sudo137 && /AC 20  Atk \+9  Rage/.test(sudo137.content));   // the FOE status line now carries AC + Atk
+    var boss137 = NS.generator.generate(42, { depth: 9, branch: 0.5 }).entries.filter(function (e) { return /pit boss/.test(e.content || '') && /Kernel Panic/.test(e.content || ''); })[0];
+    check('r137-pitboss-ac', !!boss137 && /AC 17  Atk \+\d  Rage/.test(boss137.content));
+
+    // ── R138: Totality has NO effect on Spell Mastery either way - it PRESERVES
+    //    the player's setting through entry AND a death-respawn (the reported bug
+    //    was a Sudozar death auto-enabling SM the player never turned on).
+    // (a) SM OFF stays off across TM entry + a TM death-reset (the bug case):
+    NS.game.newRandom({ seed: 5, preset: 'normal', mastery: false }); await delay(20);
+    check('r138-sm-off-base', S.session.gated === false);
+    NS.game.enterTotality(); await delay(30);
+    check('r138-tm-keeps-off', S.session.totality === true && S.session.gated === false && S.session.env.MASTERY === '');
+    NS.game.reset('died to Sudozar', true); await delay(20);                                  // the death-respawn must NOT auto-enable SM
+    check('r138-death-keeps-off', S.session.gated === false && S.session.env.MASTERY === '');
+    // (b) SM ON likewise rides through unchanged (TM does not force it off):
+    NS.game.newRandom({ seed: 5, preset: 'normal', mastery: true }); await delay(20);
+    check('r138-sm-on-base', S.session.gated === true && S.session.env.MASTERY === '1');
+    NS.game.enterTotality(); await delay(30);
+    check('r138-tm-keeps-on', S.session.gated === true && S.session.env.MASTERY === '1' && S.session.totality === true);
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);                        // reset out of TM for later tests
 
     // ── R109: twelve Pathfinder body slots (the equipment framework) ───────
     NS.game.newRandom({ seed: 31, preset: 'normal' }); await delay(20);
@@ -2362,6 +2498,7 @@
     window.__selftest = { pass: pass, log: log, note: note };
   }
 
-  if (document.readyState === 'complete') run();
-  else window.addEventListener('load', run);
+  function runGuarded() { run().catch(function (e) { window.__selftestError = String(e && e.stack || e); }); }
+  if (document.readyState === 'complete') runGuarded();
+  else window.addEventListener('load', runGuarded);
 })();

@@ -674,37 +674,40 @@
 
   // ── R106: D20 ability-score character creation ───────────────────────────
   // Three methods: a balanced Standard Array (default), interactive Point Buy
-  // (PF1e costs, a 20-point budget), or a Random Roll (4d6-drop-low at Begin).
-  // The point-buy grid starts at all-10 and is revealed only when "Point Buy"
-  // is chosen (the modal change listener toggles it). Humans only - no races.
+  // (R120: 5e-style, every score STARTS at 8 and is bought up, 27-point budget),
+  // or a Random Roll (4d6-drop-low at Begin). The point-buy grid is revealed only
+  // when "Point Buy" is chosen (the modal change listener toggles it + repaints
+  // the mods/budget). Humans only - no races.
   function abilitiesHtml() {
     var keys = NS.util.ABILITY_KEYS, std = NS.game.STD_ARRAY || {};
+    var floor = NS.game.POINTBUY_MIN || 8, budget = NS.game.POINTBUY_BUDGET || 27;
+    var floorMod = (NS.util.abilityMod(floor) >= 0 ? '+' : '') + NS.util.abilityMod(floor);
     var rows = keys.map(function (k) {
       return '<div class="bq-pb-row">' +
         '<span class="bq-pb-name">' + k + '</span>' +
         '<button type="button" class="bq-pb-btn" data-act="abil-dec" data-abil="' + k + '">&minus;</button>' +
-        '<span class="bq-pb-val" id="bq-pb-' + k + '">10</span>' +
+        '<span class="bq-pb-val" id="bq-pb-' + k + '">' + floor + '</span>' +
         '<button type="button" class="bq-pb-btn" data-act="abil-inc" data-abil="' + k + '">+</button>' +
-        '<span class="bq-pb-mod" id="bq-pb-mod-' + k + '">+0</span>' +
+        '<span class="bq-pb-mod" id="bq-pb-mod-' + k + '">' + floorMod + '</span>' +
         '</div>';
     }).join('');
     var stdText = keys.map(function (k) { return k + ' ' + (std[k] || 10); }).join(', ');
     return [
       '<h3 class="bq-ng-h">Abilities</h3>',
-      '<p class="bq-ng-sub">Your six d20 ability scores (10-18) shape to-hit, AC, HP, and damage. Humans only.</p>',
+      '<p class="bq-ng-sub">Your six d20 ability scores shape to-hit, AC, HP, and damage. Humans only.</p>',
       '<label class="bq-ng-sel">Method<select id="bq-ng-abil-method">',
         '<option value="standard" selected>Standard Array - a balanced heroic spread (' + stdText + ')</option>',
-        '<option value="pointbuy">Point Buy - spend a 20-point budget your way</option>',
+        '<option value="pointbuy">Point Buy - every stat starts at ' + floor + ', spend a ' + budget + '-point budget</option>',
         '<option value="random">Random Roll - 4d6 drop lowest, rolled at the start</option>',
       '</select></label>',
       '<div class="bq-ng-pb" id="bq-ng-pb" hidden>',
         rows,
-        '<p class="bq-pb-budget">Points spent: <span id="bq-pb-spent">0</span> / ' + (NS.game.POINTBUY_BUDGET || 20) + '</p>',
+        '<p class="bq-pb-budget">Points spent: <span id="bq-pb-spent">0</span> / ' + budget + '</p>',
       '</div>'
     ].join('');
   }
-  // Read a point-buy value off the grid (or fall back to 10).
-  function pbGet(key) { var el = $('bq-pb-' + key); return el ? (parseInt(el.textContent, 10) || 10) : 10; }
+  // Read a point-buy value off the grid (or fall back to the floor).
+  function pbGet(key) { var el = $('bq-pb-' + key), f = NS.game.POINTBUY_MIN || 8; return el ? (parseInt(el.textContent, 10) || f) : f; }
   function pbAbilities() { var o = {}; NS.util.ABILITY_KEYS.forEach(function (k) { o[k] = pbGet(k); }); return o; }
   function pbModText(v) { var m = NS.util.abilityMod(v); return (m >= 0 ? '+' : '') + m; }
   function pbRefresh() {                       // repaint each mod + the running budget total
@@ -715,11 +718,12 @@
   }
   function adjustAbil(key, delta) {
     var el = $('bq-pb-' + key); if (!el) return;
-    var v = parseInt(el.textContent, 10) || 10, nv = Math.max(10, Math.min(18, v + delta));
+    var lo = NS.game.POINTBUY_MIN || 8, hi = NS.game.POINTBUY_MAX || 15;
+    var v = parseInt(el.textContent, 10) || lo, nv = Math.max(lo, Math.min(hi, v + delta));
     if (nv === v) return;
     if (delta > 0) {                           // can we afford the raise within the budget?
       var trial = pbAbilities(); trial[key] = nv;
-      if (NS.game.pointBuySpent(trial) > (NS.game.POINTBUY_BUDGET || 20)) return;
+      if (NS.game.pointBuySpent(trial) > (NS.game.POINTBUY_BUDGET || 27)) return;
     }
     el.textContent = String(nv);
     pbRefresh();

@@ -395,6 +395,12 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
   color: var(--bq-ink-muted); border: 1px solid var(--bq-line); border-radius: 4px; padding: 0 5px;
 }
 .bq-quest-note { display: block; font-weight: 400; font-size: 0.78rem; color: var(--bq-ink-muted); margin-top: 2px; }
+/* R116: what a quest is worth (XP / gold), shown to the right of the name. */
+.bq-quest-reward {
+  flex: 0 0 auto; font-size: 0.68rem; font-weight: 700; white-space: nowrap;
+  color: #fff; background: var(--bq-accent); border-radius: 10px; padding: 2px 8px;
+}
+.bq-quest-item.is-done .bq-quest-reward { background: var(--bq-line); color: var(--bq-ink-muted); }
 .bq-quest-objs { margin: 6px 0 0; padding-left: 20px; flex: 1 1 100%; }
 .bq-quest-objs li { font-size: 0.85rem; color: var(--bq-ink); margin: 2px 0; }
 .bq-quest-item.is-done .bq-quest-name,

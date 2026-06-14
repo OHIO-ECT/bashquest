@@ -61,6 +61,12 @@
   }
   var ABILITY_KEYS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
+  // R132: stacked duplicate pack items are disambiguated as  name , name.1 ,
+  // name.2 ... so each glows / sells / equips on its own. The STATS lookups
+  // (gear tables, gem/potion maps) want the BASE name, so strip a  .<digits>
+  // suffix. Item names are hyphenated words, never dotted, so this is unambiguous.
+  function baseItem(name) { return String(name == null ? '' : name).replace(/\.\d+$/, ''); }
+
   // ~ display: turn "/entrance/cellar" into "~/entrance/cellar".
   // R44: in Totality Mode `/` is the REAL system root and `~` is the user's
   // HOME, so abbreviate HOME and print absolute system paths as-is. In the base
@@ -140,6 +146,7 @@
     randomInt: randomInt,
     bashRandom: bashRandom,
     abilityMod: abilityMod,
+    baseItem: baseItem,
     ABILITY_KEYS: ABILITY_KEYS,
     tildeDisplay: tildeDisplay,
     titleCase: titleCase,

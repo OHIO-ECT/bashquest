@@ -295,6 +295,7 @@
     catch (err) { io.writeErr('bashquest: ' + (err && err.message || 'error') + '\n'); if (window.console) console.error(err); }
     running = false;
     if (NS.game && NS.game.tutorialStep) NS.game.tutorialStep(val);   // R67: advance the guided tutorial
+    if (NS.state && NS.state.dedupeInventory) NS.state.dedupeInventory();   // R132: rename stacked duplicates (mace, mace.1, ...)
     if (!awaitingRead) refreshPrompt();
     if (NS.hud) NS.hud.render();
   }

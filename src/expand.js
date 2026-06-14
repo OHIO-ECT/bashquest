@@ -199,6 +199,15 @@
       if (seg !== '') add(seg);
     }
 
+    // R134: tilde expansion - a LEADING unquoted ~ (alone or ~/...) becomes $HOME,
+    // so `cat ~/scroll.txt`, `ls ~/entrance`, and `cd ~` all resolve, not just `cd`.
+    // A quoted/escaped tilde starts with " ' or \ (so raw[0] !== '~') and is left
+    // literal; `~user` is also left literal in v1 (only bare ~ / ~/ expand).
+    if (raw.charAt(0) === '~' && (raw.length === 1 || raw.charAt(1) === '/')) {
+      var home = (ctx && ctx.env && ctx.env.HOME) || (NS.state && NS.state.session.env.HOME) || '/';
+      raw = home + raw.slice(1);
+    }
+
     var i = 0, n = raw.length;
     while (i < n) {
       var c = raw[i];
