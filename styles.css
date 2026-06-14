@@ -362,6 +362,43 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
 }
 .bq-cs-btn:hover { background: #fdf6e0; border-color: var(--bq-accent); }
 .bq-cs-btn svg { width: 16px; height: 16px; display: block; }
+/* R113: the quest-log scroll icon rides the LVL stat line, pushed to the far
+   right (same cream-chip style as the d20 - user 2026-06-14). */
+.bq-stat-lvl { align-items: center; }
+.bq-stat-lvl .bq-quest-btn { margin-left: auto; }
+
+/* R113/R114: the quest-log modal. Each quest is one row with a category chip, a
+   size chip, and a name; a COMPLETED quest (or objective) is struck through. */
+.bq-quests { display: flex; flex-direction: column; }
+.bq-quests-lead { margin: 0 0 10px; color: var(--bq-ink-muted); }
+.bq-quest-item {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 8px 2px; border-bottom: 1px solid var(--bq-line-soft);
+}
+.bq-quest-cat {
+  flex: 0 0 auto; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;
+  text-transform: uppercase; padding: 2px 8px; border-radius: 10px;
+  color: #fff; background: var(--bq-accent);
+}
+.bq-quest-cat-main { background: var(--bq-accent); }
+.bq-quest-cat-fetch { background: #aa8a00; }
+.bq-quest-cat-assignment { background: #2f6fa8; }
+.bq-quest-cat-deed { background: #756e65; }
+.bq-quest-cat-side { background: #6f8a2f; }
+.bq-quest-size {
+  flex: 0 0 auto; width: 18px; text-align: center; font-size: 0.7rem; font-weight: 700;
+  color: var(--bq-ink-muted); border: 1px solid var(--bq-line); border-radius: 4px;
+}
+.bq-quest-name { flex: 1 1 60%; font-weight: 600; color: var(--bq-ink); }
+.bq-quest-tag {
+  font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--bq-ink-muted); border: 1px solid var(--bq-line); border-radius: 4px; padding: 0 5px;
+}
+.bq-quest-note { display: block; font-weight: 400; font-size: 0.78rem; color: var(--bq-ink-muted); margin-top: 2px; }
+.bq-quest-objs { margin: 6px 0 0; padding-left: 20px; flex: 1 1 100%; }
+.bq-quest-objs li { font-size: 0.85rem; color: var(--bq-ink); margin: 2px 0; }
+.bq-quest-item.is-done .bq-quest-name,
+.bq-quest-objs li.is-done { text-decoration: line-through; color: var(--bq-ink-muted); }
 /* R70: colorblind-safe HUD bars (Okabe-Ito). Full HP reads bluish-green, crit
    vermilion - distinguishable for red/green CVD - and the XP bar shifts to
    purple so it never reads the same as a healthy HP bar. */

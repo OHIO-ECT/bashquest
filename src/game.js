@@ -1374,6 +1374,76 @@
     ];
     return rows.join('');
   }
+  // ── R113/R114: the quest log. DERIVED on demand from the systems the game
+  // already tracks (so it rides Save/Load + the death-reset for free, no parallel
+  // store): the core goal, R103 courier fetch-quests, the R64 assignment (R114:
+  // an assignment IS a custom quest - its title is the quest name, its required
+  // commands/deeds are the objectives), and R73 deeds. Each entry carries a
+  // category (Main / Side / Fetch / Assignment / Deed), a size (S/M/L), a done
+  // flag (struck through in the UI), and assignment quests also carry objectives.
+  var DEED_ORDER = ['puzzle', 'forge', 'trap', 'relay', 'trial', 'win'];
+  function questLog() {
+    var S = NS.state.session, out = [];
+    var carried = invList();
+    function has(n) { return carried.indexOf(n) >= 0; }
+    // 1) the core goal of THIS delve (the Main quest)
+    if (current.totality) {
+      out.push({ cat: 'Main', size: 'L', name: 'Claim the Sword of Root from /root', done: has('sword-of-root') });
+    } else if (current.bossRush) {
+      out.push({ cat: 'Main', size: 'L', name: 'Defeat every realm champion in the gauntlet', done: false });
+    } else {
+      out.push({ cat: 'Main', size: 'L', name: 'Recover the Amulet of Bash and escape up the stairs',
+        done: has('amulet'), note: has('amulet') ? 'amulet in hand - now climb to the stairs' : '' });
+    }
+    // 2) R103 courier fetch-quest (Side errand). Active one + a tally of delivered.
+    if (S.fetchQuest) {
+      var ready = has(S.fetchQuest.relic);
+      out.push({ cat: 'Fetch', size: 'M', name: 'Courier: bring the ' + S.fetchQuest.relic + ' home from ' + S.fetchQuest.realm,
+        done: false, note: ready ? 'relic in your pack - run ./courier at the entrance to deliver' : 'ssh adventurer@' + S.fetchQuest.realm });
+    }
+    if (S.fetchCount) {
+      out.push({ cat: 'Fetch', size: 'S', name: 'Courier contracts delivered: ' + S.fetchCount, done: true });
+    }
+    // 3) R64/R114 the assignment, modelled as a custom quest with objectives
+    var rep = assignmentReport();
+    if (rep) {
+      out.push({ cat: 'Assignment', size: rep.total <= 2 ? 'S' : (rep.total <= 5 ? 'M' : 'L'),
+        name: rep.title, custom: true, done: rep.total > 0 && rep.done >= rep.total,
+        note: rep.done + ' / ' + rep.total + ' objectives',
+        objectives: rep.items.map(function (i) { return { name: i.label || i.cmd, done: i.ok }; }) });
+    }
+    // 4) R73 deeds - optional side accomplishments for this delve
+    var deeds = S.deeds || {};
+    DEED_ORDER.forEach(function (k) {
+      out.push({ cat: 'Deed', size: 'S', name: (DEED_LABELS[k] || k).replace(/^./, function (c) { return c.toUpperCase(); }), done: !!deeds[k] });
+    });
+    return out;
+  }
+  function questLogHtml() {
+    var esc = NS.util.escapeHtml, quests = questLog();
+    var active = quests.filter(function (q) { return !q.done; }).length;
+    function catClass(c) { return 'bq-quest-cat-' + c.toLowerCase(); }
+    var rows = quests.map(function (q) {
+      var objs = '';
+      if (q.objectives && q.objectives.length) {
+        objs = '<ul class="bq-quest-objs">' + q.objectives.map(function (o) {
+          return '<li class="' + (o.done ? 'is-done' : '') + '">' + esc(o.name) + '</li>';
+        }).join('') + '</ul>';
+      }
+      return '<div class="bq-quest-item' + (q.done ? ' is-done' : '') + '">' +
+        '<span class="bq-quest-cat ' + catClass(q.cat) + '">' + esc(q.cat) + '</span>' +
+        '<span class="bq-quest-size" title="effort">' + esc(q.size) + '</span>' +
+        '<span class="bq-quest-name">' + esc(q.name) +
+          (q.custom ? ' <span class="bq-quest-tag">custom</span>' : '') +
+          (q.note ? '<small class="bq-quest-note">' + esc(q.note) + '</small>' : '') +
+        '</span>' + objs + '</div>';
+    }).join('');
+    return '<div class="bq-quests">' +
+      '<p class="bq-quests-lead">Quests for this delve. ' + active + ' open; completed ones are struck through.</p>' +
+      rows + '</div>' +
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
+  }
+
   function printQuest(ctx) {
     // R44: in Totality Mode the quest reprints the WHOLE entry briefing (goal +
     // steps + death/save warning), so the player can read it again any time.
@@ -1736,7 +1806,8 @@
     refreshLlAlias: refreshLlAlias,                                                  // keep `ll` -a-aware when ls:a is bought
     castScroll: castScroll,                                                          // R58
     startAssignment: startAssignment, assignmentReport: assignmentReport,            // R64
-    recordDeed: recordDeed                                                           // R73: feat/puzzle deeds
+    recordDeed: recordDeed,                                                          // R73: feat/puzzle deeds
+    questLog: questLog, questLogHtml: questLogHtml                                   // R113/R114: the quest log (derived)
   };
 
   // R62/R70: one state listener drives damage-tracking + sound triggers.

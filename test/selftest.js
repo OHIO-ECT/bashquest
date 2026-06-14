@@ -1414,6 +1414,36 @@
     NS.game.newRandom({ seed: 35, preset: 'normal' }); await delay(20);          // a new quest ends it
     check('r64-cleared-by-new', S.session.assignment === null);
 
+    // ── R113/R114: quest log - DERIVED from the goal + fetch + assignment + deeds ──
+    NS.game.newRandom({ seed: 77, preset: 'normal' }); await delay(20);
+    var ql = NS.game.questLog();
+    var qMain = ql.filter(function (q) { return q.cat === 'Main'; })[0];
+    check('r113-main', !!qMain && qMain.size === 'L' && qMain.done === false && /Amulet/.test(qMain.name));
+    var qDeeds = ql.filter(function (q) { return q.cat === 'Deed'; });
+    check('r113-deeds-listed', qDeeds.length === 6 && qDeeds.every(function (q) { return q.done === false; }));
+    NS.game.recordDeed('puzzle');                                                  // a recorded deed strikes through
+    var qPuzzle = NS.game.questLog().filter(function (q) { return q.cat === 'Deed' && /puzzle/i.test(q.name); })[0];
+    check('r113-deed-done', !!qPuzzle && qPuzzle.done === true);
+    document.querySelector('#bq-hud [data-act="quest-log"]').click(); await delay(10);   // the scroll icon opens the modal
+    var qBody = document.getElementById('bq-modal-body').innerHTML;
+    check('r113-modal-opens', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'Quest Log' &&
+      /Amulet/.test(qBody) && /bq-quest-cat-main/.test(qBody));
+    check('r113-strikethrough', /bq-quest-item is-done/.test(qBody));              // the completed puzzle deed
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+    // R114: an assignment becomes a custom quest whose objectives strike through
+    var asgQ = await NS.menu.parseAssignment(await NS.menu.buildAssignment({ title: 'Lab Q', preset: 'casual', req: ['ls', 'grep'] }));
+    NS.game.startAssignment(asgQ); await delay(20);
+    var qAsg = NS.game.questLog().filter(function (q) { return q.cat === 'Assignment'; })[0];
+    check('r114-assignment-quest', !!qAsg && qAsg.name === 'Lab Q' && qAsg.custom === true &&
+      qAsg.objectives.length === 2 && qAsg.objectives.every(function (o) { return o.done === false; }));
+    await T.submit('ls');
+    var qAsg2 = NS.game.questLog().filter(function (q) { return q.cat === 'Assignment'; })[0];
+    var lsObj = qAsg2.objectives.filter(function (o) { return o.name === 'ls'; })[0];
+    check('r114-objective-strikes', !!lsObj && lsObj.done === true && qAsg2.done === false);
+    check('r114-html', /bq-quest-cat-assignment/.test(NS.game.questLogHtml()) && /bq-quest-objs/.test(NS.game.questLogHtml()) && /Lab Q/.test(NS.game.questLogHtml()));
+    NS.game.newRandom({ seed: 35, preset: 'normal' }); await delay(20);           // clear the assignment for later tests
+
     // Death rules: MERCIFUL is the default (keeps the pack); hardcore rolls a
     // whole new dungeon; classic still wipes when chosen.
     NS.game.newRandom({ seed: 36, preset: 'normal' }); await delay(20);          // no deathMode given

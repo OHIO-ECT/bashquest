@@ -1248,6 +1248,27 @@ menu main`.
   chip, `.bq-cs-btn`, an inline-SVG hexagon die) in the HUD stats box's HP row,
   `data-act="character-sheet"` (tooltip "Full Character Sheet") routed through the
   menu dispatch. Mirror the button into selftest.html.
+- **Quest log (R113/R114, `game.questLog`/`questLogHtml`):** a Quest Log modal
+  opened from a **scroll icon** (`.bq-cs-btn.bq-quest-btn`, a parchment inline-SVG
+  in the same cream-chip style as the d20). It is **rendered on the LVL stat line**
+  (right-aligned via `.bq-stat-lvl .bq-quest-btn { margin-left:auto }`) by
+  `hud.renderStats` (the `QUEST_SVG` const), NOT static HTML - so it is NOT in
+  index.html/selftest.html (only `#bq-stats` is, which renderStats fills).
+  `data-act="quest-log"` routes through the menu dispatch. The list is **DERIVED
+  on demand** (no parallel store - it rides
+  Save/Load + the death-reset for free): `questLog()` returns entries
+  `{cat, size, done, name, note?, objectives?}` from the systems already tracked -
+  the Main goal (amulet / Sword of Root in TM / boss-rush gauntlet; `done` when the
+  amulet/sword is in `$I`), R103 courier fetch-quests (`session.fetchQuest` + a
+  delivered tally `fetchCount`), the R64 assignment, and R73 deeds (`DEED_ORDER`,
+  each a Side accomplishment struck through when `session.deeds[k]`). `cat` is one
+  of Main/Side/Fetch/Assignment/Deed (coloured chip `.bq-quest-cat-*`), `size` is
+  S/M/L. **R114: an assignment IS a custom quest** - its `title` is the quest name
+  (tagged `custom`), `assignmentReport().items` are the objectives (struck through
+  as each req command/deed is satisfied), and the quest is `done` when all pass.
+  `questLogHtml()` renders `.bq-quest-item` rows (a completed quest/objective gets
+  `.is-done` -> `text-decoration: line-through`). Because it derives, NOTHING new
+  was added to `saveState`/`loadState`/`afterLoad`/`state.reset`.
 - **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
   (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
   2026-06-10), an Inspirations section linking Bashcrawl

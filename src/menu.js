@@ -1044,6 +1044,7 @@
     switch (act) {
       case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
       case 'character-sheet': if (NS.game && NS.game.characterSheetHtml) showModal('Character Sheet', NS.game.characterSheetHtml()); break;
+      case 'quest-log':       if (NS.game && NS.game.questLogHtml) showModal('Quest Log', NS.game.questLogHtml()); break;   // R113/R114
       case 'map-zoom':        showModal('Map', '<div class="bq-map-zoomed">' + ((NS.hud && NS.hud.mapTreeHtml) ? NS.hud.mapTreeHtml() : '') + '</div><div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'); break;
       case 'ng-begin':        beginNewGame(); break;
       case 'abil-inc':        adjustAbil(el && el.getAttribute('data-abil'), +1); break;   // R106 point-buy

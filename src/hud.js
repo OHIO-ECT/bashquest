@@ -14,6 +14,14 @@
   var hpEl, hpFill, hpNum, statsEl, equipEl, invEl, goldEl, mapEl;
   var lastHp = null, maxHp = 0;
 
+  // R113: the quest-log scroll glyph (parchment, white lines - same cream-chip
+  // style as the d20 character-sheet button), rendered on the LVL stat line.
+  var QUEST_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<rect x="6.5" y="5" width="11" height="14" rx="1.2" fill="#caa15a" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<path d="M9.5 9h5M9.5 12h5M9.5 15h3" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>' +
+    '<path d="M6.5 6.2c-1.7 0-2.7 .9-2.7 2.1 0 .9 .7 1.4 1.6 1.4h1.1V6.2z" fill="#b8893f" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>' +
+    '<path d="M17.5 17.8c1.7 0 2.7-.9 2.7-2.1 0-.9-.7-1.4-1.6-1.4h-1.1v3.5z" fill="#b8893f" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/></svg>';
+
   // ── procedural item glyphs (no embedded images, per the asset rule) ──
   function glyph(name) {
     var key = name.toLowerCase();
@@ -83,8 +91,13 @@
     var xpRow = '<div class="bq-stat bq-stat-bar"><span class="bq-stat-k">XP</span>' +
       '<span class="bq-xp-num">' + U.escapeHtml(xpNum) + '</span>' +
       '<span class="bq-xp-track"><span class="bq-xp-fill" style="width:' + pct.toFixed(0) + '%"></span></span></div>';
+    // R113: the quest-log scroll icon rides the LVL line, pushed to the right
+    // (user 2026-06-14). data-act is handled by the menu click delegate.
+    var lvlRow = '<div class="bq-stat bq-stat-lvl"><span class="bq-stat-k">LVL</span>' +
+      '<span class="bq-stat-v">' + lvl + '</span>' +
+      '<button type="button" class="bq-cs-btn bq-quest-btn" data-act="quest-log" title="Quest Log" aria-label="Quest Log">' + QUEST_SVG + '</button></div>';
     statsEl.innerHTML =
-      row('LVL', String(lvl), '') +
+      lvlRow +
       xpRow +
       row('ATK', '+' + atk, wpn) +
       row('AC', String(ac), arm);

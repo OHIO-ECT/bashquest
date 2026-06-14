@@ -7,8 +7,7 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R113 | Quest log system. Track the player's quests in a HUD panel opened by a new **scroll-style icon placed directly below the red d20 character-sheet button** (`.bq-cs-btn` in the HUD stats box - reuse the same inline-SVG style, swap the die glyph for a rolled scroll). New quests are appended to the list as the player picks them up; a completed quest gets a line struck through it (strikethrough). Each quest entry should also **show its category and size**: a category tag (e.g. Main / Side / Fetch / Assignment / Deed) and a size/effort indicator (S/M/L), shown in the quest log so the player can tell at a glance what each quest is and how big a commitment it is. Surface the quests the game already tracks - R103 ssh fetch-quests (`session.fetchQuest`), R64 assignment objectives, R73 deeds - rather than inventing a parallel store. | M | - |
-| R114 | Assignments are custom quests. Model each faculty assignment (R64, `session.assignment`) as a **custom quest in the R113 quest log**: the assignment title becomes the quest name and its required commands/deeds become the quest's objectives, picked up on start and struck through (strikethrough) as each requirement is satisfied. This lets faculty author bespoke quests through the existing Assignment builder instead of a separate authoring system, and unifies the grading checklist with the player-facing quest log. | M | R113 |
+| R115 | Discoverable quests as you explore. Today the R113 quest log only DERIVES a fixed set (Main goal + fetch + assignment + deeds). Make quests something you ACQUIRE while adventuring: the player starts with a few (2-5) seeded quests and **gathers more as they move through the dungeon** - main quests, side quests, all sorts - granted on entering/discovering a room (a quest-giver NPC, a posted notice, a `scroll.txt` lore hook, a found item). Needs a real ACQUIRED-quest store (`session.quests`, riding Save/Load + re-seeded per delve, with completion detection per quest) layered on top of R113's derived list - a shift from R113's "derive only, no parallel store" decision, so design the merge carefully. The generator (`addQuest`-style hooks) plants quest sources during gen; `game.onEnter` discovers them; each carries the R113 category/size + a done predicate. **Especially needful for Totality Mode** - its large open Ubuntu world needs breadcrumb quests to guide the player toward the Sword of Root and the side content, instead of one static goal line. | L | R113 |
 
 ## Deferred (intentionally not now)
 
@@ -80,6 +79,23 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R113 QUEST LOG + R114 ASSIGNMENTS-AS-CUSTOM-QUESTS (user 2026-06-14): a Quest
+  Log modal opened from a **scroll icon** (`.bq-cs-btn.bq-quest-btn`, parchment
+  inline-SVG) rendered on the **LVL stat line** (right-aligned, by `hud.renderStats`
+  via the `QUEST_SVG` const - directly under the red d20; `data-act="quest-log"`).
+  The list is **DERIVED on demand** by `game.questLog()` from the systems already
+  tracked - so it rides Save/Load + the death-reset for free, with NO new
+  `saveState`/`loadState`/`afterLoad`/`state.reset` wiring: the Main goal (amulet /
+  Sword of Root / boss-rush, `done` when the relic is carried), R103 courier
+  fetch-quests, the R64 assignment, and R73 deeds (each a struck-through-when-done
+  Side accomplishment). Each entry carries a **category** chip (Main/Side/Fetch/
+  Assignment/Deed, coloured `.bq-quest-cat-*`) and a **size** (S/M/L); a completed
+  quest or objective is struck through (`.is-done` -> line-through).
+  **R114:** the assignment IS a custom quest - its title is the quest name (tagged
+  `custom`), its `assignmentReport().items` are the objectives that strike through
+  as each required command/deed is satisfied, done when all pass. `game.questLog`/
+  `questLogHtml` exported; dispatch in menu.js mirrors the character-sheet pattern.
+  (`r113-*`/`r114-*` selftests; 575 pass.)
 - ARCADE menu flyout (user 2026-06-14): grouped the three top-level rows
   `Daily Challenge` / `Boss Rush` / `Scoreboard` under a single `Arcade` flyout
   submenu (just below `Play Bashcrawl Quest`), reusing the existing
