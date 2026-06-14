@@ -17,9 +17,17 @@
     m.innerHTML = '' +
       '<a href="#" data-act="new-game">New Quest</a>' +
       '<a href="#" data-act="tutorial" title="A one-minute guided start: ls, cd, cat">Tutorial</a>' +
-      '<a href="#" data-act="daily-challenge" title="A fixed seed-of-the-day - everyone races the same dungeon">Daily Challenge</a>' +
-      '<a href="#" data-act="boss-rush" title="Fight every realm\'s champion back-to-back, no maze">Boss Rush</a>' +
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
+      '<div class="bq-menu-sub">' +
+        '<a href="#" data-act="arcade-toggle">' +
+          '<span>Arcade</span><span class="bq-sub-arrow">&#9666;</span>' +
+        '</a>' +
+        '<div class="bq-submenu" id="bq-arcade-menu">' +
+          '<a href="#" data-act="daily-challenge" title="A fixed seed-of-the-day - everyone races the same dungeon">Daily Challenge</a>' +
+          '<a href="#" data-act="boss-rush" title="Fight every realm\'s champion back-to-back, no maze">Boss Rush</a>' +
+          '<a href="#" data-act="scoreboard" title="Per-class leaderboard of completed runs; faculty can download it as CSV">Scoreboard</a>' +
+        '</div>' +
+      '</div>' +
       '<div class="bq-menu-sub">' +
         '<a href="#" data-act="saveload-toggle">' +
           '<span>Save/Load Quest</span><span class="bq-sub-arrow">&#9666;</span>' +
@@ -74,7 +82,6 @@
         '</div>' +
       '</div>' +
       '<a href="#" data-act="assignment" title="Faculty: build an assignment code. Students: start one.">Assignment</a>' +
-      '<a href="#" data-act="scoreboard" title="Per-class leaderboard of completed runs; faculty can download it as CSV">Scoreboard</a>' +
       '<a href="#" data-act="getting-started">Getting Started</a>' +
       '<a href="#" data-act="docs">Docs</a>' +
       '<a href="#" data-act="trophies">Trophies</a>' +
@@ -1071,6 +1078,7 @@
       case 'mastery-off-go':  closeModal(); menuOpen(false); if (NS.game && NS.game.toggleMastery) NS.game.toggleMastery(); break;
       case 'saveload-toggle': toggleFlyout('bq-saveload-menu'); break;   // R15 flyout (mutually exclusive)
       case 'cli-toggle':      toggleFlyout('bq-cli-menu'); break;        // CLI flyout (mutually exclusive)
+      case 'arcade-toggle':   toggleFlyout('bq-arcade-menu'); break;     // Daily/Boss Rush/Scoreboard flyout
       case 'save-progress':   menuOpen(false); openSaveQuest(); break;        // R15: Save Quest
       case 'load-progress':   menuOpen(false); showModal('Load Quest', loadQuestHtml()); break;   // R15: Load Quest
       case 'manage-saves':    menuOpen(false); showModal('Manage Saves', manageSavesHtml()); break;   // R69

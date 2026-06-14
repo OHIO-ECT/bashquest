@@ -1121,10 +1121,11 @@ menu main`.
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
 - **Menu rows (top to bottom, NO dividers):** `New Quest`, `Tutorial`,
-  `Daily Challenge`, `Boss Rush` (R104), `Play Bashcrawl Quest`, `Save/Load Quest`
+  `Play Bashcrawl Quest`, `Arcade` (flyout: Daily Challenge (R61/R101) / Boss Rush
+  (R104) / Scoreboard (R105) - user 2026-06-14), `Save/Load Quest`
   (flyout: Save Quest / Load Quest / Manage Saves), `CLI` (flyout), `Bestiary`,
   `Settings` (flyout), `Assignment` (R64, directly below Settings - user
-  2026-06-12), `Scoreboard` (R105, below Assignment), `Getting Started`, `Docs`,
+  2026-06-12), `Getting Started`, `Docs`,
   `Trophies`, `About`. `Tutorial` sits directly
   below `New Quest`, and `Trophies` directly above `About` (user 2026-06-11).
   `Bestiary` only shows once a foe has been catalogued
@@ -1192,9 +1193,12 @@ menu main`.
   `menu.parseQuestCsv` pulls the `code` row) OR takes the code/link pasted into
   its field. (`menu.buildQuestCsv`/`parseQuestCsv` are exported for tests.)
   Both flyouts close when the main menu closes (`menuOpen` clears every
-  `.bq-submenu`). The three flyouts (Save/Load, CLI, Settings) are MUTUALLY
+  `.bq-submenu`). The four flyouts (Arcade, Save/Load, CLI, Settings) are MUTUALLY
   EXCLUSIVE: `menu.toggleFlyout(id)` closes every open `.bq-submenu` before
-  opening the target, so two never overlap (user 2026-06-11).
+  opening the target, so two never overlap (user 2026-06-11). The `Arcade` flyout
+  (user 2026-06-14) holds `Daily Challenge` / `Boss Rush` / `Scoreboard`; its
+  leaf rows keep their original `data-act` values so their dispatch handlers (and
+  the r101/r105 self-tests that click `#bq-menu [data-act="..."]`) are unchanged.
 - **Settings is a flyout submenu** opening to the LEFT of the menu (same
   ENE-light surface), holding Dark Mode, High Visibility, Status Panel (R3:
   On/Off pill, hides the HUD sidebar; not persisted), and Clear All Local

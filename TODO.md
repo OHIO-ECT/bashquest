@@ -7,7 +7,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| - | (empty - the ranked backlog is clear; see Deferred for parked items and Done for shipped) | - | - |
+| R113 | Quest log system. Track the player's quests in a HUD panel opened by a new **scroll-style icon placed directly below the red d20 character-sheet button** (`.bq-cs-btn` in the HUD stats box - reuse the same inline-SVG style, swap the die glyph for a rolled scroll). New quests are appended to the list as the player picks them up; a completed quest gets a line struck through it (strikethrough). Each quest entry should also **show its category and size**: a category tag (e.g. Main / Side / Fetch / Assignment / Deed) and a size/effort indicator (S/M/L), shown in the quest log so the player can tell at a glance what each quest is and how big a commitment it is. Surface the quests the game already tracks - R103 ssh fetch-quests (`session.fetchQuest`), R64 assignment objectives, R73 deeds - rather than inventing a parallel store. | M | - |
+| R114 | Assignments are custom quests. Model each faculty assignment (R64, `session.assignment`) as a **custom quest in the R113 quest log**: the assignment title becomes the quest name and its required commands/deeds become the quest's objectives, picked up on start and struck through (strikethrough) as each requirement is satisfied. This lets faculty author bespoke quests through the existing Assignment builder instead of a separate authoring system, and unifies the grading checklist with the player-facing quest log. | M | R113 |
 
 ## Deferred (intentionally not now)
 
@@ -79,6 +80,14 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- ARCADE menu flyout (user 2026-06-14): grouped the three top-level rows
+  `Daily Challenge` / `Boss Rush` / `Scoreboard` under a single `Arcade` flyout
+  submenu (just below `Play Bashcrawl Quest`), reusing the existing
+  `.bq-menu-sub`/`.bq-submenu` pattern + `toggleFlyout('bq-arcade-menu')` (a new
+  `arcade-toggle` dispatch case). The leaf rows keep their original `data-act`
+  values, so their handlers and the r101/r105 self-tests (which click
+  `#bq-menu [data-act="..."]` descendant selectors) are unchanged. No CSS / test /
+  selftest.html edits. (`menu.js`, CLAUDE.md updated.)
 - Backlog-clearing batch (user 2026-06-13: "do r98 r100, r104, r105, r101"):
   - **R98 THEME v2 VOICE:** a `generator.THEME_VOICE` map (per-theme loot adjectives
     plus set-piece flavor lines), applied via `lootFlavor(g)` (themed gem adjective,
