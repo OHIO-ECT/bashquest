@@ -525,6 +525,11 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 .bq-bestiary td { padding: 5px 8px; border-bottom: 1px solid var(--bq-line-soft); }
 .bq-bestiary .bq-best-name { font-weight: 700; color: var(--bq-ink); }
 .bq-bestiary .bq-best-type { color: var(--bq-ink-muted); font-style: italic; }
+/* R105: faculty scoreboard table (reuses .bq-bestiary) */
+.bq-scoreboard .bq-sb-date { color: var(--bq-ink-muted); font-size: 0.78rem; white-space: nowrap; }
+/* R101: the Daily Challenge best panel */
+.bq-daily-best { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--bq-accent); border-radius: 6px; background: var(--bq-surface); }
+.bq-daily-none { color: var(--bq-ink-muted); font-style: italic; }
 /* R108: the per-foe ability-score chips in the Bestiary stat block */
 .bq-bestiary .bq-best-stats { font-size: 0.72rem; }
 .bq-best-abil { display: inline-block; margin: 0 3px 2px 0; padding: 0 4px; border-radius: 4px; background: var(--bq-line-soft); color: var(--bq-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }

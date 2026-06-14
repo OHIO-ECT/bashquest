@@ -127,6 +127,60 @@
   }
   function saveTrophies(t) { try { localStorage.setItem(TROPHY_KEY, JSON.stringify(t)); } catch (e) {} }
   function clearTrophies() { try { localStorage.removeItem(TROPHY_KEY); } catch (e) {} }
+
+  // ── R105: faculty scoreboard - a local leaderboard of completed runs ──────
+  // Every win records {name, class, ending, score, coverage, time, ...} to
+  // localStorage. The instructor opens the Scoreboard (per-class leaderboard) and
+  // downloads it as CSV to collect. Cleared by Clear All Local Data.
+  var SCORE_KEY = 'bashquest.scoreboard';
+  function pad2x(n) { return (n < 10 ? '0' : '') + n; }
+  function scoreboard() {
+    try { var raw = localStorage.getItem(SCORE_KEY); if (raw) { var a = JSON.parse(raw); if (Array.isArray(a)) return a; } } catch (e) {}
+    return [];
+  }
+  function clearScoreboard() { try { localStorage.removeItem(SCORE_KEY); } catch (e) {} }
+  function scoreFor(s, covUsed) {       // a simple composite score (progression + coverage, minus deaths)
+    return Math.max(0, (s.level || 1) * 100 + Math.floor((s.gold || 0) / 5) + (s.foesDefeated || 0) * 20 +
+      (covUsed || 0) * 15 + (s.floorsReached || 0) * 30 - (s.deaths || 0) * 40);
+  }
+  function recordScore(ending) {
+    var s = winSummary(), cov = commandCoverage(), e = NS.state.session.env;
+    var stamp = '';
+    try { var d = new Date(); stamp = d.getFullYear() + '-' + pad2x(d.getMonth() + 1) + '-' + pad2x(d.getDate()) + ' ' + pad2x(d.getHours()) + ':' + pad2x(d.getMinutes()); } catch (er) {}
+    var entry = {
+      name: e.USER || 'adventurer', cls: e.CLASS || (current.cls || 'Adventurer'), ending: ending || 'amulet',
+      score: scoreFor(s, cov.used.length), level: s.level, gold: s.gold,
+      foes: s.foesDefeated, deaths: s.deaths, coverage: cov.used.length, total: cov.total,
+      time: s.time, diff: s.diff, date: stamp
+    };
+    var a = scoreboard(); a.push(entry);
+    try { localStorage.setItem(SCORE_KEY, JSON.stringify(a.slice(-200))); } catch (er2) {}   // cap at 200
+    if (current.daily) recordDailyBest(current.seed, { score: entry.score, time: s.time, floor: s.floorsReached, ending: entry.ending, date: entry.date });   // R101
+    return entry;
+  }
+  function scoreboardCsv() {
+    var cols = ['date', 'name', 'cls', 'ending', 'score', 'level', 'gold', 'foes', 'deaths', 'coverage', 'total', 'time', 'diff'];
+    var rows = [cols.join(',')];
+    scoreboard().slice().sort(function (a, b) { return (b.score || 0) - (a.score || 0); }).forEach(function (r) {
+      rows.push(cols.map(function (c) { var v = r[c]; v = (v == null ? '' : String(v)); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','));
+    });
+    return rows.join('\n');
+  }
+
+  // ── R101: Daily Challenge leaderboard - the local BEST per daily seed ─────
+  var DAILY_KEY = 'bashquest.dailyBest';
+  function dailyBests() { try { var raw = localStorage.getItem(DAILY_KEY); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') return o; } } catch (e) {} return {}; }
+  function dailyBestFor(seed) { return dailyBests()[String(seed >>> 0)] || null; }
+  function clearDailyBests() { try { localStorage.removeItem(DAILY_KEY); } catch (e) {} }
+  function recordDailyBest(seed, entry) {     // keep the highest-scoring run for that day's seed
+    var b = dailyBests(), key = String(seed >>> 0), cur = b[key];
+    if (!cur || (entry.score || 0) > (cur.score || 0)) {
+      b[key] = { score: entry.score, time: entry.time, floor: entry.floor, ending: entry.ending, when: entry.date };
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(b)); } catch (e) {}
+      return true;
+    }
+    return false;
+  }
   function endingsWonCount() { var t = trophies(), n = 0; ALL_ENDINGS.forEach(function (k) { if (t.wins[k]) n++; }); return n; }
   function recordVictory(ending, badgeList) {
     var t = trophies();
@@ -325,6 +379,38 @@
     var roll = 1 + Math.floor(Math.random() * 20);
     var bonus = saveBonus(ability), total = roll + bonus;
     return { roll: roll, bonus: bonus, total: total, dc: dc, success: (roll === 20) || (roll !== 1 && total >= dc) };
+  }
+
+  // ── R100: ascension mutators - opt-in New Quest toggles for replay depth ──
+  // Five flags on `current.mutators` (ride Save/Load like tricks/respawn, not the
+  // 54-bit code). Double Foes is the only GEN-side one (cfg.doubleFoes, OFF byte-
+  // identical); the rest apply at runtime in afterLoad. session.mutators mirrors
+  // current so the HUD/status/combat can read them.
+  var MUTATOR_KEYS = ['fog', 'noShops', 'glass', 'doubleFoes', 'permadeath'];
+  function cloneMutators(m) { var o = {}; if (m) MUTATOR_KEYS.forEach(function (k) { if (m[k]) o[k] = true; }); return o; }
+  function removeShops() {       // No Shops: rm every planted shop / black-market post-generation
+    var gone = [];
+    (function walk(node, path) {
+      if (!node || node.type !== 'dir') return;
+      Object.keys(node.children).forEach(function (k) {
+        var ch = node.children[k], p = (path === '/' ? '' : path) + '/' + k;
+        if ((k === 'shop' || k === 'black-market') && ch.type === 'file') gone.push(p);
+        else walk(ch, p);
+      });
+    })(NS.vfs.getRoot(), '/');
+    gone.forEach(function (p) { NS.vfs.rm(p, { force: true }); });
+  }
+  function applyMutators() {
+    var S = NS.state.session, e = S.env, m = current.mutators || {};
+    S.mutators = m;
+    if (m.noShops) removeShops();
+    if (m.glass) {               // Glass Cannon: fragile but hits hard
+      e.MAXHP = String(Math.max(1, Math.ceil((parseInt(e.MAXHP, 10) || 10) / 2)));
+      e.HP = e.MAXHP;
+      e.ATK = String((parseInt(e.ATK, 10) || 0) + 2);
+      e.DMGBON = String((parseInt(e.DMGBON, 10) || 0) + 2);
+    }
+    if (m.permadeath && (current.deathMode || 'merciful') === 'merciful') current.deathMode = 'classic';   // no merciful safety net
   }
 
   // ── R109: the twelve Pathfinder body slots (ref d20pfsrd.com item slots) ──
@@ -767,8 +853,16 @@
     NS.terminal.sys('Recall all this any time with  ' + cmd('quest') + '  (or  ' + cmd('cat ~/scroll.txt') + ' ).');
     NS.terminal.sys('You stand at  ~/entrance .  Cast  ' + cmd('ls') + '  to look around. (Type  ' + cmd('help') + '  any time.)\n');
   }
+  function bannerBossRush(clearScreen) {   // R104
+    if (clearScreen && NS.terminal) NS.terminal.clear();
+    NS.terminal.banner(ASCII_BANNER);
+    NS.terminal.sys('\x1b[1mBOSS RUSH\x1b[0m - ' + ((current.meta && current.meta.arenas) || 11) + ' realms, ' + ((current.meta && current.meta.arenas) || 11) + ' champions, no maze and no mercy.');
+    NS.terminal.sys('You enter as a seasoned champion (see  ' + cmd('status') + ' ).');
+    NS.terminal.sys('Read the gauntlet:  ' + cmd('cat scroll.txt') + ' , then descend:  ' + cmd('cd arena-01') + ' . (Type  ' + cmd('help') + '  any time.)\n');
+  }
   function showBanner(clearScreen) {
     if (current.totality) bannerTotality(current.meta, clearScreen);
+    else if (current.bossRush) bannerBossRush(clearScreen);
     else if (current.random && current.meta) bannerRandom(current.meta, clearScreen);
     else bannerStarter(clearScreen);
   }
@@ -873,6 +967,8 @@
     NS.state.session.dangerFloor = 0;   // R55: re-arm under-prepared warnings
     applyClass();                        // R57: the chosen class shapes the fresh start
     applyAbilities();                    // R106: fold the chosen ability modifiers into to-hit / AC / HP / damage
+    applyMutators();                     // R100: ascension mutators (Fog/No Shops/Glass Cannon/Permadeath; Double Foes is gen-side)
+    if (current.bossRush) applyBossRushLoadout();   // R104: a champion's kit for the gauntlet (survives death-reset)
     applyAssignmentGrants();             // R80: re-grant an assignment's starting curriculum (survives death)
     applyUnlocks();                      // R63: apply persisted unlockable perks
     updateCodeBox();
@@ -945,6 +1041,30 @@
     statsBegin();                 // R62: a fresh run
     afterLoad(null, true);
   }
+  // R104: Boss Rush - the themed champions back-to-back, no maze. A fixed
+  // champion's loadout (applied in afterLoad so it survives a death-reset) makes
+  // it a pure fight. A death restarts the gauntlet (the seeded tree is pristine).
+  function startBossRush() {
+    var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
+    var gen = NS.generator.bossRush(seed);
+    NS.vfs.seed(gen.entries);
+    current = { random: false, bossRush: true, seed: seed, meta: gen.meta, code: null, diffName: 'Boss Rush', hp: 0, users: null, mastery: false, cls: 'adventurer', deathMode: 'classic' };
+    NS.state.session.assignment = null;
+    NS.state.session.deeds = {};
+    NS.state.session.realmStack = [];
+    statsBegin();
+    afterLoad(null, true);
+  }
+  function applyBossRushLoadout() {     // a champion's kit for the gauntlet
+    var e = NS.state.session.env;
+    e.MAXHP = '130'; e.HP = '130'; e.LVL = '10'; e.XP = '4500';
+    e.WEAPON = 'two-handed-sword'; e.WDICE = '4'; e.WSIDES = '4'; e.WBONUS = '2'; e.WHIT = '2';
+    e.ARMOR = 'plate'; e.AARM = '8'; e.ATK = '6'; e.DMGBON = '2';
+    if (NS.builtins && NS.builtins.recomputeAC) NS.builtins.recomputeAC(e);
+    e.I = 'healing-flask,healing-flask,' + (e.I || '');
+    NS.state.session.potions = NS.state.session.potions || {};
+    NS.state.session.potions['healing-flask'] = { hp: 30, harmful: false, msg: 'You uncork the healing flask; warmth floods back.' };
+  }
   // New Game / random dungeon (R18). opts: {seed, preset, depth, dmgScale,
   // hp, encScale, lootScale} - a difficulty preset (R20) fills any field not
   // given explicitly; the resolved settings are encoded as an adventure code
@@ -966,7 +1086,8 @@
       gameMode: opts.gameMode || 'guru',   // Game Mode: how deep the challenges go (guru = full gamut, the legacy default)
       theme: opts.theme | 0,        // R81: vocabulary theme (0 = catacombs)
       tricks: !!opts.tricks,        // R99: opt-in trick monsters (gated; OFF = byte-identical)
-      blackMarket: !!opts.blackMarket   // R111: opt-in black market (gated; OFF = byte-identical)
+      blackMarket: !!opts.blackMarket,  // R111: opt-in black market (gated; OFF = byte-identical)
+      doubleFoes: !!(opts.mutators && opts.mutators.doubleFoes)   // R100: the one gen-side mutator (OFF = byte-identical)
     };
     var gen = NS.generator.generate(seed, cfg);
     NS.vfs.seed(gen.entries);
@@ -986,9 +1107,11 @@
       respawn: !!opts.respawn,        // R89: opt-in random/respawning monsters
       tricks: !!opts.tricks,          // R99: opt-in trick monsters
       blackMarket: !!opts.blackMarket,   // R111: opt-in black market
+      mutators: cloneMutators(opts.mutators),   // R100: ascension mutators (Fog/No Shops/Glass Cannon/Double Foes/Permadeath)
+      daily: !!opts.daily,            // R101: a Daily Challenge run (its best rides the daily leaderboard)
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, blackMarket: !!opts.blackMarket, fair: !!opts.fair, cls: opts.cls || 'adventurer', abilities: opts.abilities || null, deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, blackMarket: !!opts.blackMarket, mutators: cloneMutators(opts.mutators), fair: !!opts.fair, cls: opts.cls || 'adventurer', abilities: opts.abilities || null, deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
@@ -1201,6 +1324,10 @@
       ctx.io.write('  Dungeon:   random, ' + (current.diffName || 'Normal') + ', code ' + current.code + '\n');
       ctx.io.write('  Mode:      ' + GAMEMODE_NAMES[current.gameMode || 'guru'] + '\n');   // Game Mode: challenge depth
       if ((current.deathMode || 'classic') !== 'classic') ctx.io.write('  Death:     ' + current.deathMode + '\n');
+      // R100: active ascension mutators
+      var ML = { fog: 'Fog of War', noShops: 'No Shops', glass: 'Glass Cannon', doubleFoes: 'Double Foes', permadeath: 'Permadeath' };
+      var mut = Object.keys(current.mutators || {}).filter(function (k) { return current.mutators[k] && ML[k]; }).map(function (k) { return ML[k]; });
+      if (mut.length) ctx.io.write('  Mutators:  \x1b[1;33m' + mut.join(', ') + '\x1b[0m\n');
     }
     return 0;
   }
@@ -1356,6 +1483,7 @@
       tricks: !!current.tricks,                                                              // R99: trick-monster toggle rides the save
       blackMarket: !!current.blackMarket,                                                    // R111: black-market toggle rides the save
       blackMarketBought: s.blackMarketBought || {},                                          // R111: which curios are already gone
+      mutators: current.mutators || {},                                                      // R100: ascension mutators ride the save
       assignment: s.assignment || null,                                                      // R64
       deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
       slots: s.slots || {},                                                                  // R109: worn body slots ride the save
@@ -1390,7 +1518,8 @@
           gameMode: dec.gameMode || save.gameMode || 'guru',   // Game Mode rides the code; rebuild the same dungeon
           theme: (dec.theme != null ? dec.theme : (save.theme || 0)),   // R81: theme rides the code
           tricks: !!save.tricks,   // R99: trick-monster toggle (a session flag, not in the code)
-          blackMarket: !!save.blackMarket   // R111: black-market toggle (a session flag, not in the code)
+          blackMarket: !!save.blackMarket,   // R111: black-market toggle (a session flag, not in the code)
+          doubleFoes: !!(save.mutators && save.mutators.doubleFoes)   // R100: the gen-side mutator
         };
         var gen = NS.generator.generate(dec.seed, cfg);
         NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
@@ -1425,14 +1554,16 @@
       s.deeds = save.deeds || {};                                     // R73: deeds ride the save
       s.slots = save.slots || freshSlots();                           // R109: worn body slots ride the save
       s.blackMarketBought = save.blackMarketBought || {};             // R111: black-market purchases ride the save
+      s.mutators = save.mutators || {};                               // R100: active mutators ride the save
       current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
       current.abilities = save.abilities || null;                     // R106: chosen ability scores ride the save
+      current.mutators = save.mutators || {};                         // R100: ascension mutators ride the save
       current.deathMode = save.deathMode || 'classic';
       current.respawn = !!save.respawn;                               // R89: respawn toggle rides the save
       current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, mutators: save.mutators || {}, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1550,7 +1681,7 @@
 
   NS.game = {
     visit: visit, discoveredList: discoveredList,
-    setStarter: setStarter, startStarter: startStarter, newRandom: newRandom,
+    setStarter: setStarter, startStarter: startStarter, startBossRush: startBossRush, newRandom: newRandom,
     enterTotality: enterTotality,
     toggleMastery: toggleMastery,
     isMastery: function () { return !!current.mastery; },
@@ -1578,6 +1709,8 @@
     recordVictory: recordVictory, trophies: trophies, applyUnlocks: applyUnlocks,   // R63: unlockables
     econ: econ,                        // R92: difficulty-scaled shop buy/sell factors
     unlockPerks: unlockPerks, clearTrophies: clearTrophies,
+    scoreboard: scoreboard, recordScore: recordScore, clearScoreboard: clearScoreboard, scoreboardCsv: scoreboardCsv,   // R105 faculty scoreboard
+    dailyBestFor: dailyBestFor, recordDailyBest: recordDailyBest, clearDailyBests: clearDailyBests,   // R101 daily leaderboard
     startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive,   // R67
     listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
@@ -1589,6 +1722,7 @@
     // R109: the twelve body slots (exported for the HUD, status, bq-slot + tests)
     bodySlots: function () { return BODY_SLOTS.slice(); }, wornSlotKeys: function () { return WORN_SLOT_KEYS.slice(); }, slotOccupant: slotOccupant,
     saveBonus: saveBonus, savingThrow: savingThrow,   // R107: 5e-style saving throws
+    mutators: function () { return current.mutators || {}; },   // R100: active ascension mutators
     GAMEMODES: GAMEMODES, gameMode: function () { return current.gameMode || 'guru'; },   // Game Mode (challenge depth)
     theme: function () { return current.theme || 0; },                                     // R81 theme index
     themeName: function () { return (current.meta && current.meta.themeName) || 'Catacombs'; },

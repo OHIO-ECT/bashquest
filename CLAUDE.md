@@ -1121,10 +1121,11 @@ menu main`.
   (`game.js updateCodeBox()` on every dungeon load); the "Adventure Code"
   label hides <=1020px (user 2026-06-10).
 - **Menu rows (top to bottom, NO dividers):** `New Quest`, `Tutorial`,
-  `Daily Challenge`, `Play Bashcrawl Quest`, `Save/Load Quest` (flyout: Save
-  Quest / Load Quest / Manage Saves), `CLI` (flyout), `Bestiary`, `Settings`
-  (flyout), `Assignment` (R64, directly below Settings - user 2026-06-12),
-  `Getting Started`, `Docs`, `Trophies`, `About`. `Tutorial` sits directly
+  `Daily Challenge`, `Boss Rush` (R104), `Play Bashcrawl Quest`, `Save/Load Quest`
+  (flyout: Save Quest / Load Quest / Manage Saves), `CLI` (flyout), `Bestiary`,
+  `Settings` (flyout), `Assignment` (R64, directly below Settings - user
+  2026-06-12), `Scoreboard` (R105, below Assignment), `Getting Started`, `Docs`,
+  `Trophies`, `About`. `Tutorial` sits directly
   below `New Quest`, and `Trophies` directly above `About` (user 2026-06-11).
   `Bestiary` only shows once a foe has been catalogued
   (`syncBestiaryEntry`, on menu open). `Trophies` (R63) and `Tutorial` (R67) are
@@ -1136,7 +1137,46 @@ menu main`.
   everyone playing the same calendar day races the IDENTICAL dungeon (preset
   `normal`, mastery follows the current setting). Deterministic gen + adventure
   codes already supported this; the menu entry is the whole feature.
-  `menu.dailySeed`/`startDaily` are exported for the self-test.
+  `menu.dailySeed`/`startDaily` are exported for the self-test. **R101 daily
+  leaderboard:** the `Daily Challenge` row now opens a MODAL (`menu.dailyHtml`:
+  date + your best today + a Play button -> `daily-play` -> `startDaily`). A daily
+  run passes `daily: true` (-> `current.daily`); on a win `game.recordScore` calls
+  `recordDailyBest(current.seed, ...)`, keeping the HIGHEST-scoring run per seed in
+  `localStorage['bashquest.dailyBest']`. `dailyBestFor(seed)` reads it; cleared by
+  Clear All Local Data.
+- **2026-06-13 backlog batch (R98/R100/R104/R105) - non-obvious bits:**
+  - **R98 theme v2 voice:** `generator.THEME_VOICE` (per theme.key: `loot`
+    adjectives + `voice` lines; catacombs ABSENT so it keeps its exact wording).
+    `lootFlavor(g)` indexes a loot adjective by the GEM, `themeVoice(floor)` indexes
+    a voice line by the FLOOR - both pure (NO new rng draw), so theme-0 structure +
+    every existing code reproduce byte-for-byte; only non-catacombs flavour TEXT
+    moves. Applied in the treasure gem (`addTreasure`) + dead-end/trial scrolls (the
+    gate room keeps the dead-end scroll, so it is themed too).
+  - **R100 ascension mutators:** `current.mutators` (a `{fog,noShops,glass,
+    doubleFoes,permadeath}` object; ride Save/Load + `optsUsed`, NOT the 54-bit code,
+    like tricks/respawn). **Double Foes** is the ONLY gen-side one (`cfg.doubleFoes`
+    just raises the monster `rng.chance` threshold - same draw count, so OFF is
+    byte-identical). `game.applyMutators` (in afterLoad after `applyAbilities`) does
+    the runtime ones: Fog (`hud.mapTreeHtml` filters the map to the cwd's ancestor
+    path), No Shops (`removeShops` walks the vfs and rm's shop/black-market files),
+    Glass Cannon (half `$MAXHP`, +2 `$ATK`/`$DMGBON`), Permadeath (forces
+    `deathMode` classic over merciful). New Quest has 5 checkboxes; `status` lists
+    the active set.
+  - **R104 Boss Rush:** `Boss Rush` menu row -> `game.startBossRush` ->
+    `generator.bossRush(seed)` = a NESTED arena chain (`/entrance/arena-01/arena-02/
+    ...`), one per theme, each holding that theme's apex foe (`MONSTERS[last]` named
+    via the theme roster) with escalating stats. `bossRushFoe` is a `d20Body` whose
+    victory heals +45 and names the next arena, except the LAST which fires the new
+    `bossrush` ending. `game.applyBossRushLoadout` (in afterLoad on `current.bossRush`)
+    gives a champion kit (130 HP, greatsword, plate, 2 flasks) so it is a pure fight;
+    it survives a death-reset (the seeded tree is pristine). `bannerBossRush` + an
+    ENDINGS `bossrush` entry.
+  - **R105 faculty scoreboard:** every win -> `game.recordScore(ending)` appends
+    `{name,cls,ending,score,coverage,time,...}` to
+    `localStorage['bashquest.scoreboard']` (capped 200). `scoreFor` = level*100 +
+    gold/5 + foes*20 + coverage*15 + floors*30 - deaths*40. The `Scoreboard` menu
+    row opens a ranked per-class table (`menu.scoreboardHtml`) with **Download CSV**
+    (`scoreboardCsv` via the new `menu.downloadFile`). Cleared by Clear All Local Data.
 - **CLI is a flyout submenu** holding the in-game-command actions: `Show Status`
   (`status`), `Show Quest` (`quest`), `Download History` (`history`, R23: saves
   the numbered command history as a `.txt` for faculty grading). Each row shows

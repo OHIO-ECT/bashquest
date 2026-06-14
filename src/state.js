@@ -81,6 +81,7 @@
     deeds: {},           // R73: feat/puzzle accomplishments this delve (puzzle/forge/trap/relay/trial/win) - SURVIVES death like the assignment
     slots: {},           // R109: the 12 Pathfinder body slots (belt/body/.../ring1/ring2/shoulders -> item name); seeded per delve by game.afterLoad
     blackMarketBought: {},   // R111: curios already bought at a black market this delve (shared across market rooms)
+    mutators: {},            // R100: active ascension mutators (fog/noShops/glass/doubleFoes/permadeath)
     listeners: []
   };
 
@@ -104,6 +105,7 @@
     session.disarmedTraps = {};     // R59: the reseed restores trap files, so traps re-arm
     session.slots = {};             // R109: body slots, re-seeded per delve by game.afterLoad
     session.blackMarketBought = {}; // R111: black-market purchases, fresh each delve
+    session.mutators = {};          // R100: re-applied per dungeon by game.afterLoad
     // NOTE: session.assignment is deliberately NOT cleared here (R64) - a death
     // mid-assignment keeps the assignment; game.newRandom/startStarter clear it.
     session.bestiary = {};          // R32: foes met, fresh each delve

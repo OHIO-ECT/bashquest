@@ -160,6 +160,14 @@
     } else {
       disc = (NS.game && NS.game.discoveredList) ? NS.game.discoveredList() : [NS.state.session.cwd];
     }
+    // R100 Fog of War mutator: show only the path from root to the current room
+    // (you see your trail to here, not other explored branches).
+    var mut = NS.state.session.mutators;
+    if (mut && mut.fog && !full) {
+      var cwd = NS.state.session.cwd, anc = { '/': true }, pp = '';
+      U.splitPath(cwd).forEach(function (s) { pp += '/' + s; anc[pp] = true; });
+      disc = disc.filter(function (p) { return anc[p]; });
+    }
     if (!disc.length) { return '<div class="bq-map-empty">uncharted</div>'; }
 
     var root = { name: '/', path: '/', children: {} };

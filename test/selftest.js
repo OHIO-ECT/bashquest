@@ -2192,6 +2192,130 @@
     var regMagic = regW.filter(function (w) { return w.mi && NS.generator.MAGIC_BY_NAME[w.mi]; }).length;
     check('r111-regular-shop-small', regMagic <= 3);
 
+    // ── R98: theme v2 voice - themed loot adjectives + set-piece flavor lines ──
+    // (only the addTreasure gem flavor is themed; hoard/sealed/flawless treasures
+    // keep their own wording in every theme, so assert with .some, not .every)
+    function r98Treasure(theme) {
+      var all = [];
+      for (var s = 1; s <= 14; s++) {
+        NS.generator.generate(s, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1.6, branch: 0.6, gameMode: 'guru', theme: theme })
+          .entries.forEach(function (e) { if (/and pocket it/.test(e.content || '')) all.push(e); });
+      }
+      return all;
+    }
+    var catLoot = r98Treasure(0), grnLoot = r98Treasure(1);
+    // catacombs (theme 0) still has "a glittering <gem>" treasures (byte-identical)
+    check('r98-catacombs-loot', catLoot.some(function (e) { return /a glittering /.test(e.content); }));
+    // greenwood loot uses a THEMED adjective, and NEVER "a glittering"
+    var grnAdj = ['dew-bright', 'moss-girt', 'sun-warmed', 'root-cradled'];
+    check('r98-themed-loot', grnLoot.length > 0 &&
+      grnLoot.some(function (e) { return grnAdj.some(function (a) { return e.content.indexOf(a) >= 0; }); }) &&
+      !grnLoot.some(function (e) { return /a glittering /.test(e.content); }));
+    // greenwood set-piece scrolls carry a themed voice line; catacombs scrolls do NOT
+    var grnGen = NS.generator.generate(3, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.6, gameMode: 'guru', theme: 1 });
+    var grnVoiceLines = ['holds its breath', 'from the briar', 'close behind you'];
+    var sawVoice = grnGen.entries.some(function (e) { return /scroll\.txt$/.test(e.path || '') && grnVoiceLines.some(function (v) { return (e.content || '').indexOf(v) >= 0; }); });
+    var catGen98 = NS.generator.generate(3, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1.3, lootScale: 1, branch: 0.6, gameMode: 'guru', theme: 0 });
+    var catHasVoice = catGen98.entries.some(function (e) { return /scroll\.txt$/.test(e.path || '') && grnVoiceLines.some(function (v) { return (e.content || '').indexOf(v) >= 0; }); });
+    check('r98-themed-voice', sawVoice && !catHasVoice);
+
+    // ── R100: ascension mutators (opt-in; gen-side Double Foes OFF byte-identical) ──
+    var r100A = JSON.stringify(NS.generator.generate(9, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1, lootScale: 1, branch: 0.5, gameMode: 'guru' }).entries.map(function (e) { return e.path; }));
+    var r100B = JSON.stringify(NS.generator.generate(9, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1, lootScale: 1, branch: 0.5, gameMode: 'guru', doubleFoes: false }).entries.map(function (e) { return e.path; }));
+    check('r100-double-off-identical', r100A === r100B);
+    function r100Foes(df) {
+      var n = 0;
+      for (var s = 1; s <= 6; s++) {
+        NS.generator.generate(s, { preset: 'hard', depth: 9, dmgScale: 1.3, encScale: 1, lootScale: 1, branch: 0.5, gameMode: 'guru', doubleFoes: df }).entries.forEach(function (e) { if (/bq-seen/.test(e.content || '')) n++; });
+      }
+      return n;
+    }
+    check('r100-double-foes', r100Foes(true) > r100Foes(false));
+    // No Shops removes every shop
+    NS.game.newRandom({ seed: 8, preset: 'normal', mutators: { noShops: true } }); await delay(20);
+    check('r100-no-shops', !V.exists('/entrance/shop', {}) && NS.game.mutators().noShops === true);
+    NS.game.newRandom({ seed: 8, preset: 'normal' }); await delay(20);
+    var baseMax = parseInt(S.session.env.MAXHP, 10) || 0, baseAtk = parseInt(S.session.env.ATK, 10) || 0;
+    check('r100-shop-default', V.exists('/entrance/shop', {}));
+    // Glass Cannon: half max HP, harder hits
+    NS.game.newRandom({ seed: 8, preset: 'normal', mutators: { glass: true } }); await delay(20);
+    check('r100-glass', (parseInt(S.session.env.MAXHP, 10) || 0) === Math.max(1, Math.ceil(baseMax / 2)) && (parseInt(S.session.env.ATK, 10) || 0) === baseAtk + 2);
+    // Permadeath forces a full-wipe over merciful
+    NS.game.newRandom({ seed: 8, preset: 'normal', deathMode: 'merciful', mutators: { permadeath: true } }); await delay(20);
+    check('r100-permadeath', NS.game.deathMode() === 'classic');
+    // Fog of War hides off-path explored rooms from the map
+    NS.game.newRandom({ seed: 8, preset: 'normal', mutators: { fog: true } }); await delay(20);
+    var entF = V.getRoot().children.entrance;
+    var sib = entF ? Object.keys(entF.children).filter(function (k) { return entF.children[k].type === 'dir'; })[0] : null;
+    var fogOk = false;
+    if (sib) { NS.game.visit('/entrance/' + sib); NS.state.setCwd('/entrance'); fogOk = S.session.mutators.fog === true && NS.hud.mapTreeHtml().indexOf(sib) < 0; }
+    check('r100-fog', fogOk);
+    // status lists the active mutators; they ride Save/Load
+    NS.game.newRandom({ seed: 8, preset: 'normal', mutators: { glass: true, fog: true } }); await delay(20);
+    check('r100-status', /Mutators:/.test(await seg('status')));
+    var r100code = await NS.game.saveState();
+    NS.game.newRandom({ seed: 3, preset: 'hard' }); await delay(20);
+    var r100lr = await NS.game.loadState(r100code);
+    check('r100-save-rides', !!(r100lr && r100lr.ok) && NS.game.mutators().glass === true && NS.game.mutators().fog === true);
+
+    // ── R104: Boss Rush - themed champions back-to-back, no maze ──────────────
+    var br = NS.generator.bossRush(7);
+    var nThemes = NS.generator.THEMES.length;
+    var brArenas = br.entries.filter(function (e) { return e.type === 'dir' && /\/arena-\d\d$/.test(e.path); });
+    var brBosses = br.entries.filter(function (e) { return e.exec && /bq-seen/.test(e.content || '') && /fight\(\)/.test(e.content || ''); });
+    check('r104-gauntlet', br.meta.bossRush === true && brArenas.length === nThemes && brBosses.length === nThemes &&
+      br.entries.some(function (e) { return /\/arena-01\/arena-02$/.test(e.path); }));   // a nested chain
+    check('r104-final-win', brBosses.filter(function (e) { return /bq-victory bossrush/.test(e.content); }).length === 1 &&
+      brBosses.some(function (e) { return /let HP=HP\+45/.test(e.content); }));           // last wins; others give a second wind
+    // startBossRush drops you in the gauntlet with a champion's loadout
+    NS.game.startBossRush(); await delay(30);
+    check('r104-loadout', S.session.env.WEAPON === 'two-handed-sword' && (parseInt(S.session.env.MAXHP, 10) || 0) === 130 &&
+      S.session.env.ARMOR === 'plate' && V.isDirPath('/entrance/arena-01', {}));
+
+    // ── R105: faculty scoreboard - record runs, leaderboard + CSV export ──────
+    NS.game.clearScoreboard();
+    NS.game.newRandom({ seed: 9, preset: 'normal' }); await delay(20);
+    await T.submit('export GOLD=200'); await T.submit('export LVL=5'); await T.submit('ls'); await T.submit('cat scroll.txt');
+    var sbEntry = NS.game.recordScore('amulet');
+    check('r105-record', !!sbEntry && sbEntry.ending === 'amulet' && typeof sbEntry.score === 'number' && sbEntry.score > 0 &&
+      NS.game.scoreboard().length === 1 && sbEntry.level === 5);
+    // CSV: a header + one data row; a second run sorts in
+    var sbCsv = NS.game.scoreboardCsv();
+    check('r105-csv', /name,cls,ending,score/.test(sbCsv) && sbCsv.split('\n').length === 2);
+    NS.game.recordScore('boss');
+    check('r105-two', NS.game.scoreboard().length === 2 && NS.game.scoreboardCsv().split('\n').length === 3);
+    // the Scoreboard menu entry opens the leaderboard modal
+    document.querySelector('#bq-menu [data-act="scoreboard"]').click();
+    var sbBody = (document.getElementById('bq-modal-body') || {}).textContent || '';
+    check('r105-modal', !!document.querySelector('#bq-menu [data-act="scoreboard"]') && /Download CSV/.test(sbBody));
+    if (NS.menu && NS.menu.closeModal) NS.menu.closeModal();
+    NS.game.clearScoreboard();
+    check('r105-clear', NS.game.scoreboard().length === 0);
+
+    // ── R101: Daily Challenge leaderboard - local best per daily seed ──────────
+    NS.game.clearDailyBests();
+    var dseed = NS.menu.dailySeed();
+    check('r101-empty', NS.game.dailyBestFor(dseed) === null);
+    // a Daily run (daily:true) records its best via recordScore
+    NS.game.newRandom({ seed: dseed, preset: 'normal', daily: true }); await delay(20);
+    await T.submit('export LVL=4'); await T.submit('export GOLD=100'); await T.submit('ls');
+    NS.game.recordScore('amulet');
+    var dBest = NS.game.dailyBestFor(dseed);
+    check('r101-records', !!dBest && dBest.score > 0);
+    var dHi = dBest.score;
+    // a LOWER score does not replace; a HIGHER one does
+    NS.game.recordDailyBest(dseed, { score: dHi - 50, time: '0:10', floor: 1, ending: 'boss', date: 'x' });
+    check('r101-keeps-best', NS.game.dailyBestFor(dseed).score === dHi);
+    NS.game.recordDailyBest(dseed, { score: dHi + 100, time: '0:20', floor: 3, ending: 'secret', date: 'y' });
+    check('r101-beats-best', NS.game.dailyBestFor(dseed).score === dHi + 100 && NS.game.dailyBestFor(dseed).floor === 3);
+    // the Daily Challenge menu opens the best + play modal
+    document.querySelector('#bq-menu [data-act="daily-challenge"]').click();
+    var dlBody = (document.getElementById('bq-modal-body') || {}).textContent || '';
+    check('r101-modal', /Play Today/.test(dlBody) && /Your best today/.test(dlBody));
+    if (NS.menu && NS.menu.closeModal) NS.menu.closeModal();
+    NS.game.clearDailyBests();
+    check('r101-clear', NS.game.dailyBestFor(dseed) === null);
+
     finish(log, null);
   }
 

@@ -7,16 +7,12 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R100 | MUTATORS / ASCENSION MODIFIERS: opt-in New Quest toggles (Fog of War, No Shops, Glass Cannon, Double Foes, Permadeath-only) that ride the adventure code like mastery/respawn, for replay depth + scored challenge. USER-FLAGGED high value. | M | - |
-| R104 | BOSS RUSH MODE: fight the themed bosses (one per theme) back-to-back, no maze - a New Quest mode / menu entry. Showcases the R81 themed monsters + endings. | M | - |
-| R105 | FACULTY SCOREBOARD / EXPORT: extend the R23/R64 history + assignment download with a per-class leaderboard (times, scores, command coverage) the instructor can collect. | M | R64 |
-| R98 | THEME v2 VOICE (continued): per-theme LOOT names and gate/trial/puzzle PROSE (v1 shipped THEMED TRAPS 2026-06-13; those set-pieces still read catacombs-flavoured in every theme). The deep-polish pass on R81. | L | - |
+| - | (empty - the ranked backlog is clear; see Deferred for parked items and Done for shipped) | - | - |
 
 ## Deferred (intentionally not now)
 
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
-| R101 | DAILY CHALLENGE LEADERBOARD (deferred 2026-06-13 - user): persist a local best (time/score/floor) per daily seed and show it on the Daily Challenge. The pieces exist - `menu.dailySeed`, `game.winSummary`/`runStats`, deterministic gen - just add a `localStorage` board + a small panel. Cleared by Clear All Local Data. | S | - |
 | R49 | Early-game survivability tuning (continued). SHIPPED: (b) new PCs start with a dagger + leather equipped (`freshEnv`); (c) a fast-early XP curve (`levelForXp`, L2@100/L3@300/L4@600/L5@1000); (d) SOFTENED death is now the opt-in "Merciful" Death Rule on New Quest (keep pack/gold/XP/spells, HP restored). REMAINING OPTIONS if still too deadly: (a) raise starting HP + per-level HP (`share.js` `LEVELS`); (e) gentler early floors (lower floor-1/2 foe to-hit/dmg or encounter rate in `generator.populate`); (f) more healing (higher potion rate, cheaper flask, rest in CLEARED rooms not just the entrance, heal-on-level); (g) default new players to Casual. | M | - |
 | D2 | A full bash here-string / array layer (`IFS`, `arr=(...)`, `${arr[*]}`). The interpreter doesn't parse bare array literals; clean-room content avoids them. Add only if a room needs arrays to teach them. | M | - |
 | D3 | WASM / real-bash backend. Against the no-build-step deployment; the JS interpreter is the chosen path. | L | - |
@@ -83,6 +79,36 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- Backlog-clearing batch (user 2026-06-13: "do r98 r100, r104, r105, r101"):
+  - **R98 THEME v2 VOICE:** a `generator.THEME_VOICE` map (per-theme loot adjectives
+    plus set-piece flavor lines), applied via `lootFlavor(g)` (themed gem adjective,
+    indexed by the gem) and `themeVoice(floor)` (a flavor line on dead-end + trial +
+    gate scrolls, indexed by floor). NO new rng draws and catacombs is absent from
+    the map -> theme 0 + every existing code's STRUCTURE stays byte-identical; only
+    the non-catacombs flavour TEXT changes.
+  - **R100 ASCENSION MUTATORS:** five opt-in New Quest toggles on
+    `current.mutators` (ride Save/Load, not the 54-bit code, like tricks/respawn).
+    **Double Foes** is the one gen-side mutator (`cfg.doubleFoes` ~2x the spawn
+    chance; OFF byte-identical). **Fog of War** (map shows only your path),
+    **No Shops** (afterLoad rm's every shop/black-market), **Glass Cannon** (half
+    MAXHP, +2 ATK/DMG), **Permadeath** (forces a full-wipe over merciful) apply at
+    runtime in `applyMutators`. Shown in `status`.
+  - **R104 BOSS RUSH:** a `Boss Rush` menu entry -> `game.startBossRush` ->
+    `generator.bossRush(seed)`: a nested chain of arenas (one per theme) each with
+    that realm's apex foe, escalating; beating one heals +45 and points onward, the
+    last fires the new `bossrush` win. The delver gets a champion's loadout
+    (`applyBossRushLoadout`, survives a death-reset). No maze, pure combat.
+  - **R105 FACULTY SCOREBOARD:** every win logs `{name, class, ending, score,
+    coverage, time, ...}` to `localStorage['bashquest.scoreboard']`
+    (`game.recordScore` from `showWin`). A `Scoreboard` menu modal shows the
+    per-class leaderboard (ranked by `scoreFor` = level + coverage + foes + floors -
+    deaths) with **Download CSV** (`scoreboardCsv`) for faculty to collect. Cleared
+    by Clear All Local Data.
+  - **R101 DAILY CHALLENGE LEADERBOARD:** the highest-scoring Daily run per seed is
+    kept in `localStorage['bashquest.dailyBest']` (`recordDailyBest`, only when
+    `current.daily`). The `Daily Challenge` menu entry now opens a modal showing the
+    date/seed + **your best today** (score/floor/time) + a Play button. Cleared by
+    Clear All Local Data.
 - R111 BLACK-MARKET SHOP (user 2026-06-13, d20 chain; completes it): an OPT-IN New
   Quest toggle (`opts.blackMarket`, gated in the dead-end chain so OFF is BYTE-
   IDENTICAL, like Roaming/Trick Monsters). When on, a `black-market` fence is planted

@@ -18,6 +18,7 @@
       '<a href="#" data-act="new-game">New Quest</a>' +
       '<a href="#" data-act="tutorial" title="A one-minute guided start: ls, cd, cat">Tutorial</a>' +
       '<a href="#" data-act="daily-challenge" title="A fixed seed-of-the-day - everyone races the same dungeon">Daily Challenge</a>' +
+      '<a href="#" data-act="boss-rush" title="Fight every realm\'s champion back-to-back, no maze">Boss Rush</a>' +
       '<a href="#" data-act="original-quest">Play Bashcrawl Quest</a>' +
       '<div class="bq-menu-sub">' +
         '<a href="#" data-act="saveload-toggle">' +
@@ -73,6 +74,7 @@
         '</div>' +
       '</div>' +
       '<a href="#" data-act="assignment" title="Faculty: build an assignment code. Students: start one.">Assignment</a>' +
+      '<a href="#" data-act="scoreboard" title="Per-class leaderboard of completed runs; faculty can download it as CSV">Scoreboard</a>' +
       '<a href="#" data-act="getting-started">Getting Started</a>' +
       '<a href="#" data-act="docs">Docs</a>' +
       '<a href="#" data-act="trophies">Trophies</a>' +
@@ -185,15 +187,41 @@
     }
     return lines.join('\n') + '\n';
   }
-  function downloadHistory() {
-    var code = (NS.game && NS.game.code && NS.game.code()) ? NS.game.code() : '';
-    var name = 'bashquest-history' + (code ? '-' + code.replace(/[^A-Za-z0-9]/g, '') : '') + '.txt';
-    var blob = new Blob([buildHistoryText()], { type: 'text/plain' });
+  function downloadFile(name, text, type) {
+    var blob = new Blob([text], { type: type || 'text/plain' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+  }
+  function downloadHistory() {
+    var code = (NS.game && NS.game.code && NS.game.code()) ? NS.game.code() : '';
+    downloadFile('bashquest-history' + (code ? '-' + code.replace(/[^A-Za-z0-9]/g, '') : '') + '.txt', buildHistoryText());
+  }
+  // ── R105: faculty scoreboard - a per-class leaderboard the instructor collects ──
+  function downloadScoreboard() { downloadFile('bashquest-scoreboard.csv', (NS.game && NS.game.scoreboardCsv) ? NS.game.scoreboardCsv() : '', 'text/csv'); }
+  function scoreboardHtml() {
+    var esc = NS.util.escapeHtml;
+    var rows = (NS.game && NS.game.scoreboard) ? NS.game.scoreboard().slice() : [];
+    rows.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+    if (!rows.length) {
+      return '<p>No runs recorded yet. Finish a delve (any victory) and it lands here - ' +
+        'a per-class leaderboard the instructor can download as CSV.</p>' +
+        '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
+    }
+    var body = rows.map(function (r, i) {
+      return '<tr><td>' + (i + 1) + '</td><td class="bq-best-name">' + esc(r.name || '') + '</td>' +
+        '<td>' + esc(r.cls || '') + '</td><td><b>' + (r.score || 0) + '</b></td>' +
+        '<td>' + (r.level || '') + '</td><td>' + (r.coverage || 0) + '/' + (r.total || 0) + '</td>' +
+        '<td>' + esc(r.time || '') + '</td><td>' + esc(r.ending || '') + '</td>' +
+        '<td class="bq-sb-date">' + esc(r.date || '') + '</td></tr>';
+    }).join('');
+    return '<p>Every completed run on this machine, ranked by score (level, command coverage, foes, ' +
+      'and floors reached; deaths cost). Faculty: <b>Download CSV</b> to collect.</p>' +
+      '<table class="bq-bestiary bq-scoreboard"><thead><tr><th>#</th><th>Name</th><th>Class</th><th>Score</th><th>Lvl</th><th>Coverage</th><th>Time</th><th>Ending</th><th>Date</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="bq-modal-actions-left"><button data-act="scoreboard-csv">Download CSV</button> <button class="bq-slot-del" data-act="scoreboard-clear">Clear Scoreboard</button></div>' +
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
   }
 
   // ── victory popup: fireworks + congratulations + code + ducky ─────────
@@ -333,7 +361,9 @@
     secret: { title: 'The Hidden Path', grats: 'ENLIGHTENMENT.',
       text: 'You found the forgotten shrine and laid down your arms. Some win by escaping, some by slaying - you, by understanding. A rare ending few will ever see.' },
     totality: { title: 'The Sword of Root', grats: 'TOTALITY.',
-      text: 'You became root, walked into the lair no other dared, and threw down the Red Dragon Sudozar, Lord of Permissions. The Sword of Root is yours, and with it the whole system. There is nothing left to conquer. You ARE the machine now.' }
+      text: 'You became root, walked into the lair no other dared, and threw down the Red Dragon Sudozar, Lord of Permissions. The Sword of Root is yours, and with it the whole system. There is nothing left to conquer. You ARE the machine now.' },
+    bossrush: { title: 'The Gauntlet Run!', grats: 'CHAMPION!',
+      text: 'You walked the gauntlet end to end and put down every champion the realms could muster - sprite and dragon, lich and god-king alike. No maze, no throne, no mercy: just you and the worthiest foe each realm could field, one after another, until none were left standing.' }
   };
   function winSummaryHtml(badgeList) {
     var s = (NS.game && NS.game.winSummary) ? NS.game.winSummary() : null;
@@ -429,6 +459,7 @@
     // R62/R63: compute badges, persist the victory + badges as trophies.
     var earned = (NS.game && NS.game.badges) ? NS.game.badges(ending) : [];
     if (NS.game && NS.game.recordVictory) NS.game.recordVictory(ending, earned);
+    if (NS.game && NS.game.recordScore) NS.game.recordScore(ending);   // R105: log the run to the faculty scoreboard
     if (NS.theme && NS.theme.playSound) NS.theme.playSound('win');   // R70
     showModal(ENDINGS[ending].title, winHtml(ending, code, earned));
     var canvas = $('bq-fireworks');
@@ -606,6 +637,18 @@
       '<label class="bq-ng-row bq-ng-market"><input type="checkbox" id="bq-ng-market"> ',
         '<b>Black Market</b> - a hidden fence appears in the depths, selling magic ',
         'items, premium gear, and spell tomes for those with the gold to spend</label>',
+      '<h3 class="bq-ng-h">Ascension Mutators</h3>',
+      '<p class="bq-ng-sub">Optional twists for replay depth and bragging rights:</p>',
+      '<label class="bq-ng-row bq-ng-mut"><input type="checkbox" id="bq-ng-mut-fog"> ',
+        '<b>Fog of War</b> - the map shows only your path to the current room, not other explored branches</label>',
+      '<label class="bq-ng-row bq-ng-mut"><input type="checkbox" id="bq-ng-mut-noshops"> ',
+        '<b>No Shops</b> - every shop and black market is shuttered; live on what you find</label>',
+      '<label class="bq-ng-row bq-ng-mut"><input type="checkbox" id="bq-ng-mut-glass"> ',
+        '<b>Glass Cannon</b> - half the max HP, but you hit markedly harder</label>',
+      '<label class="bq-ng-row bq-ng-mut"><input type="checkbox" id="bq-ng-mut-double"> ',
+        '<b>Double Foes</b> - roughly twice as many monsters haunt the halls</label>',
+      '<label class="bq-ng-row bq-ng-mut"><input type="checkbox" id="bq-ng-mut-perma"> ',
+        '<b>Permadeath</b> - no merciful revives; a single death is a full wipe</label>',
       selectControl('bq-ng-cls', 'Class', clsOpts),
       selectControl('bq-ng-death', 'Death Rules', deathOpts),
       abilitiesHtml(),
@@ -689,6 +732,13 @@
     var respawn = !!($('bq-ng-respawn') && $('bq-ng-respawn').checked);   // R89: roaming monsters
     var tricks = !!($('bq-ng-tricks') && $('bq-ng-tricks').checked);      // R99: trick monsters
     var blackMarket = !!($('bq-ng-market') && $('bq-ng-market').checked); // R111: black market
+    var mutators = {   // R100: ascension mutators
+      fog: !!($('bq-ng-mut-fog') && $('bq-ng-mut-fog').checked),
+      noShops: !!($('bq-ng-mut-noshops') && $('bq-ng-mut-noshops').checked),
+      glass: !!($('bq-ng-mut-glass') && $('bq-ng-mut-glass').checked),
+      doubleFoes: !!($('bq-ng-mut-double') && $('bq-ng-mut-double').checked),
+      permadeath: !!($('bq-ng-mut-perma') && $('bq-ng-mut-perma').checked)
+    };
     var cls = ($('bq-ng-cls') && $('bq-ng-cls').value) || 'adventurer';             // R57 (dropdown)
     var deathMode = ($('bq-ng-death') && $('bq-ng-death').value) || 'merciful';     // death rules (dropdown)
     var gameMode = ($('bq-ng-gamemode') && $('bq-ng-gamemode').value) || 'apprentice';   // Game Mode (dropdown)
@@ -702,6 +752,7 @@
       dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
       dec.cls = cls; dec.deathMode = deathMode; dec.respawn = respawn; dec.tricks = tricks;   // R89/R99 ride the session
       dec.blackMarket = blackMarket;   // R111: black market rides the session
+      dec.mutators = mutators;      // R100: ascension mutators ride the session
       dec.abilities = abilities;    // R106: ability scores ride the session, not the code
       // dec.gameMode came FROM the code (it fully specifies the dungeon) - keep it.
       closeModal();
@@ -709,7 +760,7 @@
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, blackMarket: blackMarket, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme, abilities: abilities };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, blackMarket: blackMarket, mutators: mutators, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme, abilities: abilities };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
@@ -736,7 +787,23 @@
     if (!NS.game || !NS.game.newRandom) return;
     var mastery = !!(NS.game.isMastery && NS.game.isMastery());   // follow the current Spell Mastery setting
     // Fixed Game Mode so everyone races the IDENTICAL daily (it rides the code).
-    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery, gameMode: 'itadmin', fair: true });   // R63: fair race, no perks
+    NS.game.newRandom({ seed: dailySeed(), preset: 'normal', mastery: mastery, gameMode: 'itadmin', fair: true, daily: true });   // R63 fair + R101 daily best
+  }
+  // R101: the Daily Challenge screen - today's seed, YOUR best for it, and Play.
+  function dailyHtml() {
+    var esc = NS.util.escapeHtml;
+    var d = new Date();
+    var today = d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+    var best = (NS.game && NS.game.dailyBestFor) ? NS.game.dailyBestFor(dailySeed()) : null;
+    var bestHtml = best
+      ? '<div class="bq-daily-best"><b>Your best today:</b> score <b>' + (best.score || 0) + '</b>' +
+        (best.floor ? ', floor ' + best.floor : '') + (best.time ? ', time ' + esc(best.time) : '') +
+        (best.ending ? ' (' + esc(best.ending) + ')' : '') + '</div>'
+      : '<p class="bq-daily-none">You have not finished today\'s challenge yet. Set the bar!</p>';
+    return '<p>The Daily Challenge is a fixed seed-of-the-day: everyone who plays on <b>' + esc(today) +
+      '</b> (UTC) races the IDENTICAL dungeon. Your best run is kept locally.</p>' +
+      bestHtml +
+      '<div class="bq-modal-actions"><button data-act="daily-play">Play Today\'s Challenge</button> <button data-act="modal-close">Close</button></div>';
   }
 
   // ── R69: Manage Saves - named slots in localStorage ──────────────────────
@@ -974,7 +1041,12 @@
       case 'ng-begin':        beginNewGame(); break;
       case 'abil-inc':        adjustAbil(el && el.getAttribute('data-abil'), +1); break;   // R106 point-buy
       case 'abil-dec':        adjustAbil(el && el.getAttribute('data-abil'), -1); break;
-      case 'daily-challenge': menuOpen(false); startDaily(); break;   // R61: seed-of-the-day
+      case 'daily-challenge': menuOpen(false); showModal('Daily Challenge', dailyHtml()); break;   // R61/R101: best + play
+      case 'daily-play':      closeModal(); startDaily(); break;
+      case 'boss-rush':       menuOpen(false); if (NS.game && NS.game.startBossRush) NS.game.startBossRush(); break;   // R104
+      case 'scoreboard':      menuOpen(false); showModal('Scoreboard', scoreboardHtml()); break;   // R105
+      case 'scoreboard-csv':  downloadScoreboard(); break;
+      case 'scoreboard-clear': if (NS.game && NS.game.clearScoreboard) NS.game.clearScoreboard(); showModal('Scoreboard', scoreboardHtml()); break;
 
       case 'settings-toggle': toggleFlyout('bq-settings-menu'); break;
       case 'toggle-hud': {                       // R3: show/hide the HUD sidebar
@@ -1049,6 +1121,8 @@
         NS.theme.clearLocal();
         if (NS.game && NS.game.clearTrophies) NS.game.clearTrophies();   // R63
         if (NS.game && NS.game.clearSlots) NS.game.clearSlots();         // R69
+        if (NS.game && NS.game.clearScoreboard) NS.game.clearScoreboard();   // R105
+        if (NS.game && NS.game.clearDailyBests) NS.game.clearDailyBests();   // R101
         location.reload();
         break;
       default: break;

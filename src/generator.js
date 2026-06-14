@@ -363,6 +363,36 @@
     necropolis: [{ file: 'dart-trap', label: 'The dart-trap stings you' }, { file: 'sand-snare', label: 'The sand-snare drags you down' }, { file: 'curse-glyph', label: 'The curse-glyph withers you' }],
     clockwork:  [{ file: 'gear-snap', label: 'The gears snap at you' }, { file: 'steam-vent', label: 'The steam-vent scalds you' }, { file: 'spring-spike', label: 'The spring-spike jabs you' }]
   };
+  // R98 (theme v2 voice): per-theme LOOT adjectives + set-piece flavor lines. The
+  // helpers below index these by an ALREADY-DRAWN value (the gem / the floor), so
+  // NO new rng is consumed and the maze/structure stays byte-identical (only the
+  // theme's flavour TEXT changes). Catacombs (theme 0) is absent here -> it keeps
+  // its exact pre-R98 wording, so the self-test's theme-0 seeds are untouched.
+  var THEME_VOICE = {
+    greenwood:  { loot: ['a dew-bright', 'a moss-girt', 'a sun-warmed', 'a root-cradled'], voice: ['The green wood holds its breath.', 'Something old watches from the briar.', 'The thorns draw back, then close behind you.'] },
+    fey:        { loot: ['a glamoured', 'a moon-pale', 'a wish-bright', 'a silver-touched'], voice: ['The glamour thickens here.', 'A bargain hangs unspoken in the air.', 'Nothing in this place is quite as it seems.'] },
+    gothic:     { loot: ['a grave-cold', 'a tarnished', 'a velvet-wrapped', 'a candle-lit'], voice: ['The portraits seem to lean in.', 'A clock ticks where no clock hangs.', 'The cold here has a patient hunger.'] },
+    hellscape:  { loot: ['a soot-blackened', 'an ember-warmed', 'a slag-crusted', 'a brimstone-kissed'], voice: ['The heat presses like a hand.', 'Something vast turns in the magma below.', 'The forge remembers everything it takes.'] },
+    stacks:     { loot: ['a dust-jacketed', 'a leather-bound', 'a gilt-edged', 'a vellum-wrapped'], voice: ['The silence here indexes you.', 'A page turns with no hand to turn it.', 'The catalogue quietly notes your passing.'] },
+    starship:   { loot: ['a vacuum-sealed', 'a frost-rimed', 'a salvaged', 'a static-charged'], voice: ['A bulkhead seals somewhere unseen.', 'The dead ship logs your position.', 'Emergency lights stutter, then hold.'] },
+    cloud:      { loot: ['a rack-mounted', 'a blinking', 'a cold-stored', 'a fiber-spooled'], voice: ['A fan fails, and the silence grows.', 'An alert escalates, unattended.', 'The cluster routes quietly around you.'] },
+    frostfell:  { loot: ['a frost-glazed', 'a rime-crusted', 'a glacier-blue', 'a snow-buried'], voice: ['The cold leans in to listen.', 'Ice groans deep in the glacier.', 'The wind drops to a waiting hush.'] },
+    necropolis: { loot: ['a gold-leafed', 'a linen-wrapped', 'a tomb-sealed', 'a hieroglyph-carved'], voice: ['The painted gods watch, and wait.', 'Sand sifts from a cracking cartouche.', 'The dead keep their long accounts.'] },
+    clockwork:  { loot: ['a brass-cased', 'a clockwork', 'a steam-warmed', 'a finely-geared'], voice: ['A great gear engages, unseen.', 'The city ticks you into its schedule.', 'Pressure climbs somewhere far below.'] }
+  };
+  // a themed loot adjective for gem `g` (indexed by the gem, no new rng draw);
+  // catacombs keeps the original "a glittering <gem>".
+  function lootFlavor(g) {
+    var v = THEME_VOICE[activeTheme.key];
+    var adj = v ? v.loot[(GEMS.indexOf(g) + (g.length || 0)) % v.loot.length] : 'a glittering';
+    return adj + ' ' + g;
+  }
+  // a themed set-piece flavor line for a floor (indexed by the floor, no new rng
+  // draw); catacombs returns '' so its scrolls are byte-identical.
+  function themeVoice(floor) {
+    var v = THEME_VOICE[activeTheme.key];
+    return v ? '\n' + v.voice[((floor || 1) - 1) % v.voice.length] : '';
+  }
   function themeAt(idx) { return THEMES[(idx | 0)] || THEMES[0]; }
   // The theme in force for THIS generate() pass. Module-scoped so the module-level
   // scroll/monster helpers can read it; set at the top of generate()/totality().
@@ -402,6 +432,7 @@
     var themeIdx = opts.theme | 0; activeTheme = themeAt(themeIdx);   // R81: vocabulary theme (0 = catacombs, unchanged)
     var tricksOn = !!opts.tricks;   // R99: opt-in "trick monsters" (gated so OFF is byte-identical)
     var bmOn = !!opts.blackMarket;  // R111: opt-in "black market" (gated so OFF is byte-identical)
+    var doubleFoes = !!opts.doubleFoes;   // R100: "Double Foes" mutator (~2x monster spawn rate; OFF byte-identical)
     var entries = [];
     function add(path, type, content, exec, target, owner, mode, group) { entries.push({ path: path, type: type, content: content, exec: !!exec, target: target, owner: owner, mode: mode, group: group }); }
     function dir(p) { add(p, 'dir'); }
@@ -549,7 +580,10 @@
 
     // ── room population ──────────────────────────────────────────────────
     function populate(roomPath, i, total) {
-      if (rng.chance(Math.min(0.9, (0.3 + i * 0.05) * encScale))) addMonster(roomPath, i, total, 1);
+      // R100 Double Foes mutator: ~double the monster spawn rate (the rng.chance
+      // still draws once, so OFF is byte-identical; ON just spawns more often).
+      var mc = (0.3 + i * 0.05) * encScale;
+      if (rng.chance(doubleFoes ? Math.min(0.97, mc * 2) : Math.min(0.9, mc))) addMonster(roomPath, i, total, 1);
       if (rng.chance(0.32 * lootScale)) addPotion(roomPath);
       if (rng.chance(0.42 * lootScale)) addTreasure(roomPath, i);
       if (rng.chance(0.12 * lootScale)) addWeapon(roomPath);
@@ -1083,7 +1117,7 @@
     }
     function addTreasure(roomPath, i) {
       if (rng.chance(0.4)) { exe(roomPath + '/gold', goldScript(Math.round(rng.range(25, 60 + i * 8) * goldScale))); }   // R34/R90 + 2026-06-13: bigger gold piles
-      else { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript('a glittering ' + g, g)); }
+      else { var g = rng.pick(GEMS); exe(roomPath + '/' + g, treasureScript(lootFlavor(g), g)); }   // R98: themed loot adjective (no new rng draw)
     }
     function addWeapon(roomPath) { var w = rng.pick(WEAPONS); exe(roomPath + '/' + w.n, weaponScript(w)); }
     function addArmor(roomPath) {
@@ -1131,7 +1165,8 @@
   function deadEndScroll(floor, total, name, rng) {
     return cap(name) + ' -- ' + rng.pick(activeTheme.atmos) + '.\n' + rng.pick(activeTheme.sense) + '\n\n' +
       'Floor ' + floor + ' of ' + total + '. The room chokes shut here -- a wall of\n' +
-      'fallen rock, no stairs down. Not the way. Back to the landing:  ' + hi('cd ..') + '\n';
+      'fallen rock, no stairs down. Not the way. Back to the landing:  ' + hi('cd ..') + '\n' +
+      themeVoice(floor);   // R98: a themed flavor line (empty for catacombs -> byte-identical)
   }
   function stairsScript() {
     return '#!/bin/bash\n' +
@@ -1565,7 +1600,8 @@
       'apiece, and two guardians keep them. Each guardian you best breaks ONE\n' +
       'seal -- by a different art: one yields ownership ( the vault becomes\n' +
       'yours), one admits you to its guild ( see  ' + hi('groups') + ' ). Until a seal breaks,\n' +
-      ' ' + hi('cd') + '  into its vault is "Permission denied". Best BOTH to claim BOTH gems.\n';
+      ' ' + hi('cd') + '  into its vault is "Permission denied". Best BOTH to claim BOTH gems.\n' +
+      themeVoice(floor);   // R98: a themed flavor line (empty for catacombs -> byte-identical)
   }
   function trialFoeScript(name, fname, st, unlockCmd, type) {
     var victory = '    echo "The ' + name + ' falls, and a seal it kept gives way!"\n' +
@@ -2118,7 +2154,59 @@
       '  fight\n}\nfight\n';
   }
 
-  NS.generator = { generate: generate, totality: totality, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
+  // ── R104: Boss Rush - the themed bosses, back-to-back, no maze ───────────
+  // A linear chain of arenas (one per theme), each holding that realm's apex
+  // foe with escalating stats. You descend ( cd ) from champion to champion;
+  // beating one heals you and points at the next; the last fires the 'bossrush'
+  // win. game.js gives the delver a champion's loadout so it is a pure fight.
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function bossRushFoe(name, type, st, last, nextArena) {
+    var GRN = '\\e[1;32m', YEL = '\\e[1;33m', RST = '\\e[0m';
+    var victory = '    echo "The ' + name + ' falls!"\n' +
+      '    bq-xp ' + (st.xp || 200) + '\n' +
+      (last
+        ? '    echo -e "' + GRN + '================  THE GAUNTLET IS WON  ================' + RST + '"\n    bq-victory bossrush\n'
+        : '    let HP=HP+45; if [ "$HP" -gt "$MAXHP" ]; then HP=$MAXHP; fi; export HP\n' +   // a second wind between champions
+          '    echo -e "You catch your breath (+45 HP, now $HP). One champion down -- descend: ' + YEL + 'cd ' + nextArena + RST + '"\n') +
+      corpse('carcass-' + slug(name), 'Here lies the ' + name + ' (' + type + '), a gauntlet champion undone.') +
+      '    rm -f ' + slug(name) + '\n';
+    return d20Body(name, st, victory, 'The ' + name + ' lays you low. The gauntlet has beaten you...', type);
+  }
+  function bossRush(seed) {
+    activeTheme = THEMES[0];                     // reset; each arena names its boss from its own theme
+    var entries = [];
+    function add(p, t, c, x) { entries.push({ path: p, type: t, content: (c == null ? undefined : c), exec: !!x }); }
+    add('/entrance', 'dir');
+    var arenas = THEMES.length;                  // one per theme
+    add('/entrance/scroll.txt', 'file',
+      'THE GAUNTLET.\n\nNo maze. No amulet. No mercy. ' + arenas + ' realms, ' + arenas + ' champions,\n' +
+      'one after another, each deadlier than the last. Beat one and you catch a\n' +
+      'second wind before the next. Fall once and the run is over.\n\n' +
+      'Descend:  ' + hi('cd arena-01') + '   ( ' + hi('status') + '  shows your champion\'s loadout.)\n');
+    var path = '/entrance';
+    for (var idx = 0; idx < arenas; idx++) {
+      var th = THEMES[idx];
+      var arena = 'arena-' + pad2(idx + 1);
+      path = path + '/' + arena;
+      add(path, 'dir');
+      var topTier = MONSTERS.length - 1;
+      var nm = (th.mon && th.mon.length) ? th.mon[topTier % th.mon.length] : MONSTERS[topTier][0];
+      var type = MONSTERS[topTier][6];
+      var last = (idx === arenas - 1);
+      var next = last ? null : ('arena-' + pad2(idx + 2));
+      var st = { ac: 16 + Math.floor(idx / 3), hp: 22 + idx * 7, th: 6 + Math.floor(idx / 3), dmg: 7 + Math.floor(idx / 2), xp: 350 + idx * 150 };
+      var atm = th.atmos || ATMOS;
+      add(path + '/scroll.txt', 'file',
+        'ARENA ' + (idx + 1) + ' of ' + arenas + ' -- ' + th.name + '. ' + atm[idx % atm.length] + '.\n\n' +
+        'The realm fields its champion: the ' + nm + ' (' + type + ').\n' +
+        'Draw steel:  ' + hi('./' + slug(nm)) + '   (' + hi('auto') + '  commits to the kill.)\n' +
+        (last ? '\nThis is the last of them. End it, and the gauntlet is yours.\n' : ''));
+      add(path + '/' + slug(nm), 'file', bossRushFoe(nm, type, st, last, next), true);
+    }
+    return { entries: entries, meta: { seed: (seed >>> 0), bossRush: true, arenas: arenas, host: 'gauntlet' } };
+  }
+
+  NS.generator = { generate: generate, totality: totality, bossRush: bossRush, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
     TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS,
     MAGIC_ITEMS: MAGIC_ITEMS, MAGIC_BY_NAME: MAGIC_BY_NAME, magicItemScript: magicItemScript, magicDesc: magicDesc,   // R110
     monsterAbilities: monsterAbilities, monsterAbilitiesByType: monsterAbilitiesByType,   // R108: clean-room stat blocks
