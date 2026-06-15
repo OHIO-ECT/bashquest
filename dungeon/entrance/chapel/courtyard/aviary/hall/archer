@@ -28,8 +28,10 @@ duel() {
   echo
   echo -e "\e[2mYou \e[0m\e[1;32mHP $HP/$MAXHP\e[0m\e[2m  AC $AC  Atk +$(( ATK + ${WHIT:-0} ))\e[0m     -     \e[2mSocket Archer \e[0m\e[1;31mHP $FOE/6\e[0m"
   if [ "$AUTO" = "1" ]; then
-    echo -e "  \e[2m(auto-firing aim $LASTAIM...)\e[0m"
-    sleep 0.4
+    echo -e "  \e[2m(auto-firing aim $LASTAIM... Ctrl+C to stop)\e[0m"
+    bq-autowait || { AUTO=0; echo -e "  \e[1;33mAuto-fire stopped - back to round-by-round.\e[0m"; }
+  fi
+  if [ "$AUTO" = "1" ]; then
     AIM="$LASTAIM"
   else
     echo -ne "Call your aim -- \e[1;32m1\e[0m high, \e[1;32m2\e[0m level, \e[1;32m3\e[0m low ( \e[1;32m[Enter]\e[0m = aim $LASTAIM, \e[1;36mauto\e[0m = autofire, \e[1;31mrun\e[0m = flee): "

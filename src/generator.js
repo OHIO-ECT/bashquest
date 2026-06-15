@@ -1234,10 +1234,13 @@
       '    echo -n "$MHP" > "$HPF"\n    return\n  fi\n' +
       '  echo\n' +                                          // blank line: separate each round so the log scans
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + cap(name) + ' ' + RST + RED + 'HP $MHP/' + st.hp + RST + DIM + '  AC ' + st.ac + '  Atk +' + st.th + RST + '"\n' +
-      // R47: auto-attack -- once on, skip the prompt and keep swinging
+      // R47: auto-attack -- once on, skip the prompt and keep swinging. R: a Ctrl+C
+      // during the auto pause (bq-autowait) drops AUTO back to 0 -> round-by-round.
       '  if [ "$AUTO" = "1" ]; then\n' +
-      '    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n' +
-      '    sleep 0.4\n' +
+      '    echo -e "  ' + DIM + '(auto-attacking... Ctrl+C to stop)' + RST + '"\n' +
+      '    bq-autowait || { AUTO=0; echo -e "  ' + YEL + 'Auto-attack stopped - back to round-by-round.' + RST + '"; }\n' +
+      '  fi\n' +
+      '  if [ "$AUTO" = "1" ]; then\n' +
       '    SWING=""\n' +
       '  else\n' +
       // R: typeable choices are coloured - [Enter] green, auto cyan, run red.
@@ -1798,7 +1801,7 @@
       'fight() {\n' +
       '  echo\n' +
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  AC ' + ac + '  Atk +' + th + '  Rage +$RAGE' + RST + '"\n' +
-      '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
+      '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking... Ctrl+C to stop)' + RST + '"\n    bq-autowait || { AUTO=0; echo -e "  ' + YEL + 'Auto-attack stopped - back to round-by-round.' + RST + '"; }\n  fi\n  if [ "$AUTO" = "1" ]; then\n    SWING=""\n  else\n' +
       '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
       '  case "$SWING" in\n' +
       '    run|RUN|Run|r|R|flee|Flee)\n' +
@@ -2139,7 +2142,7 @@
       'fight() {\n' +
       '  echo\n' +
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  AC ' + ac + '  Atk +' + th + '  Rage +$RAGE' + RST + '"\n' +
-      '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking...)' + RST + '"\n    sleep 0.4\n    SWING=""\n  else\n' +
+      '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking... Ctrl+C to stop)' + RST + '"\n    bq-autowait || { AUTO=0; echo -e "  ' + YEL + 'Auto-attack stopped - back to round-by-round.' + RST + '"; }\n  fi\n  if [ "$AUTO" = "1" ]; then\n    SWING=""\n  else\n' +
       '    echo -ne "Attack ' + name + '   ' + GRN + '[Enter]' + RST + ' = ${WEAPON:-unarmed}, ' + BCY + 'auto' + RST + ' = autoattack, ' + RED + 'run' + RST + ' = flee: "\n    read SWING\n  fi\n' +
       '  case "$SWING" in\n' +
       '    run|RUN|Run|r|R|flee|Flee)\n' +

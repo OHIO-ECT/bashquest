@@ -507,11 +507,18 @@ menu main`.
     the next level. The HUD HP bar's denominator is `$MAXHP` (matches `status`),
     not just the highest HP seen.
   - **R47 auto-attack:** typing `auto`/`a` at the swing prompt sets `AUTO=1`;
-    thereafter the loop SKIPS the `read` and swings every round (a short
-    `sleep 0.4` so it is watchable) until the fight ends one way or the other.
-    There is no mid-auto break (the blocking `read` model can't poll a keypress)
-    - committing to auto is the trade. Wired into `d20Body`, the `statue`, and
-    the `archer` (which repeats `LASTAIM`).
+    thereafter the loop SKIPS the `read` and swings every round until the fight
+    ends. The auto pause is now the **`bq-autowait` builtin** (replaces the bare
+    `sleep 0.4`): it waits ~0.4s (watchable) then returns 1 if the player pressed
+    **Ctrl+C**, so the bash does `bq-autowait || { AUTO=0; ... }` and **falls back to
+    round-by-round** (user 2026-06-14, fixing the old "no mid-auto break"). Ctrl+C
+    is caught in `terminal.onKeyDown` ONLY while a script is `running` (so copy still
+    works at the prompt), setting an `interruptReq` flag that `terminal.takeInterrupt`
+    consumes; a fresh command clears it. The combat body is now TWO `if [ "$AUTO" =
+    "1" ]` blocks (autowait, then auto-swing-or-prompt) so the interrupted round
+    PROMPTS rather than auto-swinging. Wired into `d20Body`, `bossScript`,
+    `sudozarScript`, and the hand-authored `statue` + `archer` (which repeats
+    `LASTAIM`). (`ctrlc-*` tests.)
   Output is COLOURISED and laid out to **scan quickly** (user 2026-06-12): each
   round is separated by a blank line and opens with a labelled status line
   `You HP X/$MAXHP  AC ..  Atk +..     -     <Foe> HP A/B  AC ..  Atk +..` (your

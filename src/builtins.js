@@ -912,6 +912,18 @@
     E[NS.util.baseItem(name)] = plus;
     return 0;
   }
+  // R hidden hook: the auto-attack pause. Sleeps ~0.4s (so auto-combat is watchable),
+  // then reports whether the player pressed Ctrl+C during the fight: returns 1 (an
+  // interrupt - the combat bash does `bq-autowait || AUTO=0` to drop back to round-by-
+  // round) or 0 (keep auto-attacking). The single blocking-read model cannot poll a
+  // key mid-`read`, so auto skips the read and this builtin checks the flag instead.
+  function autowaitB() {
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        resolve((NS.terminal && NS.terminal.takeInterrupt && NS.terminal.takeInterrupt()) ? 1 : 0);
+      }, 400);
+    });
+  }
   // R12 hidden hook: the relics you carry sap the pit boss. Sets $BOSS_DEBUFF
   // (3 HP per item in $I) for the boss script to subtract from its HP pool.
   function bossprepB(ctx) {
@@ -1311,7 +1323,7 @@
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-enchant': enchantB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-enchant': enchantB, 'bq-autowait': autowaitB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
     'bq-afflict': afflictB, 'bq-scroll': scrollB,
     'bq-deed': deedB,   // R73: record an assignment deed (puzzle/forge/relay/...)
     'bq-slot': slotB    // R109: place/clear an item in a worn body slot (R110 magic items use this)

@@ -2207,6 +2207,17 @@
       .entries.some(function (e) { return /\/shop$/.test(e.path) && /bq-gear fixed 0 1 1/.test(e.content || ''); });
     check('r136-tm-shop-full', has136);
 
+    // ── R: Ctrl+C interrupts auto-attack -> falls back to round-by-round ────
+    check('ctrlc-autowait-0', (await NS.builtins.table['bq-autowait']()) === 0);     // no interrupt -> 0 (keep auto)
+    var ccSleep = T.submit('sleep 1'); await delay(60);                              // a running script (running === true)
+    document.getElementById('bq-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }));
+    check('ctrlc-sets-interrupt', NS.terminal.takeInterrupt() === true);             // Ctrl+C while running arms the flag
+    await ccSleep;
+    check('ctrlc-not-at-prompt', (document.getElementById('bq-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true })), NS.terminal.takeInterrupt() === false));   // NOT armed at the prompt (copy still works)
+    // the generated combat bodies route the auto pause through bq-autowait
+    var foeCC = NS.generator.generate(55, { depth: 8, branch: 0.5 }).entries.filter(function (e) { return /fight\(\)/.test(e.content || '') && /bq-seen/.test(e.content || ''); })[0];
+    check('ctrlc-combat-wired', !!foeCC && /bq-autowait \|\| \{ AUTO=0/.test(foeCC.content) && /Ctrl\+C to stop/.test(foeCC.content));
+
     // ── R109: twelve Pathfinder body slots (the equipment framework) ───────
     NS.game.newRandom({ seed: 31, preset: 'normal' }); await delay(20);
     var slots109 = NS.game.bodySlots(), keys109 = slots109.map(function (s) { return s.key; });

@@ -14,6 +14,7 @@
   var running = false;
   var awaitingRead = null;     // resolver fn while a script is blocked on read
   var awaitingKey = null;      // R75: resolver fn while a pager (less/more) waits on ONE key
+  var interruptReq = false;    // R: Ctrl+C pressed while a script runs (consumed by bq-autowait to stop auto-attack)
   var keyPromptEl = null;      // R75: the ephemeral pager status line, removed when a key arrives
 
   // ── streamed ANSI rendering ─────────────────────────────────────────
@@ -290,6 +291,7 @@
 
     if (val.trim() === '') { restHeal(); refreshPrompt(); return; }
 
+    interruptReq = false;        // a fresh command clears any stale Ctrl+C
     running = true;
     try { await NS.interpreter.runLine(val, io); }
     catch (err) { io.writeErr('bashquest: ' + (err && err.message || 'error') + '\n'); if (window.console) console.error(err); }
@@ -302,6 +304,14 @@
 
   // ── history + Tab ───────────────────────────────────────────────────
   function onKeyDown(e) {
+    // R: Ctrl+C (or Cmd+C) while a SCRIPT is running requests an interrupt - the
+    // auto-attack loop's `bq-autowait` consumes it and falls back to round-by-round.
+    // Only intercepted while running, so normal copy still works at the prompt.
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C') && running) {
+      interruptReq = true;
+      e.preventDefault();
+      return;
+    }
     if (awaitingKey) {                                // R75: the pager consumes one key, no echo
       e.preventDefault();
       sendKey(e.key);
@@ -428,6 +438,7 @@
     write: function (s) { io.write(s); }, writeErr: function (s) { io.writeErr(s); },
     sys: sys, banner: banner, refreshPrompt: refreshPrompt, liveCountdown: liveCountdown,
     sendKey: sendKey,                                      // R75: drive the less/more pager (also used by the self-test)
+    takeInterrupt: function () { var i = interruptReq; interruptReq = false; return i; },   // R: consume a Ctrl+C (bq-autowait + the self-test)
     getHistory: function () { return history.slice(); },   // R23: for `history` + download
     // record a non-command marker in the history log (e.g. a Spell Mastery flip).
     // It is a `#` comment, so recalling + running it via Up/Down is a safe no-op.

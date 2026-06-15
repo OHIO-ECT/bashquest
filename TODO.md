@@ -87,6 +87,17 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- CTRL+C INTERRUPTS AUTO-ATTACK (user 2026-06-14): committing to `auto` in combat is
+  no longer a one-way door - pressing **Ctrl+C** drops back to round-by-round. The auto
+  pause is now the **`bq-autowait`** builtin (replaces the bare `sleep 0.4`): it waits
+  ~0.4s then returns 1 if Ctrl+C was pressed, so the combat bash does `bq-autowait || {
+  AUTO=0; ... }`. `terminal.onKeyDown` catches Ctrl+C ONLY while a script is `running`
+  (so copy still works at the prompt), sets an `interruptReq` flag that
+  `terminal.takeInterrupt` consumes (cleared on a fresh command). Each combat body is
+  now two `if [ "$AUTO"="1" ]` blocks so the interrupted round PROMPTS instead of
+  auto-swinging. Wired into `d20Body` + `bossScript` + `sudozarScript` + the starter
+  `statue`/`archer`. (`ctrlc-autowait-0`/`-sets-interrupt`/`-not-at-prompt`/
+  `-combat-wired`; 628 pass.)
 - ROAMING MONSTERS DEFAULT-ON + VISIBLE (user 2026-06-14, R128/R89 follow-up): the
   carcass hint was hidden behind a setting the player could not see, so (1) **Roaming
   Monsters is now ON by default** - `main.js` boots `newRandom({...respawn:true})` and

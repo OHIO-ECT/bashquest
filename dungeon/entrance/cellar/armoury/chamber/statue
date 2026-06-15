@@ -38,8 +38,10 @@ fight() {
   echo
   echo -e "\e[2mYou \e[0m\e[1;32mHP $HP/$MAXHP\e[0m\e[2m  AC $AC  Atk +$BON\e[0m     -     \e[2mStone Sentinel \e[0m\e[1;31mHP $MHP/18\e[0m\e[2m  AC 12  Atk +3\e[0m"
   if [ "$AUTO" = "1" ]; then
-    echo -e "  \e[2m(auto-attacking...)\e[0m"
-    sleep 0.4
+    echo -e "  \e[2m(auto-attacking... Ctrl+C to stop)\e[0m"
+    bq-autowait || { AUTO=0; echo -e "  \e[1;33mAuto-attack stopped - back to round-by-round.\e[0m"; }
+  fi
+  if [ "$AUTO" = "1" ]; then
     SWING=""
   else
     echo -ne "Attack the Stone Sentinel   \e[1;32m[Enter]\e[0m = ${WEAPON:-sword}, \e[1;36mauto\e[0m = autoattack, \e[1;31mrun\e[0m = flee: "
