@@ -867,7 +867,9 @@
     return '\x1b[1m' + title + '\x1b[0m' + new Array(gap + 1).join(' ') + right + '\n\n' +
       H('NAME') + '    bq-cheat - the author\'s cheat / testing console (dev mode only)\n\n' +
       H('SYNOPSIS') + '    bq-cheat <subcommand> [args]\n' +
-      '    Enable with  ?dev=1  in the URL, or  bq-cheat on .\n\n' +
+      '    Enable with  ?dev=1  in the URL, or  bq-cheat on .\n' +
+      '    Run a subcommand with NO (or a bad) argument to LIST its legal values;\n' +
+      '    in dev mode  Tab  completes the subcommand AND its argument.\n\n' +
       H('GOD / SURVIVAL') +
       '    god             toggle invulnerability (HP clamped up to MAXHP each tick)\n' +
       '    heal            restore HP to MAXHP\n' +
@@ -1532,6 +1534,7 @@
   // gauges (free/df/du), and the static readouts (uptime/uname/lscpu/lsblk/dmesg/
   // env). The hog at PID 666 is the find-and-kill-it puzzle target.
   var MEM_TOTAL_KB = 16384000;   // 16 GiB, matching Totality's /proc/meminfo
+  var SHELL_PID = 1337;          // R143: the player's OWN interactive shell ($$) - killing it is fatal
   function procs() {
     var S = NS.state.session;
     if (!S.procs) {
@@ -1542,7 +1545,7 @@
         { pid: 203, user: 'www-data', cpu: 0.3, mem: 1.2, stat: 'S', time: '0:00', cmd: 'nginx: worker process' },
         { pid: 211, user: 'root', cpu: 0.0, mem: 0.4, stat: 'Ss', time: '0:00', cmd: '/lib/systemd/systemd-journald' },
         { pid: 666, user: 'root', cpu: 98.7, mem: 41.5, stat: 'R', time: '6:13', cmd: 'cryptominer --stratum dark-pool.onion' },
-        { pid: 1337, user: 'adventurer', cpu: 0.0, mem: 0.5, stat: 'Ss', time: '0:02', cmd: '-bash' },
+        { pid: SHELL_PID, user: 'adventurer', cpu: 0.0, mem: 0.5, stat: 'Ss', time: '0:02', cmd: '-bash' },   // R143: the player's own login shell ($$)
         { pid: 1402, user: 'adventurer', cpu: 0.1, mem: 0.2, stat: 'R+', time: '0:00', cmd: 'ps aux' }
       ];
     }
@@ -1576,6 +1579,14 @@
     if (!pf.rest.length) { err(ctx, 'kill: usage: kill [-9] <pid>\n'); return 1; }
     if (isNaN(pid)) { err(ctx, 'kill: ' + pf.rest[0] + ': arguments must be process ids\n'); return 1; }
     if (pid === 1) { err(ctx, 'kill: (1): Operation not permitted\n'); return 1; }
+    // R143: signalling your OWN interactive shell ends the session - a real
+    // game-over (the $SHELL death flow), not a silent no-op. `kill $$`,
+    // `kill 1337`, `kill -9 1337` all land here; Totality obeys the same rule.
+    if (pid === SHELL_PID) {
+      out(ctx, '\x1b[1;31mYou signalled your own shell ( PID ' + SHELL_PID + ' ). The terminal goes dark...\x1b[0m\n');
+      if (NS.game && NS.game.reset) { NS.game.reset(); throw { __ctl: 'reset' }; }
+      return 0;
+    }
     var p = procs(), idx = -1; for (var i = 0; i < p.length; i++) if (p[i].pid === pid) idx = i;
     if (idx < 0) { err(ctx, 'kill: (' + pid + '): No such process\n'); return 1; }
     var dead = p.splice(idx, 1)[0];
@@ -1688,7 +1699,7 @@
     uptime: uptimeC, uname: unameC, lscpu: lscpuC, lsblk: lsblkC, dmesg: dmesgC, env: envC   // R84
   };
 
-  NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js, procs: procs };   // procs: R84 process table (R99 zombie registers into it)
+  NS.coreutils = { table: table, sha256hex: sha256hex, sha256js: sha256js, procs: procs, SHELL_PID: SHELL_PID };   // procs: R84 process table (R99 zombie registers into it); SHELL_PID: R143 the player's $$ shell
 
   // ── SHA-256: SubtleCrypto with a compact pure-JS fallback (plain HTTP) ──
   async function sha256hex(str) {

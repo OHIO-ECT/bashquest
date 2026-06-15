@@ -552,7 +552,7 @@
   function spawnInRoom(room, floorIdx) {
     var o = current.optsUsed || {};
     var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
-    var foe = NS.generator.respawnFoe(floorIdx, o.depth || 7, seed, { dmgScale: o.dmgScale || 1 });
+    var foe = NS.generator.respawnFoe(floorIdx, o.depth || 7, seed, { dmgScale: o.dmgScale || 1, monsterAbilities: !!current.monsterAbilities });   // R145: roaming respawns honour the mode
     NS.vfs.rm(room + '/carcass', { force: true });                // the body is dragged off
     NS.vfs.writeFile(room + '/' + foe.fname, foe.script, { exec: true });
     // A sealed strongbox ONLY drops for an Infiltrator - for anyone else it is
@@ -741,11 +741,15 @@
   // types the real command, it runs for real, and the tutorial advances when the
   // right one is used (terminal.submit calls game.tutorialStep after each line).
   // Skippable with `skip`; shown via the menu (and a one-time boot pointer).
+  // R67/R117: each step carries a `match` that BOTH advances the step (tutorialStep)
+  // AND gates input (tutorialGate) - so the two never drift. Look/read steps are
+  // lenient on the argument; the navigation step must be `cd chamber` (not `cd ..`),
+  // so the student cannot wander off the garden path.
   var TUT_STEPS = [
-    { cmd: 'ls',  intro: 'Step 1 of 4.  Light your torch to see this room:   ' + cmd('ls') },
-    { cmd: 'cat', intro: 'Step 2 of 4.  Read the scroll at your feet:   ' + cmd('cat scroll.txt') },
-    { cmd: 'cd',  intro: 'Step 3 of 4.  Walk into the next room:   ' + cmd('cd chamber') },
-    { cmd: 'cat', intro: 'Step 4 of 4.  Read what waits there:   ' + cmd('cat scroll.txt') }
+    { cmd: 'ls',  match: /^ls\b/,                intro: 'Step 1 of 4.  Light your torch to see this room:   ' + cmd('ls') },
+    { cmd: 'cat', match: /^cat\b/,               intro: 'Step 2 of 4.  Read the scroll at your feet:   ' + cmd('cat scroll.txt') },
+    { cmd: 'cd',  match: /^cd\s+chamber(\/|\s|$)/, intro: 'Step 3 of 4.  Walk into the next room:   ' + cmd('cd chamber') },
+    { cmd: 'cat', match: /^cat\b/,               intro: 'Step 4 of 4.  Read what waits there:   ' + cmd('cat scroll.txt') }
   ];
   function tutorialEntries() {
     return [
@@ -779,12 +783,24 @@
     NS.terminal.sys(TUT_STEPS[0].intro);
   }
   function tutorialActive() { return !!NS.state.session.tutorial; }
+  // R117: called by terminal.submit BEFORE the line runs. Returns whether to LET the
+  // line through; while a tutorial is active it allows ONLY the current step's
+  // expected command (and `skip`), blocking everything else with a nudge so the
+  // student is held to ls -> cat scroll.txt -> cd chamber -> cat scroll.txt.
+  function tutorialGate(line) {
+    var T = NS.state.session.tutorial; if (!T) return true;     // not in a tutorial: allow everything
+    if (/^\s*skip\s*$/i.test(line)) { tutEnd(true); return false; }   // skip ENDS it (don't run "skip" as a command)
+    var want = TUT_STEPS[T.step]; if (!want) return true;
+    if (want.match.test((line || '').trim())) return true;      // the expected command: let it through (tutorialStep advances)
+    NS.terminal.sys('\x1b[1;33mTutorial:\x1b[0m stay on the path for now -  ' + want.intro +
+      '\n   (or type  ' + cmd('skip') + '  to leave the tutorial.)');
+    return false;
+  }
   function tutorialStep(line) {
     var T = NS.state.session.tutorial; if (!T) return;
     if (/^\s*skip\s*$/i.test(line)) { tutEnd(true); return; }
-    var first = ((line || '').trim().split(/\s+/)[0] || '').replace(/^\.\//, '');
     var want = TUT_STEPS[T.step]; if (!want) return;
-    if (first !== want.cmd) return;              // wrong command: just wait (non-blocking)
+    if (!want.match.test((line || '').trim())) return;          // not the expected command: wait (the gate already blocked it)
     T.step++;
     if (T.step >= TUT_STEPS.length) { tutEnd(false); return; }
     NS.terminal.sys('\x1b[1;32mGood.\x1b[0m  ' + TUT_STEPS[T.step].intro);
@@ -1114,6 +1130,7 @@
       theme: opts.theme | 0,        // R81: vocabulary theme (0 = catacombs)
       tricks: !!opts.tricks,        // R99: opt-in trick monsters (gated; OFF = byte-identical)
       blackMarket: !!opts.blackMarket,  // R111: opt-in black market (gated; OFF = byte-identical)
+      monsterAbilities: !!opts.monsterAbilities,   // R145: opt-in ability-driven combat + ranged foes (gated; OFF = byte-identical)
       doubleFoes: !!(opts.mutators && opts.mutators.doubleFoes)   // R100: the one gen-side mutator (OFF = byte-identical)
     };
     var gen = NS.generator.generate(seed, cfg);
@@ -1134,11 +1151,12 @@
       respawn: !!opts.respawn,        // R89: opt-in random/respawning monsters
       tricks: !!opts.tricks,          // R99: opt-in trick monsters
       blackMarket: !!opts.blackMarket,   // R111: opt-in black market
+      monsterAbilities: !!opts.monsterAbilities,   // R145: opt-in ability-driven combat + ranged foes (rides Save/Load + hardcore)
       mutators: cloneMutators(opts.mutators),   // R100: ascension mutators (Fog/No Shops/Glass Cannon/Double Foes/Permadeath)
       daily: !!opts.daily,            // R101: a Daily Challenge run (its best rides the daily leaderboard)
       deathMode: opts.deathMode || 'merciful',   // death rules: classic | merciful | hardcore (MERCIFUL is the default, user 2026-06-12)
       // hardcore death re-rolls with these same settings (a fresh seed):
-      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, blackMarket: !!opts.blackMarket, mutators: cloneMutators(opts.mutators), fair: !!opts.fair, cls: opts.cls || 'adventurer', abilities: opts.abilities || null, deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
+      optsUsed: { preset: cfg.preset, depth: cfg.depth, dmgScale: cfg.dmgScale, hp: cfg.hp, encScale: cfg.encScale, lootScale: cfg.lootScale, branch: cfg.branch, mastery: !!opts.mastery, gameMode: cfg.gameMode, theme: cfg.theme, tricks: !!opts.tricks, blackMarket: !!opts.blackMarket, monsterAbilities: !!opts.monsterAbilities, mutators: cloneMutators(opts.mutators), fair: !!opts.fair, cls: opts.cls || 'adventurer', abilities: opts.abilities || null, deathMode: opts.deathMode || 'merciful', respawn: !!opts.respawn }
     };
     NS.state.session.assignment = null;   // R64: a new quest ends any assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
@@ -1374,6 +1392,8 @@
       // R89: surface the Roaming Monsters toggle so the player knows whether cleared
       // rooms breed fresh foes (and whether the `cat carcass` respawn warning applies).
       ctx.io.write('  Roaming:   ' + (respawnInfo().on ? '\x1b[1;33mon\x1b[0m - cleared rooms breed fresh foes (raze a carcass to stop it)' : 'off') + '\n');
+      // R145: surface the Monster Abilities toggle (STR/DEX drive combat + ranged foes).
+      if (current.monsterAbilities) ctx.io.write('  Monsters:  \x1b[1;33mability-driven\x1b[0m - STR hits harder, some strike at range\n');
     }
     return 0;
   }
@@ -1750,6 +1770,7 @@
       respawn: !!current.respawn,                                                            // R89: respawn toggle rides the save
       tricks: !!current.tricks,                                                              // R99: trick-monster toggle rides the save
       blackMarket: !!current.blackMarket,                                                    // R111: black-market toggle rides the save
+      monsterAbilities: !!current.monsterAbilities,                                          // R145: monster-abilities toggle rides the save
       blackMarketBought: s.blackMarketBought || {},                                          // R111: which curios are already gone
       mutators: current.mutators || {},                                                      // R100: ascension mutators ride the save
       assignment: s.assignment || null,                                                      // R64
@@ -1789,6 +1810,7 @@
           theme: (dec.theme != null ? dec.theme : (save.theme || 0)),   // R81: theme rides the code
           tricks: !!save.tricks,   // R99: trick-monster toggle (a session flag, not in the code)
           blackMarket: !!save.blackMarket,   // R111: black-market toggle (a session flag, not in the code)
+          monsterAbilities: !!save.monsterAbilities,   // R145: monster-abilities toggle (a session flag, not in the code)
           doubleFoes: !!(save.mutators && save.mutators.doubleFoes)   // R100: the gen-side mutator
         };
         var gen = NS.generator.generate(dec.seed, cfg);
@@ -1796,7 +1818,7 @@
         current = {
           random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
           diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
-          gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, blackMarket: cfg.blackMarket, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks + R111 market
+          gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, blackMarket: cfg.blackMarket, monsterAbilities: cfg.monsterAbilities, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks + R111 market + R145 abilities
         };
         NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
       } else if (starterEntries) {
@@ -1843,7 +1865,7 @@
       current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
       if (current.random && current.code) {                           // hardcore re-roll settings after a load
         var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, mutators: save.mutators || {}, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
+        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, monsterAbilities: !!save.monsterAbilities, mutators: save.mutators || {}, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
       }
       s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
 
@@ -1994,7 +2016,7 @@
     unlockPerks: unlockPerks, clearTrophies: clearTrophies,
     scoreboard: scoreboard, recordScore: recordScore, clearScoreboard: clearScoreboard, scoreboardCsv: scoreboardCsv,   // R105 faculty scoreboard
     dailyBestFor: dailyBestFor, recordDailyBest: recordDailyBest, clearDailyBests: clearDailyBests,   // R101 daily leaderboard
-    startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive,   // R67
+    startTutorial: startTutorial, tutorialStep: tutorialStep, tutorialActive: tutorialActive, tutorialGate: tutorialGate,   // R67/R117
     listSlots: listSlots, saveSlot: saveSlot, loadSlot: loadSlot, deleteSlot: deleteSlot, clearSlots: clearSlots,   // R69
     CLASSES: CLASSES, cls: function () { return current.cls || 'adventurer'; },     // R57
     classUnlocked: classUnlocked,                                                   // R78: gated on a trophy

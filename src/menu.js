@@ -638,12 +638,15 @@
       '<label class="bq-ng-row bq-ng-respawn"><input type="checkbox" id="bq-ng-respawn" checked> ',
         '<b>Roaming Monsters</b> - cleared rooms breed fresh foes over time ',
         '(more fights, more loot); raze a carcass to stop a room respawning</label>',
-      '<label class="bq-ng-row bq-ng-tricks"><input type="checkbox" id="bq-ng-tricks"> ',
+      '<label class="bq-ng-row bq-ng-tricks"><input type="checkbox" id="bq-ng-tricks" checked> ',   // R146: default ON
         '<b>Trick Monsters</b> - encounters that must be beaten with the RIGHT ',
         'command (a mimic chest, an encrypted horror, a gnat swarm), not just the sword</label>',
-      '<label class="bq-ng-row bq-ng-market"><input type="checkbox" id="bq-ng-market"> ',
+      '<label class="bq-ng-row bq-ng-market"><input type="checkbox" id="bq-ng-market" checked> ',   // R146: default ON
         '<b>Black Market</b> - a hidden fence appears in the depths, selling magic ',
         'items, premium gear, and spell tomes for those with the gold to spend</label>',
+      '<label class="bq-ng-row bq-ng-monabil"><input type="checkbox" id="bq-ng-monabil" checked> ',   // R146 follow-up: default ON
+        '<b>Monster Abilities</b> - foes\' STR/DEX drive the fight: strong foes hit ',
+        'HARDER, and some (snakes, nymphs, medusae) strike at RANGE with an opening volley</label>',
       '<h3 class="bq-ng-h">Ascension Mutators</h3>',
       '<p class="bq-ng-sub">Optional twists for replay depth and bragging rights:</p>',
       '<label class="bq-ng-row bq-ng-mut"><input type="checkbox" id="bq-ng-mut-fog"> ',
@@ -745,6 +748,7 @@
     var respawn = !!($('bq-ng-respawn') && $('bq-ng-respawn').checked);   // R89: roaming monsters
     var tricks = !!($('bq-ng-tricks') && $('bq-ng-tricks').checked);      // R99: trick monsters
     var blackMarket = !!($('bq-ng-market') && $('bq-ng-market').checked); // R111: black market
+    var monsterAbilities = !!($('bq-ng-monabil') && $('bq-ng-monabil').checked);   // R145: ability-driven combat + ranged foes
     var mutators = {   // R100: ascension mutators
       fog: !!($('bq-ng-mut-fog') && $('bq-ng-mut-fog').checked),
       noShops: !!($('bq-ng-mut-noshops') && $('bq-ng-mut-noshops').checked),
@@ -758,6 +762,20 @@
     var theme = parseInt($('bq-ng-theme') && $('bq-ng-theme').value, 10) || 0;           // R81 theme (dropdown)
     var abilities = chosenAbilities();    // R106: the chosen ability scores (rides the session, like class)
     var code = codeEl ? codeEl.value.trim() : '';
+    // Remember this setup so the New Quest window re-opens with the same choices
+    // (the adventure-CODE field is deliberately NOT persisted - it is a one-off).
+    var diffEl = document.querySelector('input[name="bq-ng-diff"]:checked');
+    saveNewQuestPrefs({
+      theme: theme, gameMode: gameMode, cls: cls, death: deathMode,
+      abilMethod: ($('bq-ng-abil-method') && $('bq-ng-abil-method').value) || 'default',
+      diff: diffEl ? diffEl.value : 'normal',
+      depth: $('bq-ng-depth') && $('bq-ng-depth').value,
+      dmg: $('bq-ng-dmg') && $('bq-ng-dmg').value,
+      hp: $('bq-ng-hp') && $('bq-ng-hp').value,
+      mastery: mastery, respawn: respawn, tricks: tricks, market: blackMarket, monabil: monsterAbilities,
+      mutFog: mutators.fog, mutNoshops: mutators.noShops, mutGlass: mutators.glass,
+      mutDouble: mutators.doubleFoes, mutPerma: mutators.permadeath
+    });
     if (code) {
       var dec = NS.share.decode(code);
       if (!dec) { if (err) err.hidden = false; if (codeEl) codeEl.focus(); return; }
@@ -765,6 +783,7 @@
       dec.fair = true;              // R63: an entered code is a reproducible race - no unlock perks
       dec.cls = cls; dec.deathMode = deathMode; dec.respawn = respawn; dec.tricks = tricks;   // R89/R99 ride the session
       dec.blackMarket = blackMarket;   // R111: black market rides the session
+      dec.monsterAbilities = monsterAbilities;   // R145: ability-driven combat rides the session, not the code
       dec.mutators = mutators;      // R100: ascension mutators ride the session
       dec.abilities = abilities;    // R106: ability scores ride the session, not the code
       // dec.gameMode came FROM the code (it fully specifies the dungeon) - keep it.
@@ -773,7 +792,7 @@
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
-    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, blackMarket: blackMarket, mutators: mutators, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme, abilities: abilities };
+    var opts = { preset: sel ? sel.value : 'normal', mastery: mastery, respawn: respawn, tricks: tricks, blackMarket: blackMarket, monsterAbilities: monsterAbilities, mutators: mutators, cls: cls, deathMode: deathMode, gameMode: gameMode, theme: theme, abilities: abilities };
     if (opts.preset === 'custom') {
       opts.depth = parseInt($('bq-ng-depth').value, 10);
       opts.dmgScale = parseFloat($('bq-ng-dmg').value);
@@ -781,6 +800,36 @@
     }
     closeModal();
     if (NS.game) NS.game.newRandom(opts);
+  }
+
+  // New Quest preferences: persist the player's last setup so the window re-opens
+  // with their previous choices (a convenience - the per-delve adventure CODE is
+  // never stored). Cleared by Clear All Local Data.
+  var NQ_PREFS_KEY = 'bashquest.newQuestPrefs';
+  function saveNewQuestPrefs(p) { try { localStorage.setItem(NQ_PREFS_KEY, JSON.stringify(p)); } catch (e) {} }
+  function loadNewQuestPrefs() { try { var s = localStorage.getItem(NQ_PREFS_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+  function clearNewQuestPrefs() { try { localStorage.removeItem(NQ_PREFS_KEY); } catch (e) {} }
+  // Apply saved prefs to the freshly-rendered New Quest form (called right after the
+  // modal opens). Selects are set ONLY to a value that still exists as an option (so a
+  // stale/locked class just keeps the default), and the choice-driven panels (custom
+  // difficulty, point-buy grid) are revealed the same way the change listener would.
+  function restoreNewQuestPrefs() {
+    var P = loadNewQuestPrefs(); if (!P) return;
+    function setSel(id, v) {
+      var el = $(id); if (!el || v == null) return;
+      for (var i = 0; i < el.options.length; i++) { if (el.options[i].value === String(v)) { el.value = String(v); return; } }
+    }
+    function setChk(id, v) { var el = $(id); if (el && v != null) el.checked = !!v; }
+    setSel('bq-ng-theme', P.theme); setSel('bq-ng-gamemode', P.gameMode);
+    setSel('bq-ng-cls', P.cls); setSel('bq-ng-death', P.death); setSel('bq-ng-abil-method', P.abilMethod);
+    setSel('bq-ng-depth', P.depth); setSel('bq-ng-dmg', P.dmg); setSel('bq-ng-hp', P.hp);
+    if (P.diff) { var r = document.querySelector('input[name="bq-ng-diff"][value="' + P.diff + '"]'); if (r) r.checked = true; }
+    setChk('bq-ng-mastery', P.mastery); setChk('bq-ng-respawn', P.respawn); setChk('bq-ng-tricks', P.tricks);
+    setChk('bq-ng-market', P.market); setChk('bq-ng-monabil', P.monabil);
+    setChk('bq-ng-mut-fog', P.mutFog); setChk('bq-ng-mut-noshops', P.mutNoshops); setChk('bq-ng-mut-glass', P.mutGlass);
+    setChk('bq-ng-mut-double', P.mutDouble); setChk('bq-ng-mut-perma', P.mutPerma);
+    var custom = $('bq-ng-custom'); if (custom) custom.hidden = (P.diff !== 'custom');
+    var pb = $('bq-ng-pb'); if (pb) { pb.hidden = (P.abilMethod !== 'pointbuy'); if (P.abilMethod === 'pointbuy') pbRefresh(); }
   }
 
   // ── R61: Daily Challenge - a fixed seed-of-the-day ───────────────────────
@@ -1048,7 +1097,7 @@
 
   function dispatch(act, el) {
     switch (act) {
-      case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
+      case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); restoreNewQuestPrefs(); break;   // R20 setup screen (+ restore saved prefs)
       case 'character-sheet': if (NS.game && NS.game.characterSheetHtml) showModal('Character Sheet', NS.game.characterSheetHtml()); break;
       case 'quest-log':       if (NS.game && NS.game.questLogHtml) showModal('Quest Log', NS.game.questLogHtml()); break;   // R113/R114
       case 'gear-window':     if (NS.hud && NS.hud.equipHtml) showModal('Gear', NS.hud.equipHtml()); break;   // R125: the equipment modal
@@ -1139,6 +1188,7 @@
         if (NS.game && NS.game.clearSlots) NS.game.clearSlots();         // R69
         if (NS.game && NS.game.clearScoreboard) NS.game.clearScoreboard();   // R105
         if (NS.game && NS.game.clearDailyBests) NS.game.clearDailyBests();   // R101
+        clearNewQuestPrefs();                                                // remembered New Quest setup
         location.reload();
         break;
       default: break;

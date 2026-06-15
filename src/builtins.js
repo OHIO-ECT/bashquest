@@ -398,10 +398,10 @@
     if (!S.gated) { ctx.io.write('\x1b[2m  Spell Mastery is off: every command, flag, and operator is free.\x1b[0m\n'); return; }
     var feats = Object.keys(S.feats || {}).filter(function (k) { return S.feats[k]; });
     var heights = Object.keys(S.heightenings || {}).filter(function (k) { return S.heightenings[k]; });
-    ctx.io.write('\x1b[1m  Metamagic feats:\x1b[0m ' + (feats.length
+    ctx.io.write('\x1b[1m  Metamagic feats:\x1b[0m   ' + (feats.length
       ? feats.map(function (k) { return hi(k) + '\x1b[2m ' + (FEAT_NAMES[k] || '') + '\x1b[0m'; }).join('   ')
       : '\x1b[2m(none bought - shops sell them)\x1b[0m') + '\n');
-    ctx.io.write('\x1b[1m  Heightenings:\x1b[0m    ' + (heights.length
+    ctx.io.write('\x1b[1m  Heightened Spells:\x1b[0m ' + (heights.length
       ? heights.map(function (k) { var p = k.split(':'); return hi(p[0] + ' -' + p[1]); }).join('   ')
       : '\x1b[2m(none bought)\x1b[0m') + '\n');
   }
@@ -416,11 +416,19 @@
   function grimoireB(ctx) {
     var all = allSpells(), known = NS.state.session.spells || {}, n = 0;
     ctx.io.write('\x1b[1m-- The Grimoire: every spell in these catacombs --\x1b[0m\n');
+    // Three columns: a green * marks a learned spell, dim = not yet learned. Each
+    // cell is padded to a fixed VISIBLE width (ANSI codes don't count), then 3 per row.
+    var COLW = 20, cells = [];
     all.forEach(function (s) {
       var has = !!known[s]; if (has) n++;
-      ctx.io.write('  ' + (has ? '\x1b[32m*\x1b[0m ' : '  ') + s + (has ? '' : '\x1b[2m   (unlearned)\x1b[0m') + '\n');
+      var colored = (has ? '\x1b[32m*\x1b[0m ' : '  ') + (has ? s : '\x1b[2m' + s + '\x1b[0m');
+      var pad = Math.max(1, COLW - (2 + s.length));   // visible len = "* "/"  " (2) + name
+      cells.push(colored + new Array(pad + 1).join(' '));
     });
-    ctx.io.write('You have learned ' + n + ' of ' + all.length + '.\n');
+    for (var i = 0; i < cells.length; i += 3) {
+      ctx.io.write('  ' + cells.slice(i, i + 3).join('').replace(/\s+$/, '') + '\n');
+    }
+    ctx.io.write('\x1b[2m(\x1b[0m\x1b[32m*\x1b[0m\x1b[2m = learned, dim = unlearned)\x1b[0m  You have learned ' + n + ' of ' + all.length + '.\n');
     printMasteryPowers(ctx);
     return 0;
   }
@@ -1234,6 +1242,39 @@
 
   // ── R54: dev / cheat console (hidden bq-* hook, for testing the system) ──
   // Enabled by  ?dev=1  (main.js) or  bq-cheat on . Touches session/vfs directly.
+  // R140: the bq-cheat subcommands, and for the ones with a CONSTRAINED argument
+  // the legal values - sourced from the very tables the cheat acts on. Shared by
+  // cheatB (lists the choices on a missing/bad arg), `man bq-cheat`, and the
+  // dev-only TAB completer, so all three stay in sync.
+  var CHEAT_SUBS = ['god', 'heal', 'noclip', 'sudoer', 'mastery', 'hp', 'maxhp', 'atk', 'ac',
+    'gold', 'xp', 'lvl', 'give', 'equip', 'learn', 'learnall', 'tp', 'reveal', 'fullmap', 'win', 'on', 'off', 'help'];
+  function cheatGearNames(slot) {
+    var G = NS.generator || {};
+    var t = slot === 'armor' ? G.ARMORS : slot === 'shield' ? G.SHIELDS : G.WEAPONS;
+    return (t || []).map(function (x) { return x.n; });
+  }
+  function cheatChoices(sub, arg1) {
+    var G = NS.generator || {};
+    function nm(t) { return (t || []).map(function (x) { return x.n; }); }
+    switch (sub) {
+      case 'give': return nm(G.WEAPONS).concat(nm(G.ARMORS), nm(G.SHIELDS), nm(G.MAGIC_ITEMS),
+        Object.keys(GEM_VALUE).filter(function (g) { return g !== 'gem'; }), ['amulet']).sort();
+      case 'learn': return allSpells();
+      case 'win': return ['amulet', 'boss', 'secret', 'totality', 'bossrush'];
+      case 'mastery': return ['on', 'off'];
+      case 'equip': return arg1 ? cheatGearNames(arg1) : ['weapon', 'armor', 'shield'];
+      case 'tp': return (NS.game && NS.game.discoveredList) ? NS.game.discoveredList().slice().sort() : [];
+      default: return null;   // a numeric / free-form / no-arg subcommand
+    }
+  }
+  // print a constrained subcommand's legal values, bright-yellow (the typeable colour).
+  function cheatListArgs(ctx, sub, arg1) {
+    var list = cheatChoices(sub, arg1);
+    if (!list || !list.length) return;
+    var what = (sub === 'equip' && !arg1) ? 'slot' : sub === 'tp' ? 'room' : sub === 'win' ? 'ending' : sub === 'learn' ? 'spell' : 'item';
+    ctx.io.write('\x1b[1;35m[cheat]\x1b[0m  bq-cheat ' + sub + (arg1 ? ' ' + arg1 : '') + '  takes a ' + what + ':\n  ' +
+      list.map(function (c) { return '\x1b[1;33m' + c + '\x1b[0m'; }).join('  ') + '\n');
+  }
   function cheatB(ctx, args) {
     var S = NS.state.session, E = S.env, sub = (args[0] || 'help').toLowerCase(), n = args[1];
     function ok(m) { ctx.io.write('\x1b[1;35m[cheat]\x1b[0m ' + m + '\n'); }
@@ -1259,17 +1300,17 @@
       case 'gold': E.GOLD = String(n); NS.state.emit(); ok('GOLD = ' + n); break;
       case 'xp': xpB(ctx, [String(n || 0)]); break;     // adds XP + levels up
       case 'lvl': { var l = parseInt(n, 10) || 1; E.LVL = String(l); E.ATK = String(l - 1); E.MAXHP = String(10 + (l - 1) * 10); E.HP = E.MAXHP; NS.state.emit(); ok('Level = ' + l + ' (ATK +' + (l - 1) + ', MAXHP ' + E.MAXHP + ')'); break; }
-      case 'give': if (!n) { ctx.io.writeErr('usage: bq-cheat give <item>\n'); return 1; } if (!NS.state.hasItem(n)) E.I = n + ',' + (E.I || ''); NS.state.emit(); ok('gave  ' + n); break;
-      case 'equip': equipB(ctx, args.slice(1)); break;
-      case 'learn': if (n) { learnB(ctx, [n]); ok('learned  ' + n); } break;
+      case 'give': if (!n) { cheatListArgs(ctx, 'give'); return 1; } if (!NS.state.hasItem(n)) E.I = n + ',' + (E.I || ''); NS.state.emit(); ok('gave  ' + n); break;
+      case 'equip': { var eslot = args[1]; if (cheatChoices('equip').indexOf(eslot) < 0) { cheatListArgs(ctx, 'equip'); return 1; } if (!args[2]) { cheatListArgs(ctx, 'equip', eslot); return 1; } equipB(ctx, args.slice(1)); break; }
+      case 'learn': if (!n) { cheatListArgs(ctx, 'learn'); return 1; } learnB(ctx, [n]); ok('learned  ' + n); break;
       case 'learnall': { var all = allSpells(), sp = S.spells || (S.spells = {}); all.forEach(function (s) { sp[s] = true; }); NS.state.emit(); ok('learned ALL ' + all.length + ' spells.'); break; }
-      case 'tp': { if (!n) { ctx.io.writeErr('usage: bq-cheat tp <path>\n'); return 1; } var r = NS.vfs.resolve(n, { cwd: S.cwd }); if (!r.ok || !NS.vfs.isDir(r.node)) { ctx.io.writeErr('bq-cheat: no such room: ' + n + '\n'); return 1; } NS.state.setCwd(NS.vfs.pathOf(r.parts)); if (NS.game && NS.game.visit) NS.game.visit(S.cwd); ok('warped to  ' + S.cwd); break; }
+      case 'tp': { if (!n) { cheatListArgs(ctx, 'tp'); return 1; } var r = NS.vfs.resolve(n, { cwd: S.cwd }); if (!r.ok || !NS.vfs.isDir(r.node)) { ctx.io.writeErr('bq-cheat: no such room: ' + n + '\n'); cheatListArgs(ctx, 'tp'); return 1; } NS.state.setCwd(NS.vfs.pathOf(r.parts)); if (NS.game && NS.game.visit) NS.game.visit(S.cwd); ok('warped to  ' + S.cwd); break; }
       case 'reveal': { var c = 0; (function walk(node, path) { if (!node || node.type !== 'dir') return; if (NS.game && NS.game.visit) { NS.game.visit(path || '/'); c++; } for (var k in node.children) walk(node.children[k], (path === '/' ? '' : path) + '/' + k); })(NS.vfs.getRoot(), '/'); NS.state.emit(); ok('revealed ' + c + ' rooms on the map.'); break; }
       case 'fullmap': S.fullmap = !S.fullmap; NS.state.emit(); ok('full-map view ' + (S.fullmap ? 'ON (whole tree; unvisited rooms gray)' : 'OFF') + '.'); break;
-      case 'win': if (NS.menu && NS.menu.showWin) NS.menu.showWin(n || 'amulet'); break;
+      case 'win': if (cheatChoices('win').indexOf(n) < 0) { cheatListArgs(ctx, 'win'); return 1; } if (NS.menu && NS.menu.showWin) NS.menu.showWin(n); break;
       case 'noclip': S.noclip = !S.noclip; ok('noclip (ignore permissions) ' + (S.noclip ? 'ON' : 'OFF') + '.'); break;
       case 'sudoer': S.sudoer = true; ok('granted sudoer (you may  sudo ).'); break;
-      case 'mastery': { var want = String(n || '').toLowerCase() === 'on' || n === '1'; if (NS.game && NS.game.isMastery && NS.game.toggleMastery && NS.game.isMastery() !== want) NS.game.toggleMastery(); ok('Spell Mastery ' + (want ? 'ON' : 'OFF') + '.'); break; }
+      case 'mastery': { var mn = String(n || '').toLowerCase(); if (mn !== 'on' && mn !== 'off' && n !== '1' && n !== '0') { cheatListArgs(ctx, 'mastery'); return 1; } var want = mn === 'on' || n === '1'; if (NS.game && NS.game.isMastery && NS.game.toggleMastery && NS.game.isMastery() !== want) NS.game.toggleMastery(); ok('Spell Mastery ' + (want ? 'ON' : 'OFF') + '.'); break; }
       default: ctx.io.writeErr('bq-cheat: unknown subcommand "' + sub + '" (try  bq-cheat help ).\n'); return 1;
     }
     return 0;
@@ -1353,5 +1394,6 @@
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow,
-    fixedWares: fixedWares, recomputeAC: recomputeAC, recomputeAttack: recomputeAttack, weaponRanged: weaponRanged, slotSum: slotSum };   // R110/R133 (exported for game.js + tests)
+    fixedWares: fixedWares, recomputeAC: recomputeAC, recomputeAttack: recomputeAttack, weaponRanged: weaponRanged, slotSum: slotSum,   // R110/R133 (exported for game.js + tests)
+    cheatSubs: CHEAT_SUBS, cheatChoices: cheatChoices };   // R140: shared with the dev-only TAB completer + man page
 })(window.bashquest = window.bashquest || {});

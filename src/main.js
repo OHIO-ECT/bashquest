@@ -44,7 +44,7 @@
     // Default adventure: a fresh random dungeon - playable with no network.
     // Spell Mastery defaults ON (the header badge can toggle it live); Game Mode
     // defaults to Apprentice so a first delve teaches with basic commands.
-    NS.game.newRandom({ mastery: true, gameMode: 'apprentice', respawn: true });   // R89: Roaming Monsters ON by default (user 2026-06-14)
+    NS.game.newRandom({ mastery: true, gameMode: 'apprentice', respawn: true, tricks: true, blackMarket: true, monsterAbilities: true });   // R89/R146: SM + Roaming + Trick Monsters + Black Market + Monster Abilities all ON by default (user 2026-06-15)
 
     // R15: a shared `?save=` link restores that exact run over the fresh boot.
     var sm = (location.search || '').match(/[?&]save=([^&#]+)/);

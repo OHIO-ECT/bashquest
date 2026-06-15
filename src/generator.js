@@ -69,6 +69,21 @@
     if (m) return monsterAbilities({ ac: m[1], hp: m[2], th: m[3], dmg: m[4], type: type });
     return monsterAbilities({ ac: 13, hp: 8, th: 2, dmg: 4, type: type || '' });   // hand-authored / unknown foe: a middling block
   }
+  // R145: foe TYPES that fight at RANGE (spitters / gazers / cursers / water-jets) -
+  // they govern by DEX and open with a volley; everything else is melee (STR).
+  var RANGED_TYPES = { snake: 1, rattlesnake: 1, nymph: 1, medusa: 1, phantom: 1, wraith: 1, aquator: 1 };
+  // R145: the COMBAT layer derived from a foe's ability block (only used in Monster
+  // Abilities mode). The governing ability (STR melee / DEX ranged) folds a BOUNDED
+  // modifier (0..3) into the foe's damage - bounded so a flavor-inflated score (a
+  // dragon's STR 34) can't blow up the tuned balance - and a ranged foe opens with a
+  // volley. Pure (no rng), so passing it never shifts the maze.
+  function monsterCombat(st, type) {
+    var ab = monsterAbilities({ ac: st.ac, hp: st.hp, th: st.th, dmg: st.dmg, type: type });
+    var ranged = !!RANGED_TYPES[type];
+    var gov = ranged ? 'DEX' : 'STR';
+    var dmgMod = Math.max(0, Math.min(3, NS.util.abilityMod(ab[gov])));
+    return { ranged: ranged, gov: gov, dmgMod: dmgMod };
+  }
   // NOTE: 'vault' is reserved for side-branch rooms, so it must NOT appear here.
   var ROOM_NAMES = ['crypt', 'cavern', 'gallery', 'ossuary', 'hollow', 'warren', 'catacomb', 'grotto', 'reliquary',
     'undercroft', 'barrow', 'tomb', 'cistern', 'oubliette', 'sepulchre', 'rookery', 'larder', 'foundry', 'mine',
@@ -421,6 +436,12 @@
     var dmgScale = opts.dmgScale || 1;            // R20 difficulty hooks:
     var encScale = opts.encScale || 1;            //   monster-encounter odds
     var lootScale = opts.lootScale || 1;          //   item abundance (scarcity)
+    // R145: opt-in "Monster Abilities" mode (a SESSION flag, NOT in the adventure
+    // code - like tricks/respawn). When ON, a foe's STR/DEX visibly DRIVE combat
+    // (STR -> harder melee hits, DEX -> a ranged opener) and some types fight at
+    // RANGE. It draws NO rng (monsterAbilities is pure), so the MAZE + loot are
+    // byte-identical to OFF for the same seed; only the monster SCRIPTS change.
+    var monAbil = !!opts.monsterAbilities;
     // R90: gold per drop scales UP with lootScale and INVERSELY with floor count,
     // so easier/shorter delves pay more gold per kill (fewer kills to fund the
     // shop). Anchored so a Normal 7-floor delve is ~1x; clamped 0.8..1.6.
@@ -1118,7 +1139,8 @@
       if (gear) reward = null;
       var goldAmt = Math.round((12 + rng.range(0, 16 + tier * 2)) * goldScale);   // R90 + user 2026-06-13: bigger drops so shop gear is reachable
       var fname = slug(name);
-      exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type, gear));
+      var combat = monAbil ? monsterCombat(st, type) : null;   // R145: ability-driven combat (OFF -> null -> byte-identical script)
+      exe(roomPath + '/' + fname, monsterScript(name, fname, st, reward, goldAmt, type, gear, combat));
     }
     function addPotion(roomPath) {
       var color = rng.pick(potionColors);
@@ -1210,12 +1232,35 @@
   // the foe's AC; on a hit, roll weapon damage off its HP pool. Then the foe
   // rolls d20 + its to-hit vs the PC's $AC. Attrition until one HP <= 0.
   // `victory` is the bash that runs the instant the foe drops (before return).
-  function d20Body(name, st, victory, gameoverMsg, typeLabel) {
+  function d20Body(name, st, victory, gameoverMsg, typeLabel, combat) {
     // ANSI colours (rendered by terminal.js SGR): green = your hits, red = the
     // foe's, cyan = the die, dim = misses, bold = the HP summary line.
     var GRN = '\\e[1;32m', RED = '\\e[1;31m', CYN = '\\e[36m', BCY = '\\e[1;36m', BMA = '\\e[1;35m', DIM = '\\e[2m', YEL = '\\e[1;33m', RST = '\\e[0m';
+    // R145: the ability-driven combat layer. `combat` is null when Monster Abilities
+    // mode is off -> dmgMod 0, ranged false, every expression below is BYTE-IDENTICAL
+    // to the base script (so an OFF dungeon reproduces the old foe exactly).
+    var dmgMod = (combat && combat.dmgMod) ? combat.dmgMod : 0;   // STR (melee) / DEX (ranged) folded into the foe's damage
+    var ranged = !!(combat && combat.ranged);
+    function fdmg() { return 'RANDOM % ' + st.dmg + ' + 1' + (dmgMod ? ' + ' + dmgMod : ''); }
     // R33: announce the foe's fun name with its (type) once, when the fight opens.
-    var intro = typeLabel ? 'echo -e "' + DIM + 'A ' + name + ' (' + typeLabel + ') bars your way.' + RST + '"\n' : '';
+    var introVerb = ranged ? 'takes aim from across the chamber' : 'bars your way';
+    var intro = typeLabel ? 'echo -e "' + DIM + 'A ' + name + ' (' + typeLabel + ') ' + introVerb + '.' + RST + '"\n' : '';
+    // R145: a RANGED foe looses an opening volley before you can close to melee - a
+    // DEX-flavoured first strike (reusing the archer feel as a generated foe).
+    var volley = ranged ?
+      'echo\n' +
+      'echo -e "' + DIM + 'The ' + name + ' strikes from across the chamber before you can close...' + RST + '"\n' +
+      'VROLL=$(( RANDOM % 20 + 1 ))\n' +
+      'VWOUND=$(( ' + fdmg() + ' ))\n' +
+      'if [ "$VROLL" = "20" ]; then VWOUND=$(( VWOUND * 2 )); fi\n' +
+      'if [ "$VROLL" != "1" ] && [ "$(( VROLL + ' + st.th + ' ))" -ge "$AC" ]; then\n' +
+      '  let HP=HP-VWOUND; export HP\n' +
+      '  echo -e "  ' + RED + 'Its opening shot HITS for $VWOUND!' + RST + '  HP now $HP."\n' +
+      '  if [ "$HP" -le 0 ]; then gameover; fi\n' +
+      'else\n' +
+      '  echo -e "  ' + DIM + 'Its opening shot goes wide as you close the distance.' + RST + '"\n' +
+      'fi\n'
+      : '';
     return '#!/bin/bash\n' +
       '# d20 combat (R36): you and the ' + name + ' trade attack rolls vs AC.\n' +
       'HPF=".hp-$(basename $0)"\n' +                         // R45: per-creature wound file, unique even if a room holds several foes
@@ -1255,7 +1300,7 @@
       '    run|RUN|Run|r|R|flee|Flee)\n' +
       '      AOO=$(( RANDOM % 20 + 1 ))\n' +
       '      if [ "$(( AOO + ' + st.th + ' ))" -ge $AC ]; then\n' +
-      '        WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
+      '        WOUND=$(( ' + fdmg() + ' ))\n' +
       '        let HP=HP-WOUND\n' +
       '        export HP\n' +
       '        echo -e "' + RED + 'You turn to flee -- the ' + name + ' takes a free swing and HITS for $WOUND!' + RST + '  HP now $HP."\n' +
@@ -1297,7 +1342,7 @@
       '  fi\n' +
       '  MROLL=$(( RANDOM % 20 + 1 ))\n' +
       '  MTOTAL=$(( MROLL + ' + st.th + ' ))\n' +
-      '  WOUND=$(( RANDOM % ' + st.dmg + ' + 1 ))\n' +
+      '  WOUND=$(( ' + fdmg() + ' ))\n' +
       '  if [ "$MROLL" = "20" ]; then\n' +                   // foe crit
       '    WOUND=$(( WOUND * 2 )); let HP=HP-WOUND; export HP\n' +
       '    echo -e "  ' + RED + 'CRITICAL! The ' + name + ' hits you for $WOUND' + RST + '   ' + DIM + '(natural 20)' + RST + '"\n' +
@@ -1314,6 +1359,7 @@
       '  fi\n' +
       '  fight\n' +
       '}\n' +
+      volley +                                              // R145: ranged foes open with a volley (empty for melee/off)
       'fight\n';
   }
   // XP for NON-combat rewards (puzzles, crafting, relay, spellstone, magic
@@ -1362,7 +1408,7 @@
       '  *) ' + eq + '; echo "You ready the $NM." ;;\n' +
       'esac\n';
   }
-  function monsterScript(name, fname, st, reward, goldAmt, type, gear) {
+  function monsterScript(name, fname, st, reward, goldAmt, type, gear, combat) {
     var spoils = gear
       ? magicGearSpoils(name, gear, st.hp)                        // R112: a magic gear drop (plus scales with the HP gap)
       : reward
@@ -1382,7 +1428,7 @@
       corpse('carcass', 'Here lies the ' + name + ' (' + type + '), slain by your hand.\nNothing of the fight remains but cooling meat and the smell of iron.') +
       '    rm -f ' + fname + '\n' +              // R35: the live foe is gone; a carcass you can  cat  is left
       '    echo "It dropped something ( ' + hi('./spoils') + ' ); the carcass remains ( ' + hi('cat carcass') + ' )."\n';
-    return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...', type);
+    return d20Body(name, st, victory, 'The ' + name + ' lands the killing blow. The dark claims you...', type, combat);
   }
   // R89: a standalone respawn foe for the random-monster tick engine (game.js).
   // Centres the tier band on the room's FLOOR (deeper = deadlier), jittered +-1,
@@ -1401,7 +1447,8 @@
     var reward = rng.chance(0.5) ? rng.pick(GEMS) : null;
     var goldAmt = 5 + rng.range(0, 8 + tier);
     var fname = slug(name);
-    var foe = { name: name, fname: fname, type: type, tier: tier, script: monsterScript(name, fname, st, reward, goldAmt, type) };
+    var combat = opts.monsterAbilities ? monsterCombat(st, type) : null;   // R145: roaming respawns honour the mode too
+    var foe = { name: name, fname: fname, type: type, tier: tier, script: monsterScript(name, fname, st, reward, goldAmt, type, null, combat) };
     if (rng.chance(0.25)) {
       var gem = rng.pick(GEMS);
       foe.locked = { name: 'strongbox', gem: gem,
@@ -2272,6 +2319,7 @@
     TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS,
     MAGIC_ITEMS: MAGIC_ITEMS, MAGIC_BY_NAME: MAGIC_BY_NAME, magicItemScript: magicItemScript, magicDesc: magicDesc,   // R110
     monsterAbilities: monsterAbilities, monsterAbilitiesByType: monsterAbilitiesByType,   // R108: clean-room stat blocks
+    monsterCombat: monsterCombat,   // R145: ability-driven combat layer (ranged + bounded damage mod)
     respawnFoe: respawnFoe,   // R89: a level-appropriate foe for the respawn tick engine
     THEMES: THEMES };          // R81: theme packs (vocabulary only)
 })(window.bashquest = window.bashquest || {});

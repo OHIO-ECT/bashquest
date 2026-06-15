@@ -159,7 +159,7 @@
     if (d === '{') { var rp = readParam(raw, i); return { text: expandParam(rp.body, ctx), end: rp.end }; }
     if (d === '?') return { text: String(ctx.status || 0), end: i + 2 };
     if (d === '#') return { text: String(ctx.argv ? Math.max(0, ctx.argv.length - 1) : 0), end: i + 2 };
-    if (d === '$') return { text: '424', end: i + 2 };                       // $$ pid stub
+    if (d === '$') return { text: String((NS.coreutils && NS.coreutils.SHELL_PID) || 1337), end: i + 2 };   // R143: $$ = the player's own shell PID (kill it -> game over)
     if (d === '@' || d === '*') return { text: (ctx.argv || []).slice(1).join(' '), end: i + 2 };
     if (d >= '0' && d <= '9') { var idx = +d; var v = (ctx.argv && ctx.argv[idx] != null) ? ctx.argv[idx] : ''; return { text: v, end: i + 2 }; }
     if (/[A-Za-z_]/.test(d || '')) { var nm = /^[A-Za-z_][A-Za-z0-9_]*/.exec(raw.slice(i + 1))[0]; return { text: getVar(nm, ctx), end: i + 1 + nm.length }; }

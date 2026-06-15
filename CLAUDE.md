@@ -132,7 +132,10 @@ menu main`.
   NXDOMAIN), `arp`. **R84 system-info (STANDALONE faked /proc + process table):**
   a lazily-seeded `session.procs` (with a CPU/mem hog at PID 666) drives `ps`
   (`aux` = all, bare = yours), `top` (a sorted snapshot), `kill` (`-9`; PID 1
-  refuses); `free`/`df` (faked gauges), `du` (walks the REAL vfs subtree summing
+  refuses; **R143** PID `coreutils.SHELL_PID`=1337 - the player's own `-bash`, to
+  which `$$` now expands - is FATAL: `kill $$`/`kill 1337` run `NS.game.reset()` +
+  `throw {__ctl:'reset'}`, the `$SHELL` death flow, instead of a silent splice;
+  Totality obeys the same shared-table rule); `free`/`df` (faked gauges), `du` (walks the REAL vfs subtree summing
   content bytes), and the static `uptime`/`uname`(`-a`/`-r`/...)/`lscpu`/`lsblk`/
   `dmesg`/`env` (dumps `ctx.env`). All of R83-R88 + R84 carry a `MAN_PAGES` entry
   + join `COVERAGE_CMDS`. `hint` (R66) is a builtin. `su` (R24) prompts
@@ -172,9 +175,14 @@ menu main`.
   the rest of the pool in fixed order, no extra rng), so a stone never silently
   no-ops when the player's class already knows the primary spell. **R130:**
   `spells`/`grimoire` also print (via `builtins.printMasteryPowers`) a **Metamagic
-  feats** + a **Heightenings** section from owned `session.feats`/`session.heightenings`
+  feats** + a **Heightened Spells** section (the label was "Heightenings" - renamed
+  user 2026-06-15) from owned `session.feats`/`session.heightenings`
   (`grep:i` -> `grep -i`) when in Spell Mastery, else a "Spell Mastery is off: ...
   free" line - so the spellbook shows the player's whole bought kit, not just spells.
+  `grimoire` lists every spell in **THREE columns** (user 2026-06-15): each cell is a
+  green `*` (learned) / dim name (unlearned) padded to a fixed VISIBLE width (`COLW`
+  20; ANSI codes don't count), 3 per row - so a selftest slicing it must STRIP ANSI
+  (the name is wrapped in colour codes, breaking a raw `\bname\b` match).
 - **Monster names (R33):** the `MONSTERS` roster row is now `[funName, ac, hp,
   th, dmg, xp, type]` - a bash/Linux-flavoured display name plus the original
   Rogue creature as the canonical `type` (what R32's Bestiary will group by).
@@ -333,6 +341,24 @@ menu main`.
     in `game.printBestiary` (an indented mods line) + `menu.bestiaryHtml` (an
     Abilities column of `.bq-best-abil` chips). Monsters may exceed the 10-18 PC band
     (a dragon is STR 34). Reuses `util.abilityMod`; the basis for R107 monster saves.
+  - **R145 Monster Abilities mode (OPT-IN; abilities DRIVE combat + ranged foes):** the
+    R108 block above is descriptive; R145 makes it MATTER, behind a New Quest "Monster
+    Abilities" checkbox -> `opts.monsterAbilities` -> `cfg.monsterAbilities` (a SESSION
+    flag, NOT in the 54-bit code - like tricks/respawn/doubleFoes). **`generator.monsterCombat
+    (st, type)`** returns `{ranged, gov, dmgMod}`: the governing ability (STR melee / DEX
+    ranged via the `RANGED_TYPES` set: snake/rattlesnake/nymph/medusa/phantom/wraith/
+    aquator) folds a BOUNDED `dmgMod = clamp(abilityMod(gov), 0, 3)` into the foe's
+    damage (capped so a flavor-inflated STR 34 can't explode balance), and ranged foes
+    open with a VOLLEY before melee. It is PURE (no rng) and `addMonster` builds it
+    AFTER its rng draws, so the MAZE + loot are BYTE-IDENTICAL to OFF for the same seed
+    - only the monster SCRIPTS change (an entered adventure code still rebuilds the same
+    maze; the flag just makes the foes in it deadlier). Threaded:
+    `addMonster`/`respawnFoe` pass `combat` to `monsterScript` -> **`d20Body(..., combat)`**,
+    which is null OFF so every emitted expression is byte-identical (`fdmg()` = `RANDOM
+    % dmg + 1` when `dmgMod` 0; `volley` = `''` when not ranged). Rides Save/Load +
+    hardcore `optsUsed`; surfaced in `status` (`Monsters: ability-driven`). The DEFERRED
+    full rebase (replacing the seed-reproducible roster numbers via a codec bump) was
+    NOT taken - the opt-in flag is the determinism-safe path the codebase already uses.
 - **Equipped-gear glow (HUD):** a backpack chip whose name matches the equipped
   `$WEAPON`/`$ARMOR`/`$SHIELD` gets a green glow (`.bq-chip-equipped`,
   `hud.renderInv`). **The starting dagger/leather now SIT IN `$I` too** (user
@@ -613,7 +639,15 @@ menu main`.
   rooms NOT in `discoveredList` gray via `.bq-map-unseen`), `win <ending>`. A
   dev-only `man bq-cheat` page (`coreutils.cheatManPage`, organized sections) only
   resolves while `session.dev`. Hidden from players (bq-* excluded from
-  completion/help/grimoire).
+  completion/help/grimoire). **R140 legal-arg listing + completion:** a constrained
+  subcommand run with NO/bad arg LISTS its valid values bright-yellow, from the same
+  tables it acts on - **`builtins.cheatChoices(sub, arg1)`** (give = WEAPONS/ARMORS/
+  SHIELDS/MAGIC_ITEMS/gems; equip = the slot then that slot's gear; learn = `allSpells()`;
+  win = the ending keys; mastery = on/off; tp = `discoveredList()`; numeric subs return
+  null). The dev-only branch in `terminal.complete` (guarded `session.dev`, since
+  `bq-cheat` is a hidden bq-*) Tab-completes the subcommand AND its arg from the shared
+  **`builtins.cheatSubs`/`cheatChoices`** exports - the same registry the man page points
+  at, so all three stay in sync. (`r140-*` tests.)
 - **`su` run-as (R46):** `su <user> <executable>` / `su <user> -c "<cmd>"`
   authenticates, runs that ONE command as the user via
   `interpreter.runScriptContent` (shared env, so its `export` persists), then
@@ -696,9 +730,17 @@ menu main`.
     (`/entrance` + `chamber`) with a step machine in `session.tutorial`. The four
     steps (ls -> cat scroll.txt -> cd chamber -> cat scroll.txt) are CHECKED:
     `terminal.submit` calls `game.tutorialStep(line)` after each command, which
-    advances when the right first-word is used (the command also runs for real).
+    advances when the step's `match` regex matches.
     `skip` ends it. A one-time `localStorage['bashquest.tutorialSeen']` flag drives
     a non-blocking boot pointer (main.js); the `Tutorial` menu entry always works.
+    **R117 gating:** `terminal.submit` now calls **`game.tutorialGate(line)` BEFORE
+    running the line** - while a tutorial is active it allows ONLY the current step's
+    expected command (and `skip`), BLOCKING everything else with a nudge (so a student
+    can't wander off the path). Each `TUT_STEPS` entry carries a `match` regex used by
+    BOTH `tutorialGate` and `tutorialStep` (so gate-allow == advance, never drift);
+    look/read steps are lenient on the arg, but the cd step must be `cd chamber` (not
+    `cd ..`). `skip` calls `tutEnd` and returns false (so "skip" never runs as a
+    command -> no 127). (`r117-*` tests.)
   - **R69 save slots (`game.listSlots`/`saveSlot`/`loadSlot`/`deleteSlot`):**
     named slots in `localStorage['bashquest.saveSlots']`, each holding a full
     R15 quest code + a timestamp + the adventure code. The Save/Load flyout's
@@ -1198,10 +1240,16 @@ menu main`.
     gold `12+rng.range(0,16+tier*2)`, treasure gold `rng.range(25,60+i*8)`, gems
     `GEM_VALUE` ~1.5x (sell tests updated to 75/165/113).
 - [src/main.js](src/main.js) - boot: start a fresh random dungeon immediately
-  (`game.newRandom({})`, no network needed), then fetch `dungeon/manifest.json`
+  (`game.newRandom({mastery, gameMode:'apprentice', respawn, tricks, blackMarket,
+  monsterAbilities})`, no network needed - **R146:** SM + Roaming + Trick Monsters +
+  Black Market + Monster Abilities are all passed `true`, so a new player's FIRST
+  delve has them ON, matching the New Quest checkbox defaults), then fetch `dungeon/manifest.json`
   and room files in the background into `game.setStarter()` so the "Play
   Bashcrawl Quest" menu entry can swap dungeons. `NS.ready` is set (and
-  `NS.bootError` on failure) after that fetch settles.
+  `NS.bootError` on failure) after that fetch settles. NOTE: `newRandom`'s INTERNAL
+  `!!opts.x` fallbacks stay OFF (a bare `newRandom({})` is still tricks/market off),
+  so the byte-identical determinism self-tests are unaffected - only this boot call
+  and the two checkbox `checked` attrs flip the UI defaults.
 - **Content** lives in [dungeon/](dungeon/) as plain files + a manifest, NOT in
   JS. It is **clean-room original, MIT** - reproduce mechanics, never copy the
   text/code of any GPL source. The GPL reference game (bashcrawl) lives OUTSIDE
@@ -1236,8 +1284,10 @@ menu main`.
    script-writes-a-script work; don't "helpfully" re-scan them early.
 3. **stat vs lstat** (`followFinal`) is load-bearing for door/portal puzzles.
    `ls` and `[ -L ]` must lstat; `cd`/`-e`/`-f` must stat.
-4. **Game state is in-memory and re-seeded on load/reset.** Only theme + hi-vis
-   persist to localStorage. A reload always yields a fresh dungeon (this also
+4. **Game state is in-memory and re-seeded on load/reset.** Only PREFERENCES /
+   meta persist to localStorage (theme + hi-vis + a11y, trophies, save slots,
+   scoreboard, daily bests, tutorial-seen, hud width, and New Quest prefs) -
+   never the live RUN. A reload always yields a fresh dungeon (this also
    satisfies the ECT "Firefox reload resets" rule for free).
 5. **Authored content stays within the interpreter's supported subset.** We
    control the scripts, so write them to parse cleanly; unsupported syntax must
@@ -1491,7 +1541,29 @@ menu main`.
   is a second checkbox** (below Spell Mastery, now defaults ON / CHECKED - user
   2026-06-14) -> `opts.respawn` ->
   `current.respawn`; the R93 **Infiltrator** rides the Class dropdown
-  automatically (no `lockedUntil`).
+  automatically (no `lockedUntil`). **R146 (user 2026-06-15): Spell Mastery, Roaming
+  Monsters, `Trick Monsters`, `Black Market`, AND `Monster Abilities` ALL DEFAULT ON**
+  - every one of their checkboxes opens CHECKED and the boot `newRandom` passes all
+  five `true`; SM + Roaming were already on, R146 (+ the same-day Monster-Abilities
+  follow-up) added the `checked` attr to `#bq-ng-tricks`/`#bq-ng-market`/`#bq-ng-monabil`
+  + the boot opts. So a brand-new player's first delve is the full-featured experience.
+  (`newRandom`'s `!!opts.x` fallbacks stay OFF, so a bare `newRandom({})` is still
+  all-off and the byte-identical determinism tests are untouched; only the boot call
+  plus the checkbox `checked` attrs flip the UI defaults.) **R145 `Monster Abilities`**
+  ->
+  `opts.monsterAbilities` -> `cfg`/`current`, read in `menu.beginNewGame` like the
+  others (both the code-entry and difficulty paths). **New Quest options PERSIST (user 2026-06-15):** on Begin, `beginNewGame`
+  writes the whole setup (theme/gameMode/diff+custom/class/death/abilities-method + the
+  five toggles + five mutators) to `localStorage['bashquest.newQuestPrefs']` via
+  `saveNewQuestPrefs`; the `new-game` dispatch calls **`restoreNewQuestPrefs()` right
+  after `showModal`** to pre-fill the freshly-rendered form (selects only set to a value
+  that still exists as an option, so a stale/locked class keeps the default; the
+  choice-driven panels - custom difficulty, point-buy grid - are revealed the same way
+  the change listener would). The per-delve **adventure CODE is deliberately NOT stored**
+  (a one-off). Cleared by Clear All Local Data (`clearNewQuestPrefs`). Note for the
+  self-test: a prior `ng-begin` click now SAVES prefs, so a later New-Quest-opens test
+  that asserts DEFAULTS must run before any Begin, or clear the key first.
+  (`ng-prefs-saved`/`ng-prefs-restored` tests.)
 - **Mastery-aware `ll` alias** (user 2026-06-12): `ll` reveals dotfiles (`-a`)
   WHENEVER `-a` is AVAILABLE - not only outside Spell Mastery (user follow-up).
   The single source of truth is **`game.refreshLlAlias()`**: it sets `ls -alh`

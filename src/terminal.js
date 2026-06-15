@@ -291,6 +291,12 @@
 
     if (val.trim() === '') { restHeal(); refreshPrompt(); return; }
 
+    // R117: while the guided tutorial is active, hold the player to the current
+    // step - block any other command (with a nudge) before it can run.
+    if (NS.game && NS.game.tutorialGate && !NS.game.tutorialGate(val)) {
+      refreshPrompt(); if (NS.hud) NS.hud.render(); return;
+    }
+
     interruptReq = false;        // a fresh command clears any stale Ctrl+C
     running = true;
     try { await NS.interpreter.runLine(val, io); }
@@ -337,6 +343,29 @@
     var mm = /(^|[\s=])([^\s=]*)$/.exec(val);
     var frag = mm ? mm[2] : val;
     var head = val.slice(0, val.length - frag.length);
+
+    // R140: dev-only bq-cheat completion. bq-cheat is a hidden bq-* command, so it
+    // (and its args) never complete normally; in dev mode, complete the subcommand
+    // and its CONSTRAINED argument from the same registry the cheat itself uses
+    // (NS.builtins.cheatSubs / cheatChoices), so the three stay in sync.
+    if (NS.state.session.dev && NS.builtins && NS.builtins.cheatChoices && /^\s*bq-cheat(\s|$)/.test(val)) {
+      var ht = head.trim().split(/\s+/);   // tokens BEFORE the fragment being typed
+      var pool = null;
+      if (ht.length === 1) pool = NS.builtins.cheatSubs;                                  // -> a subcommand
+      else if (ht.length === 2) pool = NS.builtins.cheatChoices(ht[1]);                   // -> a constrained arg1 (or null)
+      else if (ht.length === 3 && ht[1] === 'equip') pool = NS.builtins.cheatChoices('equip', ht[2]);   // -> the gear name for a slot
+      if (pool && pool.length) {
+        var hit = pool.filter(function (s) { return s.indexOf(frag) === 0; });
+        if (hit.length === 1) { inputEl.value = head + hit[0] + ' '; moveCaretEnd(); return; }
+        if (hit.length > 1) {
+          var hpc = commonPrefix(hit);
+          if (hpc.length > frag.length) inputEl.value = head + hpc;
+          else { echoCommand(val); render(hit.join('   ') + '\n', 'bq-sys'); }
+          moveCaretEnd(); return;
+        }
+        return;   // a constrained context with no match: don't fall through to filenames
+      }
+    }
 
     // R2: the FIRST word (no slash) is a COMMAND name - complete against
     // builtins, coreutils, aliases, and shell functions, like bash does.

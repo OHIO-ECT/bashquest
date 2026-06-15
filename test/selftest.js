@@ -580,7 +580,7 @@
     await delay(20);
     var sSpells = await seg('spells');
     check('spells-basics', /\bls\b/.test(sSpells) && /\bwhoami\b/.test(sSpells) && !/\bsed\b/.test(sSpells));
-    var sGrim = await seg('grimoire');
+    var sGrim = (await seg('grimoire')).replace(/\x1b\[[0-9;]*m/g, '');   // strip ANSI: the 3-column grimoire wraps each name in colour codes
     check('grimoire-all', /\bsed\b/.test(sGrim) && /unlearned/.test(sGrim));
     await T.submit('bq-learn sed');
     var sSpells2 = await seg('spells');
@@ -739,11 +739,19 @@
     check('preset-code', !!dec777 && dec777.seed === 777 && dec777.preset === 'brutal' && dec777.depth === 11);
 
     // New Game opens the setup modal (R20); Casual begins a casual delve
+    localStorage.removeItem('bashquest.newQuestPrefs');   // a clean form (no saved prefs) so the HTML defaults show
     document.querySelector('#bq-menu [data-act="new-game"]').click();
     await delay(20);
     var modalEl = document.getElementById('bq-modal');
     check('ng-modal', !modalEl.hidden && !!document.querySelector('input[name="bq-ng-diff"]') && !!document.getElementById('bq-ng-code') &&
       document.getElementById('bq-modal-title-text').textContent === 'New Quest');
+    // R146 (+ follow-up): SM + Roaming + Trick Monsters + Black Market + Monster
+    // Abilities all default ON (checkbox CHECKED)
+    check('r146-defaults-on', document.getElementById('bq-ng-mastery').checked === true &&
+      document.getElementById('bq-ng-respawn').checked === true &&
+      document.getElementById('bq-ng-tricks').checked === true &&
+      document.getElementById('bq-ng-market').checked === true &&
+      document.getElementById('bq-ng-monabil').checked === true);
     // Game Mode / Class / Death Rules are native dropdowns with default values;
     // the window (.bq-modal-card) is resizable.
     var gmS = document.getElementById('bq-ng-gamemode'), clsS = document.getElementById('bq-ng-cls'), dthS = document.getElementById('bq-ng-death');
@@ -771,6 +779,34 @@
     await delay(30);
     check('ng-begin-code', NS.game.seed() === 777 && NS.game.code() === code777 && (parseInt(S.session.env.HP, 10) || 0) === 8 + conBump);
     check('codebox-updates', document.getElementById('bq-code-field').value === code777);
+
+    // New Quest options PERSIST to localStorage and pre-fill the form on re-open.
+    localStorage.removeItem('bashquest.newQuestPrefs');                 // start clean
+    document.querySelector('#bq-menu [data-act="new-game"]').click(); await delay(20);
+    document.getElementById('bq-ng-mastery').checked = false;
+    document.getElementById('bq-ng-tricks').checked = true;
+    document.getElementById('bq-ng-market').checked = true;
+    document.getElementById('bq-ng-monabil').checked = true;
+    document.getElementById('bq-ng-mut-glass').checked = true;
+    document.getElementById('bq-ng-cls').value = 'scribe';
+    document.getElementById('bq-ng-death').value = 'classic';
+    document.getElementById('bq-ng-gamemode').value = 'guru';
+    document.querySelector('input[name="bq-ng-diff"][value="hard"]').checked = true;
+    document.querySelector('[data-act="ng-begin"]').click(); await delay(30);
+    check('ng-prefs-saved', !!localStorage.getItem('bashquest.newQuestPrefs'));
+    document.querySelector('#bq-menu [data-act="new-game"]').click(); await delay(20);   // re-open -> form pre-fills
+    check('ng-prefs-restored',
+      document.getElementById('bq-ng-mastery').checked === false &&
+      document.getElementById('bq-ng-tricks').checked === true &&
+      document.getElementById('bq-ng-market').checked === true &&
+      document.getElementById('bq-ng-monabil').checked === true &&
+      document.getElementById('bq-ng-mut-glass').checked === true &&
+      document.getElementById('bq-ng-cls').value === 'scribe' &&
+      document.getElementById('bq-ng-death').value === 'classic' &&
+      document.getElementById('bq-ng-gamemode').value === 'guru' &&
+      document.querySelector('input[name="bq-ng-diff"][value="hard"]').checked === true);
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+    localStorage.removeItem('bashquest.newQuestPrefs');                 // don't pollute later tests
 
     // menu rework: Settings flyout + hostbound-style About with inspirations
     document.querySelector('[data-act="settings-toggle"]').click();
@@ -1115,7 +1151,30 @@
     S.session.env.HP = '3';
     await T.submit('bq-cheat heal');   // still FUNCTIONS after the New Quest
     check('cheat-works-after-newquest', S.session.env.HP === S.session.env.MAXHP);
+    // R140: a constrained subcommand with NO/bad arg LISTS its legal values (dev on);
+    // the choices are sourced from the same tables, shared with the TAB completer.
+    check('r140-choices-export', NS.builtins.cheatChoices('win').indexOf('bossrush') >= 0 &&
+      NS.builtins.cheatChoices('mastery').join(',') === 'on,off' &&
+      NS.builtins.cheatChoices('equip').join(',') === 'weapon,armor,shield' &&
+      NS.builtins.cheatChoices('equip', 'armor').indexOf('leather') >= 0 &&
+      NS.builtins.cheatChoices('hp') === null);
+    check('r140-win-lists', /totality/.test(await seg('bq-cheat win')) && /bossrush/.test(await seg('bq-cheat win')));
+    check('r140-give-lists', /\bmace\b/.test(await seg('bq-cheat give')));
+    check('r140-equip-lists-slots', /weapon/.test(await seg('bq-cheat equip')) && /shield/.test(await seg('bq-cheat equip')));
+    check('r140-bad-win', /ending/.test(await seg('bq-cheat win notARealEnding')));
     NS.state.session.god = false; NS.state.session.noclip = false; NS.state.session.dev = false; NS.state.session.fullmap = false;   // clear sticky cheats
+
+    // ── R143: killing your OWN shell ($$ / PID 1337) is fatal ──────────────
+    check('r143-pid-dollar', (await seg('echo $$')).indexOf(String(NS.coreutils.SHELL_PID)) >= 0);
+    NS.game.newRandom({ seed: 11, preset: 'casual', deathMode: 'classic' }); await delay(20);
+    var genKill = S.session.generation;
+    await T.submit('kill $$'); await delay(20);                    // $$ -> the shell PID -> game over
+    check('r143-kill-self-fatal', S.session.generation > genKill && S.session.cwd === '/entrance');
+    NS.game.newRandom({ seed: 11, preset: 'casual' }); await delay(20);
+    var genOther = S.session.generation;
+    await T.submit('kill 1402'); await delay(20);                 // some OTHER pid (ps aux): a harmless no-op, no reset
+    check('r143-kill-other-ok', S.session.generation === genOther && !NS.coreutils.procs().some(function (p) { return p.pid === 1402; }));
+    S.session.procs = null;   // restore the pristine process table for the later R84 ps/top tests (procs() lazily re-seeds)
 
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();
@@ -1290,6 +1349,16 @@
     await T.submit('cat scroll.txt'); check('r67-complete', S.session.tutorial === null);
     NS.game.startTutorial(); await delay(20);
     await T.submit('skip');          check('r67-skip', S.session.tutorial === null);
+    // R117: the tutorial is GATED - off-path commands are BLOCKED (don't run) until
+    // the step's expected command is given; the cd step must be `cd chamber`.
+    NS.game.startTutorial(); await delay(20);
+    await T.submit('cd chamber');    check('r117-blocks-offpath', !!S.session.tutorial && S.session.tutorial.step === 0 && S.session.cwd === '/entrance');   // wrong (step 1 wants ls) -> blocked, did NOT move
+    await T.submit('help');          check('r117-blocks-other', !!S.session.tutorial && S.session.tutorial.step === 0);
+    await T.submit('ls');            check('r117-allows-onpath', !!S.session.tutorial && S.session.tutorial.step === 1);   // on-path -> advances
+    await T.submit('cat scroll.txt');
+    await T.submit('cd ..');         check('r117-cd-must-be-chamber', !!S.session.tutorial && S.session.tutorial.step === 2 && S.session.cwd === '/entrance');   // wrong cd -> blocked, did NOT move
+    await T.submit('cd chamber');    check('r117-cd-chamber-ok', !!S.session.tutorial && S.session.tutorial.step === 3 && /chamber/.test(S.session.cwd));
+    await T.submit('skip');          check('r117-skip-still-works', S.session.tutorial === null);
 
     // ── R53 / R57 / R58 / R59 / R60 / R64 / R69 / death-rules batch ─────────
     var hardLv = NS.share.level('hard');
@@ -2237,7 +2306,7 @@
     NS.game.newRandom({ seed: 5, preset: 'normal', mastery: true }); await delay(20);
     S.session.feats = { pipe: true }; S.session.heightenings = { 'grep:i': true };
     var grim130 = (await seg('grimoire')).replace(/\x1b\[[0-9;]*m/g, '');
-    check('r130-grimoire-powers', /Metamagic feats:/.test(grim130) && /pipe/.test(grim130) && /Heightenings:/.test(grim130) && /grep -i/.test(grim130));
+    check('r130-grimoire-powers', /Metamagic feats:/.test(grim130) && /pipe/.test(grim130) && /Heightened Spells:/.test(grim130) && /grep -i/.test(grim130));
     NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);                        // non-mastery: free note
     check('r130-grimoire-free', /Spell Mastery is off/.test((await seg('spells')).replace(/\x1b\[[0-9;]*m/g, '')));
 
@@ -2425,6 +2494,46 @@
     await T.submit('bq-seen dragon Sudo-Dragon 12');
     var best108 = await seg('bestiary');
     check('r108-bestiary-shows', /Sudo-Dragon/.test(best108) && /STR 34/.test(best108) && /CON 33/.test(best108));
+
+    // ── R145: Monster Abilities mode (opt-in; STR/DEX drive combat + ranged foes) ──
+    // the combat helper: a ranged TYPE governs by DEX + opens with a volley; a melee
+    // type governs by STR; the damage modifier is bounded 0..3 (no inflated explosion).
+    var mcSnake = NS.generator.monsterCombat({ ac: 12, hp: 5, th: 0, dmg: 3 }, 'snake');
+    var mcOrc = NS.generator.monsterCombat({ ac: 13, hp: 7, th: 1, dmg: 4 }, 'orc');
+    var mcDragon = NS.generator.monsterCombat({ ac: 20, hp: 24, th: 7, dmg: 12 }, 'dragon');
+    check('r145-combat-helper', mcSnake.ranged === true && mcSnake.gov === 'DEX' &&
+      mcOrc.ranged === false && mcOrc.gov === 'STR' &&
+      mcDragon.dmgMod <= 3 && mcDragon.dmgMod >= 0);   // STR 34 -> +12 mod CLAMPED to 3
+    // the maze + loot are BYTE-IDENTICAL with the flag on/off (it draws no rng); only
+    // the monster SCRIPTS change - so an entered adventure code still rebuilds the maze.
+    var g145off = NS.generator.generate(777, { preset: 'normal', depth: 6 });
+    var g145on = NS.generator.generate(777, { preset: 'normal', depth: 6, monsterAbilities: true });
+    var paths145off = g145off.entries.map(function (e) { return e.path; }).join('|');
+    var paths145on = g145on.entries.map(function (e) { return e.path; }).join('|');
+    check('r145-maze-identical', paths145off === paths145on && paths145off.length > 0);
+    var foePaths145 = g145off.entries.filter(function (e) { return /fight\(\)/.test(e.content || ''); }).map(function (e) { return e.path; });
+    var byPath145 = {}; g145on.entries.forEach(function (e) { byPath145[e.path] = e; });
+    var combatDiffers145 = foePaths145.some(function (p) {
+      var a = g145off.entries.filter(function (e) { return e.path === p; })[0];
+      return a && byPath145[p] && a.content !== byPath145[p].content;
+    });
+    check('r145-combat-differs', foePaths145.length > 0 && combatDiffers145);
+    // a ranged foe's ON script carries the opening volley (scan several depths/seeds so
+    // at least one ranged TYPE is guaranteed to spawn)
+    var sawVolley145 = false;
+    [777, 778, 779, 91, 142].forEach(function (sd) {
+      var gg = NS.generator.generate(sd, { preset: 'normal', depth: 8, monsterAbilities: true });
+      if (gg.entries.some(function (e) { return /opening shot/.test(e.content || ''); })) sawVolley145 = true;
+    });
+    check('r145-ranged-volley', sawVolley145);
+    // OFF reproduces byte-for-byte (no monster-ability flag passed -> the old scripts)
+    var g145off2 = NS.generator.generate(777, { preset: 'normal', depth: 6 });
+    check('r145-off-reproduces', g145off.entries.map(function (e) { return e.content; }).join('') === g145off2.entries.map(function (e) { return e.content; }).join(''));
+    // status surfaces the mode
+    NS.game.newRandom({ seed: 51, preset: 'normal', monsterAbilities: true }); await delay(20);
+    check('r145-status-shows', /Monsters:\s+ability-driven/.test(await seg('status')));
+    NS.game.newRandom({ seed: 51, preset: 'normal' }); await delay(20);
+    check('r145-status-off', !/Monsters:\s+ability-driven/.test(await seg('status')));
 
     // ── R107: 5e-style saving throws (d20 + ability mod vs a DC) ───────────
     NS.game.newRandom({ seed: 61, preset: 'normal', abilities: { STR: 10, DEX: 14, CON: 10, INT: 10, WIS: 10, CHA: 10 } }); await delay(20);

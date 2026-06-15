@@ -8,10 +8,6 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 | ID | Feature | Tier | PreReq |
 | --- | --- | --- | --- |
 | R126 | INVESTIGATED 2026-06-14 - could NOT reproduce the HP desync. Verified every path is correct: `bq-take` / the potion `(t)ake` branch do NOT change HP/MAXHP (only `drink` heals); a foreground `./monster` SHARES `session.env` (`interpreter.runScript` -> `childCtx` with no env override), so combat's `export HP` persists to the same env `status`/HUD read; and `printStatus` + `hud.renderHp` both read `env.HP` / `env.MAXHP` (never MAXHP-for-HP). Locked these invariants with `r126-take-no-heal` + `r126-status-hp` tests. KEPT OPEN pending a precise repro (which potion/room/exact sequence) - the most likely explanation is a heal/rest between the two readings. | S | - |
-| R145 | (split from R133 parts 3/4 - the DETERMINISM-sensitive half) **Make MONSTER STR/DEX/CON actually drive combat, and add RANGED foes.** Today the R108 Bestiary ability block is DESCRIPTIVE only (`generator.monsterAbilities` derives STR/DEX/CON from the roster's `ac/th/dmg/hp`, which stay the authoritative combat numbers). Two parts: (3) rebase the foe's combat numbers ONTO its abilities so the stat block and the fight agree - **STR -> the foe's to-hit + damage, DEX -> its AC, CON -> its HP**; (4) make SOME foes RANGED (archers/casters/spitters, DEX-based) with a distinct d20 ranged branch in `monsterScript`/`d20Body` (close distance or trade shots), reusing the hand-authored `archer` feel as a GENERATED foe. CAUTION (the reason this is split out): the roster `ac/th/dmg/hp` are seed-reproducible - changing how combat reads them shifts EVERY adventure code. Needs a determinism plan: either re-derive the roster numbers from a per-row ability block at GENERATION time (so codes change ONCE, intentionally, with a codec/version bump) or gate the new combat behind a flag. R133 (PC side: visible DMG + weapon STR/DEX) already shipped. | M | - |
-| R140 | `bq-cheat` subcommands should list/complete their LEGAL arguments. E.g. `bq-cheat equip weapon` should show the weapons it accepts; every subcommand that takes a constrained arg should do the same - `give` (gear/gem/magic-item names), `equip` (weapon/armor/shield then a name), `learn` (spell names), `win` (ending keys: amulet, boss, secret, totality, bossrush), `mastery` (on/off), the `set` stat keys, `tp` (room paths). Two parts: (1) when a required arg is MISSING or unrecognized, print the valid choices, sourced from the same tables the cheat acts on (`generator.WEAPONS`/`ARMORS`/`SHIELDS`/`MAGIC_ITEMS`, the spell pool, the `ENDINGS` keys, `discoveredList()` for tp), bright-yellow; (2) TAB-completion in `terminal.complete` for a `bq-cheat` line (it is hidden from normal completion as a `bq-*`, so add a dev-only branch when `session.dev`). Keep it dev-only. Centralize the option lists so `man bq-cheat` (`coreutils.cheatManPage`) and the completer share them. | M | - |
-| R143 | `kill`-ing your OWN session should be fatal (a teaching moment). The R84 `kill` coreutil targets the faked `session.procs` table and only refuses PID 1; killing the player's OWN shell/session process should instead trigger a game-over (the `$SHELL` death flow - you ended your own session). Make sure the player's interactive shell is a real, findable PID in the process table (so `ps`/`ps aux` shows a `bash`/`-bash` for the adventurer, and `$$` resolves to it), and have `kill`/`kill -9` on that PID call `NS.game.reset()` with a flavour line ("You signalled your own shell. The terminal goes dark...") instead of a silent no-op. In Totality the same PID rule applies. Add a regression test (kill the shell PID -> reset fires). | M | - |
-| R117 | Tutorial mode forces the four steps in order. Today `game.startTutorial`/`tutorialStep` ADVANCE when the right first-word is used but the command still runs for real, so a student can wander off the garden path (cd elsewhere, run unrelated commands) and desync the lesson. Gate the tutorial: while `session.tutorial` is active, BLOCK any command that is not the current step's expected one (a friendly "for now, try `<step>`" nudge) so the player is held to ls -> cat scroll.txt -> cd chamber -> cat scroll.txt before free play. Keep `skip` working. Hook is `terminal.submit` (it already calls `tutorialStep`); have `tutorialStep` (or a new `tutorialGate(line)`) return whether to allow the line, and short-circuit in submit when blocked. | M | - |
 
 ## Deferred (intentionally not now)
 
@@ -94,6 +90,67 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R146 + New Quest prefs + grimoire 3-col (user 2026-06-15). 670 tests pass.
+  - **R146 default-ON quest options:** Spell Mastery, Roaming Monsters, Trick Monsters,
+    Black Market, AND Monster Abilities (the last added in the same-day follow-up) all
+    DEFAULT ON now - in BOTH the New Quest window (each checkbox opens CHECKED:
+    `#bq-ng-tricks`/`#bq-ng-market`/`#bq-ng-monabil` gained the `checked` attr) and a new
+    player's boot delve (`main.js` boot `newRandom({... tricks:true, blackMarket:true,
+    monsterAbilities:true})`). SM + Roaming were already on. Followed the session-flag
+    pattern: `newRandom`'s internal `!!opts.x` fallbacks STAY OFF (a bare `newRandom({})`
+    is still all-off), so only the boot call + the checkbox attrs flip the UI defaults
+    and the byte-identical determinism tests are untouched. (`r146-defaults-on` test.)
+  - **New Quest options persist (localStorage):** `beginNewGame` writes the whole setup
+    (theme/gameMode/difficulty+custom/class/death/abilities-method + the five toggles +
+    five mutators) to `localStorage['bashquest.newQuestPrefs']`; the `new-game` dispatch
+    calls `restoreNewQuestPrefs()` after `showModal` to pre-fill the form (selects only
+    set to a still-valid option; custom-difficulty + point-buy panels revealed like the
+    change listener). The per-delve adventure CODE is NOT stored. Cleared by Clear All
+    Local Data. (`ng-prefs-saved`/`ng-prefs-restored` tests.)
+  - **Grimoire in three columns + "Heightenings" -> "Heightened Spells":** `grimoireB`
+    lists every spell in 3 fixed-visible-width columns (green `*` learned / dim unlearned);
+    `printMasteryPowers` renamed + realigned the label. (`r130-grimoire-powers` retuned,
+    `grimoire-all` now strips ANSI.)
+- R145 + R143 + R140 + R117 (user 2026-06-14, "do r145, r143, r140, r117"). 667 tests pass.
+  - **R145 Monster Abilities (opt-in, determinism-safe):** a New Quest "Monster
+    Abilities" checkbox (`opts.monsterAbilities` -> `cfg.monsterAbilities`; a SESSION
+    flag, NOT in the adventure code, like tricks/respawn). When ON, a foe's STR/DEX
+    DRIVE combat: `generator.monsterCombat(st, type)` folds a BOUNDED (0..3) governing-
+    ability damage modifier into the foe's hits (STR for melee, DEX for ranged - capped
+    so a flavor-inflated score like a dragon's STR 34 can't explode balance), and a set
+    of RANGED types (`RANGED_TYPES`: snake/rattlesnake/nymph/medusa/phantom/wraith/
+    aquator) open with a DEX-flavoured VOLLEY before melee (reusing the archer feel as a
+    generated foe). It draws NO rng (`monsterCombat`/`monsterAbilities` are pure), so the
+    MAZE + loot are BYTE-IDENTICAL to OFF for the same seed - only the monster SCRIPTS
+    change (verified: `generate(seed)` on/off produce identical paths). `d20Body` takes
+    an optional `combat` arg (null OFF -> every expression byte-identical); the damage
+    expr + opening volley are the only additions. Rides Save/Load + hardcore `optsUsed`;
+    roaming respawns (`respawnFoe`) honour it too. Surfaced in `status` (a `Monsters:
+    ability-driven` line). The DEFERRED full rebase (replacing the seed-reproducible
+    roster numbers with a codec bump) was NOT taken - the opt-in flag is the
+    determinism-safe path the codebase already uses. (`r145-*` tests.)
+  - **R143 self-kill is fatal:** the player's interactive shell is PID 1337 (`-bash`,
+    `coreutils.SHELL_PID`), and `$$` now expands to it (was a `424` stub). `kill $$` /
+    `kill 1337` / `kill -9 1337` trigger a game-over (`NS.game.reset()` + a `throw
+    {__ctl:'reset'}`, the same flow as the `$SHELL` death) with a "You signalled your
+    own shell..." line, instead of a silent splice. PID 1 still refuses; any other PID
+    is the normal no-op kill. Totality obeys the same rule (shared procs table).
+    (`r143-pid-dollar`/`-kill-self-fatal`/`-kill-other-ok`.)
+  - **R140 bq-cheat lists/completes its legal args (dev-only):** a constrained
+    subcommand run with NO/bad arg now LISTS the valid values, bright-yellow, sourced
+    from the same tables it acts on (`builtins.cheatChoices(sub, arg1)`: give/equip/
+    learn/win/mastery/tp). Dev-only TAB completion in `terminal.complete` completes the
+    subcommand AND its argument from the shared `builtins.cheatSubs`/`cheatChoices`. The
+    `man bq-cheat` page notes both. (`r140-choices-export`/`-win-lists`/`-give-lists`/
+    `-equip-lists-slots`/`-bad-win`.)
+  - **R117 tutorial is gated to its steps:** `game.tutorialGate(line)` (called from
+    `terminal.submit` BEFORE the line runs) allows ONLY the current step's expected
+    command (and `skip`), blocking everything else with a nudge - so a student can't
+    wander off ls -> cat scroll.txt -> cd chamber -> cat scroll.txt. Each `TUT_STEPS`
+    entry carries a `match` regex that BOTH gates and advances (so they never drift);
+    the cd step must be `cd chamber` (not `cd ..`). `skip` ends the tutorial without
+    running "skip" as a command. (`r117-blocks-offpath`/`-blocks-other`/`-allows-onpath`/
+    `-cd-must-be-chamber`/`-cd-chamber-ok`/`-skip-still-works`.)
 - R141 (user 2026-06-14, "do r141"): the Totality Mode `sudo` charm now MOVES on a
   death-respawn, so a memorised location is worthless. A TM death is classic
   (`vfs.reseed` restores the pristine tree, charm back at its original stash); right
