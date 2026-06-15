@@ -1053,6 +1053,21 @@
       /Sudozar|Sword of Root/.test(document.getElementById('bq-modal-body').innerHTML));
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
 
+    // R141: a Totality death-respawn RELOCATES the sudo charm (so a memorised
+    // location is worthless) and re-points the /etc/motd breadcrumb at the new room.
+    NS.game.enterTotality(); await delay(30);
+    var r141a = NS.game.tmInfo().sudoRoom;
+    check('r141-charm-before', V.exists(r141a + '/sudo', {}) && V.readFile('/etc/motd', {}).content.indexOf(r141a) >= 0);
+    NS.game.reset(); await delay(30);                          // simulate a TM death-respawn
+    var r141b = NS.game.tmInfo().sudoRoom;
+    check('r141-charm-moved', r141b !== r141a && V.exists(r141b + '/sudo', {}) && !V.exists(r141a + '/sudo', {}));
+    var r141motd = V.readFile('/etc/motd', {}).content;
+    check('r141-motd-repointed', r141motd.indexOf(r141b) >= 0 && r141motd.indexOf(r141a) < 0);
+    check('r141-meta-tracks', NS.game.tmInfo().sudoExe === r141b + '/sudo');
+    NS.game.reset(); await delay(30);                          // a second death moves it AGAIN
+    var r141c = NS.game.tmInfo().sudoRoom;
+    check('r141-charm-moves-again', r141c !== r141b && V.exists(r141c + '/sudo', {}));
+
     // ── R54: dev / cheat console (bq-cheat) ─────────────────────────────
     NS.game.newRandom({ seed: 4242, preset: 'casual' });
     await delay(20);

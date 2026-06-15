@@ -998,7 +998,22 @@ menu main`.
     room. `meta.sudoRoom`/`sudoExe`/`throneRoom` carry the chosen paths and
     `game.tmInfo()` exposes them (the self-test navigates by them, never by a
     literal path). `enterTotality` rolls a fresh `seed` each time, so the layout
-    changes every delve. The standard dirs are also filled with believable
+    changes every delve. **R141 - the sudo charm MOVES on a TM death-respawn:** a TM
+    death is classic (`vfs.reseed` restores the pristine tree, charm back at its
+    ORIGINAL stash), which made the charm memorisable. `game.reset` now, right after
+    the reseed and ONLY when `current.totality`, calls
+    `generator.relocateTmSudo(current.tmSudoHome, randomSeed)` - it tears down the
+    just-restored `sudo`+`scroll.txt` (+ rmdir the empty stash), plants them in a
+    FRESH stash room (drawn from the module-scope `TM_STASH_PARENTS`/`TM_STASH_NAMES`
+    pool, guaranteed `!= home`), and rewrites `/etc/motd` to name the new room.
+    `current.meta.sudoRoom`/`sudoExe` are updated so `tmInfo` + the seedStartQuests
+    "find the charm" target track it (afterLoad/seedStartQuests run AFTER the move).
+    `current.tmSudoHome` (set in `enterTotality` = the ORIGINAL `meta.sudoRoom`) is
+    the STABLE reseed anchor the relocation always tears down from - it never changes,
+    while `current.meta.sudoRoom` follows the live spot. A fresh random seed per death
+    varies the destination, so each respawn hides it anew. Not a re-roll of the whole
+    TM (the rest of the layout - shop/armory/throne/Sword of Root - stays put).
+    (`r141-*` tests.) The standard dirs are also filled with believable
     command binaries (`/bin /usr/bin /sbin /lib ...`, empty exec files via a
     `bins()` helper - a `/bin/bash` file is safe because the interpreter resolves
     the `$SHELL` death-sentinel by NAME before touching any file) and config

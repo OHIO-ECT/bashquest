@@ -1848,6 +1848,12 @@
   // ( sudo to read /etc/shadow, then su root ), tying the whole R24 perms
   // system into one finale.
   var TM_HOME = '/home/adventurer';
+  // R44/R141: the pool of believable stash-room locations for TM's randomized
+  // wares (sudo charm / shop / armory / scattered hoards). Module-scope so the
+  // R141 death-relocation (`relocateTmSudo`) draws from the SAME pool as generation.
+  var TM_STASH_PARENTS = ['/opt', '/usr/local', '/usr/share', '/usr/games', '/var/lib', '/var/cache', '/srv', '/mnt'];
+  var TM_STASH_NAMES = ['toolshed', 'depot', 'cache', 'kit', 'quartermaster', 'armory', 'vault', 'lab', 'forge',
+    'works', 'yard', 'crypt', 'hold', 'bunker', 'reliquary', 'stash', 'annex', 'cellar'];
   function totality(seed, opts) {
     opts = opts || {};
     activeTheme = THEMES[0];   // R81: Totality stays Ubuntu/catacombs-neutral, never a theme
@@ -1962,9 +1968,7 @@
     //    delve into TM differs): danger, hoards, a shop, an armory, and the sudo
     //    charm - all in random stash rooms, not fixed paths. This is what gives
     //    Totality Mode its replayability.
-    var STASH_PARENTS = ['/opt', '/usr/local', '/usr/share', '/usr/games', '/var/lib', '/var/cache', '/srv', '/mnt'];
-    var STASH_NAMES = ['toolshed', 'depot', 'cache', 'kit', 'quartermaster', 'armory', 'vault', 'lab', 'forge',
-      'works', 'yard', 'crypt', 'hold', 'bunker', 'reliquary', 'stash', 'annex', 'cellar'];
+    var STASH_PARENTS = TM_STASH_PARENTS, STASH_NAMES = TM_STASH_NAMES;   // R141: module-scope pool (shared with relocateTmSudo)
     var usedRooms = {};
     function pickStash() {
       for (var t = 0; t < 60; t++) {
@@ -2047,6 +2051,30 @@
         inner: base.meta
       }
     };
+  }
+  // R141: a TM death reseeds the pristine world (the sudo charm back at its ORIGINAL
+  // `home` stash), so the player could memorise it. After the reseed, relocate the
+  // charm to a fresh stash room (different from `home`), rewrite the /etc/motd
+  // breadcrumb to name it, and return the new room - so each respawn hides it anew.
+  // `seed` varies per death (the game passes one), so the new room differs each time.
+  // Pure relocation on the LIVE vfs; no effect outside Totality Mode.
+  function relocateTmSudo(home, seed) {
+    if (!home || !NS.vfs) return home;
+    var rng = NS.rng.create((seed >>> 0) ^ 0x5A17D0);
+    var nu = null;
+    for (var t = 0; t < 80; t++) {
+      var cand = rng.pick(TM_STASH_PARENTS) + '/' + rng.pick(TM_STASH_NAMES);
+      if (cand !== home && !NS.vfs.exists(cand + '/sudo', { followFinal: true })) { nu = cand; break; }
+    }
+    if (!nu) return home;                                   // no fresh room found: leave it put
+    NS.vfs.rm(home + '/sudo', { force: true });             // tear down the charm reseed just restored
+    NS.vfs.rm(home + '/scroll.txt', { force: true });
+    NS.vfs.rm(home, { force: true });                       // rmdir the now-empty home stash (no-op if not empty)
+    NS.vfs.mkdirp(nu);                                      // plant it fresh in the new stash
+    NS.vfs.writeFile(nu + '/scroll.txt', toolshedScroll(), { exec: false });
+    NS.vfs.writeFile(nu + '/sudo', toolshedSudoScript(), { exec: true });
+    NS.vfs.writeFile('/etc/motd', tmMotd(nu), { exec: false });   // re-point the breadcrumb
+    return nu;
   }
   function tmHomeScroll() {
     return 'TOTALITY MODE\n\n' +
@@ -2240,7 +2268,7 @@
     return { entries: entries, meta: { seed: (seed >>> 0), bossRush: true, arenas: arenas, host: 'gauntlet' } };
   }
 
-  NS.generator = { generate: generate, totality: totality, bossRush: bossRush, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
+  NS.generator = { generate: generate, totality: totality, relocateTmSudo: relocateTmSudo, bossRush: bossRush, WEAPONS: WEAPONS, ARMORS: ARMORS, SHIELDS: SHIELDS,
     TM_WEAPONS: TM_WEAPONS, TM_ARMORS: TM_ARMORS, TM_SHIELDS: TM_SHIELDS,
     MAGIC_ITEMS: MAGIC_ITEMS, MAGIC_BY_NAME: MAGIC_BY_NAME, magicItemScript: magicItemScript, magicDesc: magicDesc,   // R110
     monsterAbilities: monsterAbilities, monsterAbilitiesByType: monsterAbilitiesByType,   // R108: clean-room stat blocks

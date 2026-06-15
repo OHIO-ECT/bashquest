@@ -1023,6 +1023,15 @@
       return;
     }
     NS.vfs.reseed();
+    // R141: in Totality Mode the reseed just restored the sudo charm to its ORIGINAL
+    // stash (current.tmSudoHome), which the player has already memorised. Move it to
+    // a fresh stash + re-point /etc/motd, so a respawn must re-find it. current.meta
+    // (a.k.a. gen.meta) is updated so tmInfo / the seedStartQuests "find the charm"
+    // target track the new spot. A fresh seed each death varies the destination.
+    if (current.totality && current.tmSudoHome && NS.generator.relocateTmSudo) {
+      var nuRoom = NS.generator.relocateTmSudo(current.tmSudoHome, Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
+      if (current.meta) { current.meta.sudoRoom = nuRoom; current.meta.sudoExe = nuRoom + '/sudo'; }
+    }
     if (mode === 'merciful' && lastVitals) {
       // R49(d): a "downed" state - back to the entrance, HP restored, but the
       // pack/gold/XP/spells from the last healthy moment are KEPT.
@@ -1263,6 +1272,7 @@
       random: false, totality: true, seed: seed, meta: gen.meta, code: null,
       diffName: 'Totality', hp: 0, users: gen.meta.users || null, mastery: keepMastery,
       homeRoom: gen.meta.homeRoom, homeDir: gen.meta.home, rootpw: gen.meta.rootpw,
+      tmSudoHome: gen.meta.sudoRoom,   // R141: the ORIGINAL sudo stash - the stable anchor a reseed restores to (relocateTmSudo moves it away on each death)
       cls: keepCls, abilities: keepAbil, deathMode: 'classic'
     };
     var s = NS.state.session;
