@@ -86,8 +86,8 @@
   // `unset I` fires) the LAST healthy moment is already in hand.
   function snapVitals() {
     var S = NS.state.session, e = S.env, env = {};
-    ['I', 'GOLD', 'XP', 'LVL', 'ATK', 'MAXHP', 'AC', 'WEAPON', 'WDICE', 'WSIDES', 'WBONUS', 'WHIT', 'ARMOR', 'AARM', 'SHIELD', 'ASHD',
-     'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'DMGBON'].forEach(function (k) { env[k] = e[k] != null ? e[k] : ''; });   // R106 ability scores ride a merciful revive
+    ['I', 'GOLD', 'XP', 'LVL', 'ATK', 'MAXHP', 'AC', 'WEAPON', 'WDICE', 'WSIDES', 'WBONUS', 'WHIT', 'WRANGED', 'WABL', 'ARMOR', 'AARM', 'SHIELD', 'ASHD',
+     'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'DMGBON'].forEach(function (k) { env[k] = e[k] != null ? e[k] : ''; });   // R106 ability scores + R133 weapon-ability ride a merciful revive
     lastVitals = { env: env, spells: cloneMap(S.spells || {}), potions: cloneMap(S.potions || {}), feats: cloneMap(S.feats || {}), heightenings: cloneMap(S.heightenings || {}), groups: cloneMap(S.groups || {}), sudoer: !!S.sudoer, slots: cloneMap(S.slots || {}), enchants: cloneMap(S.enchants || {}) };
   }
   function armStats() {
@@ -356,9 +356,12 @@
     var S = NS.state.session, e = S.env, U = NS.util;
     var ab = current.abilities || defaultAbilities();
     U.ABILITY_KEYS.forEach(function (k) { e[k] = String(Math.max(3, Math.min(18, parseInt(ab[k], 10) || 10))); });
-    var strM = U.abilityMod(e.STR), dexM = U.abilityMod(e.DEX), conM = U.abilityMod(e.CON);
-    e.ATK = String((parseInt(e.ATK, 10) || 0) + strM);    // STR -> melee to-hit (on top of class + weapon)
-    e.DMGBON = String(strM);                               // STR -> melee damage (the d20 roll adds $DMGBON)
+    var dexM = U.abilityMod(e.DEX), conM = U.abilityMod(e.CON);
+    // R133: the weapon's governing ability (STR melee / DEX ranged) drives to-hit +
+    // damage; recomputeAttack folds it in (WABL=0 -> nothing folded yet, the starting
+    // dagger is melee so this is the STR mod, same as before R133).
+    e.WABL = '0';
+    if (NS.builtins && NS.builtins.recomputeAttack) NS.builtins.recomputeAttack(e);
     e.AC = String((parseInt(e.AC, 10) || 10) + dexM);      // DEX -> AC (on top of armor + class)
     if (conM) {                                            // CON -> a one-time MAXHP bump, healed to full
       e.MAXHP = String(Math.max(1, (parseInt(e.MAXHP, 10) || 10) + conM * 2));
@@ -1292,15 +1295,21 @@
     var hp = NS.state.hp(), inv = NS.state.inventory(), e = ctx.env;
     var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);   // R37+R39: level bonus + weapon magic
     var tc = NS.util.titleCase;
-    var wpn = e.WEAPON ? '  (' + tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) +
-      ((parseInt(e.WBONUS, 10) || 0) ? '+' + e.WBONUS : '') + ')' : '  (unarmed, 1d3)';
+    // R133: the WEAPON name + dice ride the Damage line now (moved off Attack, which
+    // is the pure to-hit number). DMG = NdM + WBONUS + $DMGBON (the governing ability
+    // mod: STR melee / DEX ranged, plus any worn-item dmg).
+    var wpnName = e.WEAPON ? tc(e.WEAPON) + ' ' : 'Unarmed ';
+    var dice = (e.WDICE || 1) + 'd' + (e.WSIDES || 3);
+    var dmgBon = (parseInt(e.WBONUS, 10) || 0) + (parseInt(e.DMGBON, 10) || 0);
+    var dmgAbl = e.WRANGED === '1' ? 'DEX' : 'STR';
     var arm = e.ARMOR ? '  (' + tc(e.ARMOR) + (e.SHIELD ? ' + ' + tc(e.SHIELD) : '') + ')' : (e.SHIELD ? '  (' + tc(e.SHIELD) + ')' : '');
     ctx.io.write('\x1b[1m-- Adventurer --\x1b[0m\n');
     ctx.io.write('  Name:      ' + (e.USER || 'adventurer') + (e.TITLE ? '  \x1b[1;33mthe ' + e.TITLE + '\x1b[0m' : '') + '\n');   // R63 title
     ctx.io.write('  Class:     ' + (e.CLASS || 'Adventurer') + '\n');   // R57
     ctx.io.write('  Level:     ' + (parseInt(e.LVL, 10) || 1) + '   (' + (parseInt(e.XP, 10) || 0) + ' XP)\n');   // R39
     ctx.io.write('  HP:        ' + (hp == null ? 'unharmed (no HP set yet)' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '\n');
-    ctx.io.write('  Attack:    +' + atk + ' to hit' + wpn + '\n');   // R36/R37/R39
+    ctx.io.write('  Attack:    +' + atk + ' to hit\n');   // R36/R37/R39
+    ctx.io.write('  Damage:    ' + wpnName + dice + (dmgBon >= 0 ? '+' + dmgBon : dmgBon) + ' per hit  (' + dmgAbl + ')\n');   // R133: weapon + damage
     ctx.io.write('  AC:        ' + (parseInt(e.AC, 10) || 10) + arm + '\n');             // R36/R38
     // R106: the six D20 ability scores with their modifiers (STR/DEX/CON drive
     // combat; INT/WIS/CHA are carried for saving throws).
@@ -1358,7 +1367,10 @@
     var hp = NS.state.hp(), inv = NS.state.inventory();
     var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);
     var lvl = parseInt(e.LVL, 10) || 1, xp = parseInt(e.XP, 10) || 0;
-    var wpn = e.WEAPON ? tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) + ((parseInt(e.WBONUS, 10) || 0) ? '+' + e.WBONUS : '') : 'unarmed (1d3)';
+    // R133: the weapon name + dice ride the Damage vital now (Attack is the to-hit number)
+    var csWpn = e.WEAPON ? tc(e.WEAPON) + ' ' : 'Unarmed ';
+    var csDice = (e.WDICE || 1) + 'd' + (e.WSIDES || 3), csDmgBon = (parseInt(e.WBONUS, 10) || 0) + (parseInt(e.DMGBON, 10) || 0);
+    var csDmgAbl = e.WRANGED === '1' ? 'DEX' : 'STR';
     var armBits = []; if (e.ARMOR) armBits.push(tc(e.ARMOR)); if (e.SHIELD) armBits.push(tc(e.SHIELD));
     var abils = U.ABILITY_KEYS.map(function (k) {
       var sc = parseInt(e[k], 10) || 10, m = U.abilityMod(sc);
@@ -1382,7 +1394,8 @@
       '<div class="bq-cs-vitals">',
         '<div class="bq-cs-vital"><span>HP</span><b>' + (hp == null ? '-' : hp + ' / ' + (parseInt(e.MAXHP, 10) || hp)) + '</b></div>',
         '<div class="bq-cs-vital"><span>AC</span><b>' + (parseInt(e.AC, 10) || 10) + '</b>' + (armBits.length ? '<small>' + esc(armBits.join(' + ')) + '</small>' : '') + '</div>',
-        '<div class="bq-cs-vital"><span>Attack</span><b>+' + atk + '</b><small>' + esc(wpn) + '</small></div>',
+        '<div class="bq-cs-vital"><span>Attack</span><b>+' + atk + '</b><small>to hit</small></div>',
+        '<div class="bq-cs-vital"><span>Damage</span><b>' + esc(csWpn) + csDice + (csDmgBon >= 0 ? '+' + csDmgBon : csDmgBon) + '</b><small>' + csDmgAbl + ' per hit</small></div>',
         '<div class="bq-cs-vital"><span>Gold</span><b>' + (parseInt(e.GOLD, 10) || 0) + ' gp</b></div>',
       '</div>',
       '<h3 class="bq-cs-h">Abilities</h3><div class="bq-cs-abils">' + abils + '</div>',
@@ -1784,6 +1797,14 @@
       var env = s.env;
       for (var k in env) if (Object.prototype.hasOwnProperty.call(env, k)) delete env[k];
       for (var k2 in save.env) if (Object.prototype.hasOwnProperty.call(save.env, k2)) env[k2] = save.env[k2];
+      // R133 migration: a pre-R133 save has no WABL (the to-hit ability portion that
+      // recomputeAttack swaps against) and no WRANGED. The old code baked the STR mod
+      // into $ATK unconditionally, so set WABL to the STR mod (a no-op delta on the
+      // next recompute) and tag WRANGED from the equipped weapon. New saves carry both.
+      if (env.WABL == null || env.WABL === '') {
+        env.WRANGED = (NS.builtins && NS.builtins.weaponRanged && NS.builtins.weaponRanged(env.WEAPON)) ? '1' : '';
+        env.WABL = String(NS.util.abilityMod(env.STR));
+      }
       s.cwd = save.cwd || NS.state.ENTRANCE; env.PWD = s.cwd;
       s.user = save.user || 'adventurer'; s.userStack = save.userStack || [];
       s.users = save.users || {}; s.aliases = save.aliases || { ll: 'ls -alh' }; s.dirs = save.dirs || [];

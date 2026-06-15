@@ -549,11 +549,12 @@
       var before = U.abilityMod(env[ab]);
       env[ab] = String((parseInt(env[ab], 10) || 10) + sign * b);
       var dm = U.abilityMod(env[ab]) - before;
-      if (ab === 'STR') { env.ATK = String((parseInt(env.ATK, 10) || 0) + dm); env.DMGBON = String((parseInt(env.DMGBON, 10) || 0) + dm); }
+      // R133: STR/DEX -> ATK + DMGBON is now done by recomputeAttack (weapon-ability
+      // aware: STR for melee, DEX for ranged), called by slotB after the slot is set.
       if (ab === 'CON') { env.MAXHP = String((parseInt(env.MAXHP, 10) || 10) + dm * 2); env.HP = String((parseInt(env.HP, 10) || 0) + dm * 2); }
     });
-    if (it.atk) env.ATK = String((parseInt(env.ATK, 10) || 0) + sign * it.atk);
-    if (it.dmg) env.DMGBON = String((parseInt(env.DMGBON, 10) || 0) + sign * it.dmg);
+    if (it.atk) env.ATK = String((parseInt(env.ATK, 10) || 0) + sign * it.atk);   // a direct to-hit bonus (not an ability mod)
+    // it.dmg is RE-SUMMED by recomputeAttack via slotSum('dmg'), not folded here
     if (it.hp)  { env.MAXHP = String((parseInt(env.MAXHP, 10) || 10) + sign * it.hp); env.HP = String((parseInt(env.HP, 10) || 0) + sign * it.hp); }
     var mh = parseInt(env.MAXHP, 10) || 1; if ((parseInt(env.HP, 10) || 0) > mh) env.HP = String(mh);   // clamp HP to the (possibly lowered) max
   }
@@ -561,6 +562,24 @@
     var amu = /(^|,)\s*amulet\s*(,|$)/.test(env.I || '') ? 2 : 0;
     var dex = NS.util.abilityMod(env.DEX);   // R106: DEX modifier adds to AC (defaults +0 at DEX 10)
     env.AC = String(10 + (parseInt(env.AARM, 10) || 0) + (parseInt(env.ASHD, 10) || 0) + amu + dex + slotSum('ac'));   // R110: + worn-item AC
+  }
+  // R133: is the equipped weapon RANGED? (looked up by name from the gear tables, so
+  // the emitted pickup scripts - which pass only the dice - stay byte-identical.)
+  function weaponRanged(name) {
+    var G = NS.generator || {}, tabs = [G.WEAPONS, G.TM_WEAPONS];
+    for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === name) return !!a[i].r; }
+    return false;
+  }
+  // R133: the WEAPON's governing ability drives to-hit AND damage - STR for melee,
+  // DEX for ranged (`$WRANGED`). The to-hit ABILITY portion is swapped via a delta
+  // against the tracked `$WABL` (so the level / class / item-atk parts of `$ATK` are
+  // untouched), and the damage bonus is RE-SUMMED (ability mod + worn-item dmg).
+  // Called on equip + any STR/DEX change. The bare-handed default is melee (STR).
+  function recomputeAttack(env) {
+    var abl = NS.util.abilityMod(env.WRANGED === '1' ? env.DEX : env.STR);
+    env.ATK = String((parseInt(env.ATK, 10) || 0) + (abl - (parseInt(env.WABL, 10) || 0)));
+    env.WABL = String(abl);
+    env.DMGBON = String(abl + slotSum('dmg'));
   }
   function equipB(ctx, args) {
     var slot = args[0], name = args[1], env = ctx.env;
@@ -570,9 +589,12 @@
       env.WSIDES = String(parseInt(args[3], 10) || 3);
       env.WBONUS = String(parseInt(args[4], 10) || 0);
       env.WHIT = String(parseInt(args[5], 10) || 0);
+      env.WRANGED = weaponRanged(name) ? '1' : '';   // R133: ranged -> DEX drives to-hit + damage
+      recomputeAttack(env);                            // R133: swap the governing ability for the new weapon
       var b = parseInt(env.WBONUS, 10) || 0, h = parseInt(env.WHIT, 10) || 0;
       ctx.io.write('You equip the ' + name + '  (' + env.WDICE + 'd' + env.WSIDES +
-        (b ? '+' + b : '') + ' damage' + (h ? ', +' + h + ' to hit' : '') + ').\n');
+        (b ? '+' + b : '') + ' damage' + (h ? ', +' + h + ' to hit' : '') +
+        (env.WRANGED === '1' ? ', ranged/DEX' : '') + ').\n');
     } else if (slot === 'armor') {
       env.ARMOR = name; env.AARM = String(parseInt(args[2], 10) || 0); recomputeAC(env);
       ctx.io.write('You buckle on the ' + name + '.  AC is now ' + env.AC + '.\n');
@@ -600,14 +622,14 @@
     if (args[0] === 'clear') {
       var ck = args[1];
       if (worn.indexOf(ck) < 0) return 1;
-      vacate(ck); recomputeAC(env); NS.state.emit(); return 0;
+      vacate(ck); recomputeAC(env); recomputeAttack(env); NS.state.emit(); return 0;   // R133: re-derive ATK/DMGBON (the slot's str/dex/dmg)
     }
     var key = args[0], item = args.slice(1).join(' ');
     if (worn.indexOf(key) < 0 || !item) return 1;
     vacate(key);                                           // R110: anything already in the slot comes off first
     S.slots[key] = item;
     applyItemStats(env, magicItem(item), +1);             // R110: apply the new item's bonuses
-    recomputeAC(env);
+    recomputeAC(env); recomputeAttack(env);               // R133: re-derive ATK/DMGBON from the new effective STR/DEX + worn dmg
     NS.state.emit();
     return 0;
   }
@@ -863,7 +885,7 @@
     // combat do not keep using gear you no longer carry (user 2026-06-14: the
     // pack and the equipped slots must stay in sync).
     function noneLeft(eq) { return eq && !NS.state.inventory().some(function (x) { return NS.util.baseItem(x) === NS.util.baseItem(eq); }); }
-    if (noneLeft(env.WEAPON)) { env.WEAPON = ''; env.WDICE = ''; env.WSIDES = ''; env.WBONUS = ''; env.WHIT = ''; }   // back to unarmed (1d3)
+    if (noneLeft(env.WEAPON)) { env.WEAPON = ''; env.WDICE = ''; env.WSIDES = ''; env.WBONUS = ''; env.WHIT = ''; env.WRANGED = ''; recomputeAttack(env); }   // back to unarmed (1d3, STR/melee)
     if (noneLeft(env.ARMOR)) { env.ARMOR = ''; env.AARM = '0'; recomputeAC(env); }
     if (noneLeft(env.SHIELD)) { env.SHIELD = ''; env.ASHD = '0'; recomputeAC(env); }
     ctx.io.write('Sold ' + titleCase(base) + ' for ' + price + ' gp.  (' + env.GOLD + ' gp.)\n');
@@ -1041,6 +1063,7 @@
         case '-x': { var r = NS.vfs.resolve(x, copts()); return bool(r.ok && NS.vfs.isExec(r.node)); }
         case '-r': case '-w': return bool(NS.vfs.exists(x, copts()));
         case '-s': { var rr = NS.vfs.readFile(x, copts()); return bool(rr.ok && rr.content.length > 0); }
+        case '-t': return bool(x === '0' ? !(ctx && ctx.stdin) : true);   // R142: fd 0 is a terminal when nothing is piped in
         default: return bool(x !== '');
       }
     }
@@ -1330,5 +1353,5 @@
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow,
-    fixedWares: fixedWares, recomputeAC: recomputeAC, slotSum: slotSum };   // R110 (exported for tests)
+    fixedWares: fixedWares, recomputeAC: recomputeAC, recomputeAttack: recomputeAttack, weaponRanged: weaponRanged, slotSum: slotSum };   // R110/R133 (exported for game.js + tests)
 })(window.bashquest = window.bashquest || {});

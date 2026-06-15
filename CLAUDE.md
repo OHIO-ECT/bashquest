@@ -468,6 +468,35 @@ menu main`.
     starting dagger/leather are NOW in `$I` (user 2026-06-14), so they ARE
     re-equippable and sellable like any other gear (the old "equipped-only,
     disposable starter" rule is gone).
+  - **R133 weapon-typed attack ability + visible DMG (PC side):** the player's
+    to-hit AND damage flow from the EQUIPPED weapon's governing ability - **STR for
+    melee, DEX for ranged** - not STR unconditionally. The single source of truth is
+    **`builtins.recomputeAttack(env)`**: it swaps the to-hit ABILITY portion of `$ATK`
+    via a DELTA against a tracked **`$WABL`** (so the level / class / `it.atk` parts of
+    `$ATK` survive), then RE-SUMS **`$DMGBON` = governing-ability mod + `slotSum('dmg')`**
+    (worn-item damage). **`$WRANGED`** (`'1'`/`''`) is set on equip from
+    **`builtins.weaponRanged(name)`**, which reads a new **`r:1`** flag on the
+    `WEAPONS`/`TM_WEAPONS` rows (shuriken + short-bow are ranged); the emitted pickup
+    scripts pass only dice, so they stay byte-identical (the flag is looked up by NAME).
+    Callers route through `recomputeAttack` instead of folding STR by hand:
+    `game.applyAbilities` (sets `WABL='0'` on the FRESH env, then recomputes),
+    `builtins.equipB` (weapon swap), `builtins.slotB` (R110 magic-item place/clear -
+    after `S.slots` is set, so `slotSum('dmg')` is current), and `doSell` (last-copy
+    unequip). `applyItemStats` NO LONGER folds STR -> ATK/DMGBON or `it.dmg` -> DMGBON
+    (recomputeAttack owns both), so R110 STR/DEX/dmg items telescope exactly and an
+    all-10s melee delve is combat BYTE-IDENTICAL (WABL 0, DMGBON 0). `freshEnv` seeds
+    `WRANGED=''`/`WABL='0'`; both ride a merciful revive (the `snapVitals` list) and
+    are migrated in `loadState` for a pre-R133 save (no `$WABL` -> WABL = STR mod,
+    WRANGED from the weapon, a no-op delta). **DMG is a visible stat:** `status`
+    (`Damage: <Weapon> NdM+B per hit (STR|DEX)`), the HUD stat box (a `DMG` row between
+    ATK and AC with a source-breakdown tooltip; mirror `#bq-stats` in selftest.html via
+    `renderStats`), and the Character Sheet (a Damage vital). The bare display bonus is
+    `WBONUS + DMGBON`. **The WEAPON name + dice ride the DMG line, not ATK** (user
+    2026-06-14): ATK is the pure to-hit number across all three surfaces; the weapon
+    (e.g. `Dagger`) is the DMG row's sub / leads the Damage line / is the Damage vital's
+    bold. `status-weapon` still asserts `Mace 2d4+1` (the descriptor stays contiguous on
+    the Damage line when DMGBON is 0). Parts (3)/(4) - making MONSTER abilities drive combat + ranged
+    foes - are R145 (determinism-sensitive; the roster `ac/th/dmg/hp` are seed-repro).
   - **R39 XP/level:** env `XP` (0) + `LVL` (1). The hidden `bq-xp <n>` builtin
     (called by monster/warden victory blocks) adds XP; every 1000 = a level
     (max 99), each level +10 `MAXHP` (and heals it) and +1 `ATK`; one big award
@@ -698,7 +727,10 @@ menu main`.
     is additive-on-base, NOT idempotent on a dirty env) folds the modifiers into the
     EXISTING flat combat stats - **STR -> `$ATK` (to-hit) + `$DMGBON` (the melee
     damage the d20 roll adds; bare `DMGBON` in `$(( ))` since the arith tokenizer
-    can't parse `${:-}`)**, **DEX -> AC via `builtins.recomputeAC`** (so re-armoring
+    can't parse `${:-}`)** (**R133 UPDATE:** to-hit + `$DMGBON` are now the EQUIPPED
+    weapon's governing ability via `builtins.recomputeAttack` - STR for melee, DEX for
+    ranged - so `applyAbilities` sets `WABL='0'` then calls it instead of folding STR
+    directly), **DEX -> AC via `builtins.recomputeAC`** (so re-armoring
     keeps it; recompute is `10+AARM+ASHD+amulet+DEXmod`), **CON -> a one-time
     +2/point `$MAXHP` bump (healed to full)**; INT/WIS/CHA are carried for R107
     saves. The chosen scores live on **`current.abilities`** (NOT in the adventure

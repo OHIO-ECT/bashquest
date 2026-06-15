@@ -84,7 +84,7 @@
     var atk = (parseInt(e.ATK, 10) || 0) + (parseInt(e.WHIT, 10) || 0);
     var ac = parseInt(e.AC, 10) || 10;
     var tc = U.titleCase;
-    var wpn = e.WEAPON ? tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) : 'unarmed';
+    var wpn = e.WEAPON ? tc(e.WEAPON) : 'unarmed';   // R133: the weapon name rides the DMG line now (not ATK)
     var arm = e.ARMOR ? tc(e.ARMOR) : (e.SHIELD ? '' : 'none');
     if (e.SHIELD) arm = (e.ARMOR ? tc(e.ARMOR) + ' + ' : '') + tc(e.SHIELD);
     function row(label, val, sub, title) {
@@ -94,7 +94,16 @@
     // R131: hover tooltips break the ATK / AC totals down by source (built from the
     // same env the values come from, so they never drift).
     var atkBase = parseInt(e.ATK, 10) || 0, whit = parseInt(e.WHIT, 10) || 0;
-    var atkTip = 'To hit +' + atk + ':   +' + atkBase + ' base (level + STR + class)' + (whit ? '   +' + whit + ' weapon' : '');
+    var atkAbl = e.WRANGED === '1' ? 'DEX' : 'STR';   // R133: ranged weapons swing off DEX
+    var atkTip = 'To hit +' + atk + ':   +' + atkBase + ' base (level + ' + atkAbl + ' + class)' + (whit ? '   +' + whit + ' weapon' : '');
+    // R133: DMG - the flat bonus on every damage roll (weapon WBONUS + $DMGBON =
+    // governing ability mod + worn-item dmg), shown as its own stat under ATK.
+    var dice = (e.WDICE || 1) + 'd' + (e.WSIDES || 3);
+    var dmgBon = (parseInt(e.WBONUS, 10) || 0) + (parseInt(e.DMGBON, 10) || 0);
+    var dmgStr = dice + (dmgBon >= 0 ? '+' + dmgBon : dmgBon);
+    var wbon = parseInt(e.WBONUS, 10) || 0, ablBon = parseInt(e.DMGBON, 10) || 0;
+    var dmgTip = 'Damage ' + dmgStr + ' (' + atkAbl + '):   ' + dice + ' weapon' +
+      (wbon ? '   +' + wbon + ' weapon bonus' : '') + (ablBon ? '   ' + (ablBon >= 0 ? '+' : '') + ablBon + ' ' + atkAbl + '/items' : '');
     var aarm = parseInt(e.AARM, 10) || 0, ashd = parseInt(e.ASHD, 10) || 0, dexM = U.abilityMod(e.DEX);
     var wornAc = (NS.builtins && NS.builtins.slotSum) ? NS.builtins.slotSum('ac') : 0;
     var hasAmulet = NS.state.inventory().indexOf('amulet') >= 0;
@@ -122,12 +131,13 @@
     // opening the equipment modal. data-act handled by the menu click delegate.
     var atkRow = '<div class="bq-stat bq-stat-atk" title="' + U.escapeHtml(atkTip) + '">' +
       '<span class="bq-stat-k">ATK</span>' +
-      '<span class="bq-stat-v">+' + atk + ' <span class="bq-stat-sub">' + U.escapeHtml(wpn) + '</span></span>' +
+      '<span class="bq-stat-v">+' + atk + '</span>' +
       '<button type="button" class="bq-cs-btn bq-gear-btn" data-act="gear-window" title="Equipment" aria-label="Equipment">' + GEAR_SVG + '</button></div>';
     statsEl.innerHTML =
       lvlRow +
       xpRow +
       atkRow +
+      row('DMG', dmgStr, wpn, dmgTip) +   // R133: damage stat, carrying the weapon name (moved off ATK)
       row('AC', String(ac), arm, acTip);
   }
   // R125: the 15-slot equipment grid, shown in the Gear modal (was the #bq-equip

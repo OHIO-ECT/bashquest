@@ -91,12 +91,15 @@
   // R37 weapons: name, damage dice (d s), damage bonus (base +1 plus magical),
   // to-hit bonus (magical), shop price. Found weapons are non-magical (b=1,h=0);
   // the shop (R41) will sell magical variants. Drives the d20 damage roll.
+  // R133: `r:1` marks a RANGED weapon (its to-hit + damage use DEX, not STR -
+  // builtins.recomputeAttack reads the flag by name on equip; not in the emitted
+  // script, so generation stays byte-identical).
   var WEAPONS = [
     { n: 'dagger', d: 1, s: 6, b: 1, h: 0, gp: 3 },
-    { n: 'shuriken', d: 1, s: 2, b: 1, h: 0, gp: 5 },
+    { n: 'shuriken', d: 1, s: 2, b: 1, h: 0, gp: 5, r: 1 },
     { n: 'spear', d: 2, s: 3, b: 1, h: 0, gp: 5 },
     { n: 'mace', d: 2, s: 4, b: 1, h: 0, gp: 8 },
-    { n: 'short-bow', d: 1, s: 6, b: 1, h: 0, gp: 15 },
+    { n: 'short-bow', d: 1, s: 6, b: 1, h: 0, gp: 15, r: 1 },
     { n: 'long-sword', d: 3, s: 4, b: 1, h: 0, gp: 15 },
     { n: 'two-handed-sword', d: 4, s: 4, b: 1, h: 0, gp: 75 }
   ];
@@ -456,7 +459,7 @@
     }
     function lockGate(roomPath, floor, total) {
       var g = makeUser(), rew = rng.pick(GEMS);
-      exe(roomPath + '/warden', wardenScript(g.user, floor, total, dmgScale));
+      exe(roomPath + '/chmod-warden', wardenScript(g.user, floor, total, dmgScale));   // R144: file matches the fun name "Chmod Warden" (like generated foes)
       exeOwned(roomPath + '/strongbox', strongboxScript(rew, g.user, floor), g.user, 0x1C0);   // 0700: only the guard may run it
       if (!gatePlaced) { gateInfo = { room: roomPath, user: g.user, pw: g.pw, reward: rew }; gatePlaced = true; }
     }
@@ -1546,8 +1549,8 @@
     var victory = '    echo "The Chmod Warden falls, and with its last breath surrenders its secret."\n' +
       '    bq-xp 60\n' +                         // R39: a mini-boss is worth a good chunk of XP
       '    bq-reveal ' + guard + '\n' +
-      corpse('carcass', 'Here lies the warden, slain at its post.\nIts ring of keys is spent and its long watch is ended.') +
-      '    rm -f warden\n';
+      corpse('carcass', 'Here lies the Chmod Warden, slain at its post.\nIts ring of keys is spent and its long watch is ended.') +
+      '    rm -f chmod-warden\n';
     return d20Body('Chmod Warden', st, victory, 'The Chmod Warden cuts you down. The dark claims you...', 'warden');
   }
   // ── R41: the shopkeeper ─────────────────────────────────────────────────
@@ -1900,7 +1903,25 @@
     // (python3, vim, gcc...) reports "command not found" - never a silent no-op.
     // (The $SHELL death-sentinel is matched by the interpreter BEFORE file content,
     // so a path-run /bin/bash still resets; the bare `bash` invoked here does not.)
-    function binStub(n) { return '#!/bin/bash\n' + n + ' "$@"\n'; }
+    // R142: a TM "binary" must give FEEDBACK, not silently no-op. A name with a real
+    // builtin/coreutil DELEGATES when given args/input (so `/usr/bin/grep foo file`
+    // works) but a BARE run (no args + no pipe, via the R142 `[ -t 0 ]` test) prints a
+    // usage pointer; a name with NO implementation (python3/vim/gcc...) says so plainly.
+    function binKnown(n) {
+      return !!(NS.builtins && NS.builtins.table && NS.builtins.table[n]) ||
+             !!(NS.coreutils && NS.coreutils.table && NS.coreutils.table[n]);
+    }
+    function binStub(n) {
+      if (!binKnown(n)) {
+        return '#!/bin/bash\necho "' + n + ': not installed in the catacombs - that program is just a husk here."\n';
+      }
+      return '#!/bin/bash\n' +
+        'if [ "$#" -eq 0 ] && [ -t 0 ]; then\n' +
+        '  echo "' + n + ': needs arguments or piped input - try  man ' + n + '  to see what it does."\n' +
+        'else\n' +
+        '  ' + n + ' "$@"\n' +
+        'fi\n';
+    }
     function bins(d, s) { s.split(' ').forEach(function (n) { exe(d + '/' + n, binStub(n)); }); }
     bins('/bin', 'bash sh dash cat ls cp mv rm mkdir rmdir ln chmod chown chgrp echo pwd grep egrep sed gzip gunzip tar dd df du ps kill sleep date hostname dmesg sync stty mount umount touch true false');
     bins('/usr/bin', 'awk find sort uniq wc head tail cut tr tee xargs less more vi vim nano python3 perl ruby node gcc g++ make cmake git ssh scp sftp curl wget rsync man whoami id env printenv top htop free file stat base64 sha256sum md5sum diff patch zip unzip jq tmux apt dpkg pip3 systemctl journalctl crontab sudo su passwd getent locale clear history');

@@ -191,7 +191,7 @@
     // ── R8: ranged duel in the high hall (distinct from the statue) ─────
     await T.submit('cd hall');
     await T.submit('export HP=999');
-    var arP = T.submit('./archer'); await delay(30);
+    var arP = T.submit('./socket-archer'); await delay(30);
     for (var ar = 0; ar < 80; ar++) {
       if (S.hasItem('quiver')) break;
       await T.submit('1'); await delay(8);
@@ -405,28 +405,28 @@
     // R45: a fled foe KEEPS its wounds. Pretend the warden was beaten down to 3
     // HP, re-enter, and its first HP readout must resume at 3/10, not reset to
     // 10/10. Then RUN AWAY! once -- the warden is NOT defeated, it still stands.
-    V.writeFile(gate.room + '/.hp-warden', '3', {});
+    V.writeFile(gate.room + '/.hp-chmod-warden', '3', {});
     var b45 = outText().length;
-    var flee = T.submit('./warden'); await delay(40);
+    var flee = T.submit('./chmod-warden'); await delay(40);
     var firstRound = outText().slice(b45);
     await T.submit('run'); await flee.catch(function () {});
-    check('combat-flee', V.exists(gate.room + '/warden', {}) && !V.exists(gate.room + '/carcass', {}));
-    check('foe-keeps-damage', /Warden HP 3\/10\b/.test(firstRound) && V.exists(gate.room + '/.hp-warden', {}));
+    check('combat-flee', V.exists(gate.room + '/chmod-warden', {}) && !V.exists(gate.room + '/carcass', {}));
+    check('foe-keeps-damage', /Warden HP 3\/10\b/.test(firstRound) && V.exists(gate.room + '/.hp-chmod-warden', {}));
     // R47: defeat the warden via AUTO-ATTACK -- type `auto` once and the fight
     // resolves itself, no more input. (Also exercises warden victory + cleanup.)
-    var wf = T.submit('./warden'); await delay(30);
+    var wf = T.submit('./chmod-warden'); await delay(30);
     await T.submit('auto');
     for (var wk = 0; wk < 200; wk++) { if (V.exists(gate.room + '/carcass', {})) break; await delay(25); }
     await wf.catch(function () {});
     // victory clears the wound memory: carcass present, the per-creature .hp gone
-    check('warden-defeated', V.exists(gate.room + '/carcass', {}) && !V.exists(gate.room + '/.hp-warden', {}));
+    check('warden-defeated', V.exists(gate.room + '/carcass', {}) && !V.exists(gate.room + '/.hp-chmod-warden', {}));
     check('auto-attack', V.exists(gate.room + '/carcass', {}));   // it died with no further keypresses
     // the corpse is plain-text lore (cat carcass), NOT the runnable fight -- so
     // it cannot be re-run to re-farm XP/loot, and the live warden file is gone.
     var carcN = V.resolve(gate.room + '/carcass', {});
     var sCarc = await seg('cat carcass');
     check('carcass-inert', carcN.ok && carcN.node.type === 'file' && !carcN.node.exec &&
-      /warden/.test(sCarc) && !V.exists(gate.room + '/warden', {}));
+      /Chmod Warden/.test(sCarc) && !V.exists(gate.room + '/chmod-warden', {}));
     // R46: open the strongbox by RUNNING it as the guard (transient), not by
     // persistently becoming them. Wrong password -> no loot, still yourself.
     var suBad = T.submit('su ' + gate.user + ' ./strongbox'); await delay(30); await T.submit('nope'); await suBad;
@@ -718,16 +718,16 @@
     // The generator gates its puzzle/mechanic pool by mode. Markers that only a
     // higher tier plants (relay/stalker/warden/awk/sed/trial/etc.):
     function gmPaths(seed, gm) { return NS.generator.generate(seed, { depth: 8, branch: 0.6, gameMode: gm }).entries.map(function (e) { return e.path; }).join('\n'); }
-    var ABOVE_APP = /\/warden\b|\/strongbox\b|\/assemble\b|\/fragment-|\/\.deck\b|\/cache\b|\/strongroom\b|\/census\b|\/ledger\b|\/seal-true\b|\/logbook\b|\/west-roster\b|\/litany\b|\/heads\b|\/horror\b|\/banish\b|\/prowler\b/;
+    var ABOVE_APP = /\/chmod-warden\b|\/strongbox\b|\/assemble\b|\/fragment-|\/\.deck\b|\/cache\b|\/strongroom\b|\/census\b|\/ledger\b|\/seal-true\b|\/logbook\b|\/west-roster\b|\/litany\b|\/heads\b|\/horror\b|\/banish\b|\/prowler\b/;
     var GURU_ONLY = /\/assemble\b|\/fragment-|\/prowler\b|\/census\b|\/litany\b/;
     var appClean = true, appPuzzle = false;
     for (var gs = 1; gs <= 6; gs++) { var pa = gmPaths(gs, 'apprentice'); if (ABOVE_APP.test(pa)) appClean = false; if (/riddle-wisp|mirror-lock/.test(pa)) appPuzzle = true; }
     check('gamemode-apprentice', appClean && appPuzzle);   // only basic puzzles, never the higher-tier set-pieces
     var itOk = false, itClean = true;
-    for (var gi = 1; gi <= 8; gi++) { var pii = gmPaths(gi, 'itadmin'); if (/\/warden\b|\/cache\b|\/strongroom\b/.test(pii)) itOk = true; if (GURU_ONLY.test(pii)) itClean = false; }
+    for (var gi = 1; gi <= 8; gi++) { var pii = gmPaths(gi, 'itadmin'); if (/\/chmod-warden\b|\/cache\b|\/strongroom\b/.test(pii)) itOk = true; if (GURU_ONLY.test(pii)) itClean = false; }
     check('gamemode-itadmin', itOk && itClean);             // perms/trials yes, relay/stalker/awk/sed no
     var guruRich = false;
-    for (var gg = 1; gg <= 6 && !guruRich; gg++) { if (/\/assemble\b|\/warden\b|\/prowler\b/.test(gmPaths(gg, 'guru'))) guruRich = true; }
+    for (var gg = 1; gg <= 6 && !guruRich; gg++) { if (/\/assemble\b|\/chmod-warden\b|\/prowler\b/.test(gmPaths(gg, 'guru'))) guruRich = true; }
     check('gamemode-guru', guruRich);                       // the full gamut
     check('gamemode-meta', NS.generator.generate(5, { gameMode: 'apprentice' }).meta.gameMode === 'apprentice' &&
       NS.generator.generate(5, {}).meta.gameMode === 'guru');   // default (no mode) = guru
@@ -1857,6 +1857,14 @@
     // TM /bin executables DELEGATE to the real command (not silent no-ops) - user 2026-06-13
     var binGrep = tmG.entries.filter(function (e) { return e.path === '/bin/grep'; })[0];
     check('tm-bin-delegates', !!binGrep && /grep "\$@"/.test(binGrep.content));
+    // R142: a bare run (no args + no pipe) prints a usage pointer; unimplemented names say so
+    check('r142-bin-usage-hint', !!binGrep && /needs arguments or piped input/.test(binGrep.content) && /\[ -t 0 \]/.test(binGrep.content));
+    var binPy = tmG.entries.filter(function (e) { return e.path === '/usr/bin/python3'; })[0];
+    check('r142-bin-unimplemented', !!binPy && /not installed in the catacombs/.test(binPy.content) && !/python3 "\$@"/.test(binPy.content));
+    // the new `[ -t 0 ]` test: fd 0 is a terminal at the top level, NOT behind a pipe
+    NS.game.newRandom({ seed: 5, preset: 'normal', mastery: false }); await delay(20);   // non-mastery so the pipe is free
+    check('r142-test-t-tty', /R=0\b/.test((await seg('[ -t 0 ]; echo R=$?')).replace(/\x1b\[[0-9;]*m/g, '')));
+    check('r142-test-t-piped', /R=1\b/.test((await seg('echo x | [ -t 0 ]; echo R=$?')).replace(/\x1b\[[0-9;]*m/g, '')));
     // loot economy: monster gold drops are bigger now (min casual drop well above the old floor)
     var bigGold = [];
     for (var lg = 1; lg <= 8; lg++) {
@@ -2030,7 +2038,7 @@
     check('d5-boss-debuff-cap', S.session.env.BOSS_DEBUFF === '30');
     // the archer's Enter FIRES the last aim (a real shot), not a guaranteed miss
     NS.game.startStarter(); await delay(30);
-    var archerD5 = V.readFile('/entrance/chapel/courtyard/aviary/hall/archer', {});
+    var archerD5 = V.readFile('/entrance/chapel/courtyard/aviary/hall/socket-archer', {});
     check('d5-archer-enter', archerD5.ok && archerD5.content.indexOf('if [ -z "$AIM" ]; then AIM="$LASTAIM"') >= 0 && archerD5.content.indexOf('= aim $LASTAIM') >= 0);
     // the statue (hand-authored d20 fight) also seeds-not-bumps MAXHP + has the cap
     var statueD5 = V.readFile('/entrance/cellar/armoury/chamber/statue', {});
@@ -2075,6 +2083,29 @@
     // About box carries the OGL/ORC + d20pfsrd licence notice
     var aboutTxt = NS.menu.aboutHtml();
     check('r106-about-ogl', /Open Game License/.test(aboutTxt) && /ORC License/.test(aboutTxt) && /d20pfsrd/.test(aboutTxt));
+
+    // ── R133: the WEAPON's governing ability drives to-hit + damage (STR for
+    // melee, DEX for ranged), and DMG is a visible stat ───────────────────────
+    check('r133-weapon-ranged-helper',
+      NS.builtins.weaponRanged('short-bow') === true &&
+      NS.builtins.weaponRanged('shuriken') === true &&
+      NS.builtins.weaponRanged('dagger') === false);
+    // a STR 16 / DEX 12 build: the default dagger is MELEE -> STR +3 to hit, DMGBON 3
+    NS.game.newRandom({ seed: 21, preset: 'normal', abilities: { STR: 16, DEX: 12, CON: 10, INT: 10, WIS: 10, CHA: 10 } }); await delay(20);
+    var e133 = S.session.env;
+    check('r133-melee-str', e133.WRANGED !== '1' && (parseInt(e133.ATK, 10) || 0) === 3 && e133.DMGBON === '3' && e133.WABL === '3');
+    var nullio = { env: e133, io: { write: function () {} } };
+    // equip a RANGED short-bow -> the to-hit + damage ability swaps to DEX (+1)
+    NS.builtins.table['bq-equip'](nullio, ['weapon', 'short-bow', '1', '6', '0', '0']);
+    check('r133-ranged-dex', e133.WRANGED === '1' && (parseInt(e133.ATK, 10) || 0) === 1 && e133.DMGBON === '1' && e133.WABL === '1');
+    // back to a melee dagger -> swaps back to STR (+3); the delta telescopes exactly
+    NS.builtins.table['bq-equip'](nullio, ['weapon', 'dagger', '1', '6', '1', '0']);
+    check('r133-melee-swap-back', e133.WRANGED !== '1' && (parseInt(e133.ATK, 10) || 0) === 3 && e133.DMGBON === '3' && e133.WABL === '3');
+    // DMG is surfaced in status, the HUD stat box, and the character sheet
+    check('r133-status-damage', /Damage:/.test(await seg('status')));
+    NS.hud.render();
+    check('r133-hud-damage', /\bDMG\b/.test((document.getElementById('bq-stats') || {}).innerHTML || ''));
+    check('r133-cs-damage', /Damage/.test(NS.game.characterSheetHtml()));
 
     // R120: a point-buy spread starting at 8 - all-8 costs nothing, and a 5e-style
     // 27-point spread (15/14/13/12/10/8) spends exactly the budget.

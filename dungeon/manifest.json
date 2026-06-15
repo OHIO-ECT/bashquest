@@ -46,7 +46,7 @@
     { "path": "/entrance/chapel/courtyard/aviary/griffon", "type": "file", "exec": true },
     { "path": "/entrance/chapel/courtyard/aviary/hall", "type": "dir" },
     { "path": "/entrance/chapel/courtyard/aviary/hall/scroll.txt", "type": "file" },
-    { "path": "/entrance/chapel/courtyard/aviary/hall/archer", "type": "file", "exec": true },
+    { "path": "/entrance/chapel/courtyard/aviary/hall/socket-archer", "type": "file", "exec": true },
 
     { "path": "/entrance/spire", "type": "dir" },
     { "path": "/entrance/spire/scroll.txt", "type": "file" },

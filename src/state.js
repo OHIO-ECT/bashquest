@@ -34,6 +34,7 @@
       // re-grants the starting gear via freshEnv (loot is still lost), so the pack
       // is never silently out of sync with the WEAPON/ARMOR stat lines.
       WEAPON: 'dagger', WDICE: '1', WSIDES: '6', WBONUS: '1', WHIT: '0',
+      WRANGED: '', WABL: '0',   // R133: the starting dagger is MELEE (STR); WABL = the ability mod folded into to-hit
       ARMOR:  'leather', AARM: '2',
       // R106: D20 ability scores. Default ALL 10 (every modifier +0) so a plain
       // boot / code-entry / programmatic delve is combat byte-identical to before;
