@@ -35,16 +35,16 @@
     NS.terminal.init();
     NS.hud.init();
 
+    // R54: ?dev=1 turns on the bq-cheat dev console (for the author to test). Set it
+    // BEFORE the boot dungeon so it is on for the FIRST delve too, and so afterLoad's
+    // dev reminder fires uniformly here AND on every later New Quest (session.dev
+    // persists across reset, so the console stays on - see game.afterLoad).
+    if (/[?&]dev=1\b/.test(location.search || '')) NS.state.session.dev = true;
+
     // Default adventure: a fresh random dungeon - playable with no network.
     // Spell Mastery defaults ON (the header badge can toggle it live); Game Mode
     // defaults to Apprentice so a first delve teaches with basic commands.
     NS.game.newRandom({ mastery: true, gameMode: 'apprentice', respawn: true });   // R89: Roaming Monsters ON by default (user 2026-06-14)
-
-    // R54: ?dev=1 turns on the bq-cheat dev console (for the author to test).
-    if (/[?&]dev=1\b/.test(location.search || '')) {
-      NS.state.session.dev = true;
-      NS.terminal.sys('\x1b[1;35m[dev mode]\x1b[0m  cheat console enabled - type  \x1b[1;33mbq-cheat help\x1b[0m  for options, or  \x1b[1;33mman bq-cheat\x1b[0m\n');
-    }
 
     // R15: a shared `?save=` link restores that exact run over the fresh boot.
     var sm = (location.search || '').match(/[?&]save=([^&#]+)/);

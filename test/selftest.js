@@ -1090,6 +1090,16 @@
     var revBefore = NS.game.discoveredList().length;
     await T.submit('bq-cheat reveal');
     check('cheat-reveal', NS.game.discoveredList().length > revBefore);
+    // dev mode PERSISTS across a New Quest, and the reminder REPRINTS so the
+    // persistence is visible (user 2026-06-14: it looked like it reset). newRandom
+    // clears the screen, so any "dev mode" text after it is the fresh reprint.
+    NS.state.session.dev = true;
+    NS.game.newRandom({ seed: 7, preset: 'normal' }); await delay(20);
+    check('cheat-persists-newquest', S.session.dev === true &&
+      /dev mode/.test(document.getElementById('bq-output').textContent));
+    S.session.env.HP = '3';
+    await T.submit('bq-cheat heal');   // still FUNCTIONS after the New Quest
+    check('cheat-works-after-newquest', S.session.env.HP === S.session.env.MAXHP);
     NS.state.session.god = false; NS.state.session.noclip = false; NS.state.session.dev = false; NS.state.session.fullmap = false;   // clear sticky cheats
 
     // user rule: NEVER any em/en dashes anywhere in the rendered app

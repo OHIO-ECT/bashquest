@@ -25,6 +25,17 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Fixes (cleanups noticed while building)
 
+- ~~F11: dev mode (`?dev=1`) LOOKED like it reset on a New Quest.~~ DONE
+  (user-reported 2026-06-14: "I can only use ?dev=1 ... not persistent across a New
+  Quest"). `session.dev` actually DOES persist (`state.reset` keeps it, verified by
+  probe: `bq-cheat heal` still ran after a custom New Quest) - but the `[dev mode]`
+  confirmation only printed once at boot, so a New Quest looked like it turned the
+  console off. Fixed two ways: (1) `main.js` sets `session.dev` BEFORE the boot
+  `newRandom` (so it is on for the first delve and handled uniformly), and (2)
+  `game.afterLoad` reprints the `[dev mode] cheat console active ...` reminder on
+  every FRESH load (`clearScreen && session.dev`), so each New Quest re-confirms the
+  console is still on; a death-reset stays quiet. (`cheat-persists-newquest` /
+  `cheat-works-after-newquest` tests; 641 pass.)
 - ~~F10: every d20 foe ALWAYS hit, ignoring the player's AC.~~ DONE (user-reported
   2026-06-12: "Chmod Warden rolls d20=3 +2 = 5 vs your AC 12 -> HIT for 2!"). The
   foe-attack and flee Attack-of-Opportunity checks compared `$MTOTAL` against the

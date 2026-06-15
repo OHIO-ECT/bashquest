@@ -596,8 +596,15 @@ menu main`.
   hunt tick during a face-to-face fight so the single input channel never double-
   reads.
 - **Dev / cheat console (R54):** a hidden `bq-cheat` builtin for the author,
-  enabled by `?dev=1` (`main.js`) or `bq-cheat on` (`session.dev`; STICKY across
-  reset, preserved in `state.reset`). Subcommands touch `session`/`vfs` directly:
+  enabled by `?dev=1` (`main.js` sets `session.dev` BEFORE the boot `newRandom`, so
+  it is on for the first delve too) or `bq-cheat on` (`session.dev`; STICKY across
+  reset/New Quest, preserved in `state.reset`). It DOES persist across a New Quest -
+  the only thing that used to reset was the **visible reminder** (printed once at
+  boot), so it LOOKED like dev mode turned off (user 2026-06-14). Fixed by reprinting
+  the `[dev mode] cheat console active ...` line in `game.afterLoad` on every FRESH
+  load (`clearScreen && session.dev`) - so a New Quest re-confirms the console is
+  still on; a death-reset (`clearScreen` false) stays quiet. (`cheat-persists-newquest`
+  / `cheat-works-after-newquest` tests.) Subcommands touch `session`/`vfs` directly:
   `god` (invuln - `state.emit` CLAMPS `HP` up to `MAXHP` before listeners run, so
   a combat script's death check never sees <=0), `heal`, `noclip` (`vfs.canAccess`
   returns true), `sudoer`, `mastery on|off`, stat setters, `give`/`equip`/`learn`/

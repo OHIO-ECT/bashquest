@@ -994,6 +994,13 @@
       var tk = (NS.generator.THEMES[current.theme || 0] || {}).key;
       if (tk) NS.theme.playThemeCue(tk);
     }
+    // R54: dev mode (?dev=1 / bq-cheat on) PERSISTS across a New Quest (state.reset
+    // keeps session.dev), but the only confirmation used to print once at boot - so
+    // a New Quest looked like it reset it. Reprint the reminder on every FRESH load
+    // (clearScreen, not a death-reset) while dev is active, so its persistence shows.
+    if (clearScreen && NS.state.session.dev) {
+      NS.terminal.sys('\x1b[1;35m[dev mode]\x1b[0m  cheat console active - type  \x1b[1;33mbq-cheat help\x1b[0m  for options, or  \x1b[1;33mman bq-cheat\x1b[0m');
+    }
     if (NS.hud) NS.hud.render();
     NS.terminal.focus();
   }
