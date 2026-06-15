@@ -1909,7 +1909,7 @@
     V.writeFile(fr89 + '/carcass', 'x\n', { exec: false });
     V.rm(fr89 + '/carcass', { force: true });                       // razing the body stops the room respawning
     check('r89-rm-carcass-stops', NS.game.respawnTick(true) === 0);
-    NS.game.newRandom({ seed: 12, preset: 'normal' }); await delay(20);   // off by default
+    NS.game.newRandom({ seed: 12, preset: 'normal' }); await delay(20);   // off when not requested (the UI/boot pass respawn:true)
     check('r89-off-default', NS.game.respawnInfo().on === false);
     // the respawn's sealed strongbox grants floor-scaled XP when the Infiltrator cracks it
     var rfLocked = null;
@@ -2190,13 +2190,17 @@
     await seg('equip dagger');                                                                // dagger base +1, enchant +2 -> WBONUS 3
     check('r129-enchant-applied', (parseInt(S.session.env.WBONUS, 10) || 0) === 3 && (parseInt(S.session.env.WHIT, 10) || 0) === 2);
 
-    // ── R128: cat carcass warns of respawn ONLY when Roaming Monsters is on ─
+    // ── R128: cat carcass ALWAYS notes - a respawn warning when Roaming Monsters
+    //    is on, a neutral honest line when off ── + R89: status surfaces the toggle
     NS.game.newRandom({ seed: 5, preset: 'normal', respawn: true }); await delay(20);
+    check('r89-status-on', /Roaming:\s+on/.test((await seg('status')).replace(/\x1b\[[0-9;]*m/g, '')));
     V.writeFile(S.session.cwd + '/carcass', 'Here lies a slain foe.\n', {});
     check('r128-carcass-hint', /wandering scavengers/.test((await seg('cat carcass')).replace(/\x1b\[[0-9;]*m/g, '')));
-    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);                        // respawn OFF -> no hint
+    NS.game.newRandom({ seed: 5, preset: 'normal', respawn: false }); await delay(20);         // respawn OFF -> neutral note
+    check('r89-status-off', /Roaming:\s+off/.test((await seg('status')).replace(/\x1b\[[0-9;]*m/g, '')));
     V.writeFile(S.session.cwd + '/carcass', 'Here lies a slain foe.\n', {});
-    check('r128-carcass-no-hint', !/wandering scavengers/.test((await seg('cat carcass')).replace(/\x1b\[[0-9;]*m/g, '')));
+    var off128 = (await seg('cat carcass')).replace(/\x1b\[[0-9;]*m/g, '');
+    check('r128-carcass-neutral', /Cold and harmless/.test(off128) && !/wandering scavengers/.test(off128));
 
     // ── R136: the Totality shop stocks the FULL magic/premium catalog ──────
     var has136 = NS.generator.totality(99, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 })

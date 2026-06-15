@@ -779,8 +779,15 @@ menu main`.
     (so they survive TM/realm NG+ carry-over, which has no clean base to recompute
     from), while AC/saves are RE-SUMMED - keep that split when adding bonus kinds.
   - **R89 random/respawning monsters (`game.respawnTick`/`respawnInfo` +
-    `generator.respawnFoe`):** opt-in New Quest toggle (`current.respawn`, rides
-    Save/Load + hardcore `optsUsed`). A slow `setInterval` (18s; `respawnTick(true)`
+    `generator.respawnFoe`):** New Quest "Roaming Monsters" toggle (`current.respawn`,
+    rides Save/Load + hardcore `optsUsed`). **NOW ON BY DEFAULT** (user 2026-06-14):
+    `main.js` boots `newRandom({...respawn:true})` and the checkbox opens CHECKED; it
+    is a SESSION flag (NOT in the adventure code, so the maze stays byte-identical),
+    and the BARE `newRandom({...})` default is still off (the self-tests pass explicit
+    opts). **`status` shows a `Roaming:` line** (`respawnInfo().on`), and **`cat
+    carcass`/`rubble` always notes** (coreutils `cat` hook): the scavenger warning +
+    `rm` tip when on, an honest neutral line when off. A slow `setInterval` (18s;
+    `respawnTick(true)`
     forces a full scan for tests) walks `meta.floorOf` for DISCOVERED rooms holding
     a `carcass`, ages a per-room mark, and after a couple ticks + an `encScale`-
     scaled `Math.random()` roll consumes the body and plants a fresh
@@ -1420,7 +1427,8 @@ menu main`.
   pack/gold/XP/spells with HP restored (R49d), and Hardcore (death rolls a whole
   fresh dungeon, same settings). Difficulty stays a radio ladder; Spell Mastery a
   checkbox. The starter and Totality Mode stay classic. **R89 `Roaming Monsters`
-  is a second checkbox** (below Spell Mastery, default OFF) -> `opts.respawn` ->
+  is a second checkbox** (below Spell Mastery, now defaults ON / CHECKED - user
+  2026-06-14) -> `opts.respawn` ->
   `current.respawn`; the R93 **Infiltrator** rides the Class dropdown
   automatically (no `lockedUntil`).
 - **Mastery-aware `ll` alias** (user 2026-06-12): `ll` reveals dotfiles (`-a`)

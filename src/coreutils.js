@@ -253,12 +253,15 @@
         var key = cwd() + '|' + fn;
         if (!H.seen[key]) { H.seen[key] = true; H.used = (H.used || 0) + 1; NS.state.emit(); }
       }
-      // R128: reading a carcass when Roaming Monsters (R89) is active warns that
-      // the body may draw scavengers back, and points at  rm  to clear the room.
-      if (/(^|\/)(carcass|rubble)$/.test(fn) && NS.game && NS.game.respawnInfo && NS.game.respawnInfo().on) {
+      // R128: reading a carcass ALWAYS adds a note. When Roaming Monsters (R89) is
+      // active it WARNS that the body may draw scavengers back and points at  rm ;
+      // otherwise a neutral, honest line (the body never respawns without it).
+      if (/(^|\/)(carcass|rubble)$/.test(fn)) {
         var fbase = fn.replace(/^.*\//, '');
-        out(ctx, '\n\x1b[2mThe carrion stink lingers - leaving it here may draw wandering scavengers back to this room. ' +
+        var roaming = NS.game && NS.game.respawnInfo && NS.game.respawnInfo().on;
+        if (roaming) out(ctx, '\n\x1b[2mThe carrion stink lingers - leaving it here may draw wandering scavengers back to this room. ' +
           '\x1b[0mClear it with  \x1b[1;33mrm ' + fbase + '\x1b[0m\x1b[2m.\x1b[0m\n');
+        else out(ctx, '\n\x1b[2mCold and harmless now; nothing here will trouble you again.\x1b[0m\n');
       }
     });
     return status;

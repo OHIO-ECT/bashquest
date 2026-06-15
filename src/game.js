@@ -1345,6 +1345,9 @@
       var ML = { fog: 'Fog of War', noShops: 'No Shops', glass: 'Glass Cannon', doubleFoes: 'Double Foes', permadeath: 'Permadeath' };
       var mut = Object.keys(current.mutators || {}).filter(function (k) { return current.mutators[k] && ML[k]; }).map(function (k) { return ML[k]; });
       if (mut.length) ctx.io.write('  Mutators:  \x1b[1;33m' + mut.join(', ') + '\x1b[0m\n');
+      // R89: surface the Roaming Monsters toggle so the player knows whether cleared
+      // rooms breed fresh foes (and whether the `cat carcass` respawn warning applies).
+      ctx.io.write('  Roaming:   ' + (respawnInfo().on ? '\x1b[1;33mon\x1b[0m - cleared rooms breed fresh foes (raze a carcass to stop it)' : 'off') + '\n');
     }
     return 0;
   }

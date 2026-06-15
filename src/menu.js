@@ -635,7 +635,7 @@
       '<label class="bq-ng-row bq-ng-mastery"><input type="checkbox" id="bq-ng-mastery" checked> ',
         '<b>Spell Mastery</b> - start limited and earn your power: pipes, ',
         'redirection, and command switches must be bought from shops</label>',
-      '<label class="bq-ng-row bq-ng-respawn"><input type="checkbox" id="bq-ng-respawn"> ',
+      '<label class="bq-ng-row bq-ng-respawn"><input type="checkbox" id="bq-ng-respawn" checked> ',
         '<b>Roaming Monsters</b> - cleared rooms breed fresh foes over time ',
         '(more fights, more loot); raze a carcass to stop a room respawning</label>',
       '<label class="bq-ng-row bq-ng-tricks"><input type="checkbox" id="bq-ng-tricks"> ',

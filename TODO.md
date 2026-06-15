@@ -87,6 +87,17 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- ROAMING MONSTERS DEFAULT-ON + VISIBLE (user 2026-06-14, R128/R89 follow-up): the
+  carcass hint was hidden behind a setting the player could not see, so (1) **Roaming
+  Monsters is now ON by default** - `main.js` boots `newRandom({...respawn:true})` and
+  the New Quest "Roaming Monsters" checkbox opens CHECKED (still a SESSION flag, not in
+  the adventure code, so the maze is byte-identical; the programmatic `newRandom`
+  default stays off - tests pass explicit opts); (2) **`status` shows a `Roaming:` line**
+  (`on - cleared rooms breed fresh foes (raze a carcass to stop it)` / `off`) via
+  `respawnInfo().on`; (3) **`cat carcass` ALWAYS notes** - the scavenger warning + `rm`
+  tip when Roaming is on, an honest neutral line ("Cold and harmless now; nothing here
+  will trouble you again") when off. (`r89-status-on`/`-off`, `r128-carcass-hint`/
+  `-neutral`.) 624 pass.
 - S-TIER BATCH R123/R124/R125/R128/R129/R130/R131/R136/R139 (user 2026-06-14, "do all
   s tier todos from r130 on"). 622 tests pass.
   - **R125 Gear pane -> modal:** the collapsible `#bq-equip` sidebar pane is gone; the

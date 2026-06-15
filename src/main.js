@@ -38,7 +38,7 @@
     // Default adventure: a fresh random dungeon - playable with no network.
     // Spell Mastery defaults ON (the header badge can toggle it live); Game Mode
     // defaults to Apprentice so a first delve teaches with basic commands.
-    NS.game.newRandom({ mastery: true, gameMode: 'apprentice' });
+    NS.game.newRandom({ mastery: true, gameMode: 'apprentice', respawn: true });   // R89: Roaming Monsters ON by default (user 2026-06-14)
 
     // R54: ?dev=1 turns on the bq-cheat dev console (for the author to test).
     if (/[?&]dev=1\b/.test(location.search || '')) {
