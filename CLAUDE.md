@@ -170,7 +170,11 @@ menu main`.
   behavior (learn-if-unknown, silent if known). `spellstoneScript` is now handed
   the WHOLE pool (the `rng.pick` primary first - ONE draw, byte-identical - then
   the rest of the pool in fixed order, no extra rng), so a stone never silently
-  no-ops when the player's class already knows the primary spell.
+  no-ops when the player's class already knows the primary spell. **R130:**
+  `spells`/`grimoire` also print (via `builtins.printMasteryPowers`) a **Metamagic
+  feats** + a **Heightenings** section from owned `session.feats`/`session.heightenings`
+  (`grep:i` -> `grep -i`) when in Spell Mastery, else a "Spell Mastery is off: ...
+  free" line - so the spellbook shows the player's whole bought kit, not just spells.
 - **Monster names (R33):** the `MONSTERS` roster row is now `[funName, ac, hp,
   th, dmg, xp, type]` - a bash/Linux-flavoured display name plus the original
   Rogue creature as the canonical `type` (what R32's Bestiary will group by).
@@ -693,8 +697,11 @@ menu main`.
     saves. The chosen scores live on **`current.abilities`** (NOT in the adventure
     code - a player choice like class), so they re-apply on a death-reset and ride
     Save/Load (`save.abilities`) + the hardcore re-roll (`optsUsed`) + NG+
-    (`enterTotality`/`enterRealm`). New Quest "Abilities": **Standard Array**
-    (`game.STD_ARRAY` 15/14/13/12/11/10, default), **Point Buy** (R120: 5e-style -
+    (`enterTotality`/`enterRealm`). New Quest "Abilities" methods: **R124 Default**
+    (every ability 10, the DEFAULT pick now - `chosenAbilities` returns null so there
+    is no `opts.abilities` and the delve is combat byte-identical; a player who just
+    clicks Begin gets the stock hero), **Standard Array**
+    (`game.STD_ARRAY` 15/14/13/12/11/10), **Point Buy** (R120: 5e-style -
     every score STARTS at the floor **`game.POINTBUY_MIN`=8** and is bought up to
     `POINTBUY_MAX`=15 within a 27-point `POINTBUY_BUDGET`, `game.POINTBUY_COST`
     `{8:0,9:1,10:2,11:3,12:4,13:5,14:7,15:9}`; so 8/9 are real PENALTIES; the modal
@@ -723,13 +730,17 @@ menu main`.
     `10+AARM+ASHD+amulet+DEX`). `slotOccupant(key)` reads held+armor from env, the
     rest from `session.slots`. A hidden **`bq-slot <key> <item>` / `bq-slot clear
     <key>`** builtin (builtins.js `slotB`) places/clears a worn item - R110's magic
-    items call it. The HUD has a **"Gear" pane** (`hud.renderEquip` -> `#bq-equip`,
-    a two-column `.bq-slot` grid, filled bright / empty dimmed; mirror it into
-    selftest.html). The pane is **COLLAPSIBLE and DEFAULTS CLOSED** (user 2026-06-13):
-    `#bq-equip` carries `hidden` in the HTML and the `#bq-equip-h` header button
-    shows/hides it (a `&#9656;`/`&#9662;` caret); the grid is still populated when
-    hidden, so the open/closed state survives a re-render. **Backpack (`#bq-inv-h`)
-    and Map (`#bq-map-h`) are collapsible too but DEFAULT OPEN** - all three go
+    items call it. **R125: the Gear grid is a MODAL, not a sidebar pane** (user
+    2026-06-14). The old collapsible `#bq-equip` pane is GONE; the 15-slot grid now
+    opens as a **Gear modal** from a **top-half-of-armor icon** (`hud` `GEAR_SVG`,
+    cream-chip `.bq-cs-btn` style) that `hud.renderStats` renders on the **ATK stat
+    line** (right-aligned via `.bq-stat-atk .bq-gear-btn { margin-left:auto }`, so it
+    is NOT static HTML - like the LVL-line quest icon), `data-act="gear-window"` ->
+    the menu click delegate -> `showModal('Gear', NS.hud.equipHtml())`.
+    **`hud.equipHtml()`** builds the `.bq-equip` two-column `.bq-slot` grid (filled
+    bright / empty dashed) shared by the modal. So index.html/selftest.html no longer
+    carry `#bq-equip`/`#bq-equip-h` - do NOT re-add them. **Backpack (`#bq-inv-h`)
+    and Map (`#bq-map-h`) are still collapsible panes, DEFAULT OPEN** - both go
     through one helper `hud.wireCollapse(headEl, bodyEl, openByDefault)`. The header
     buttons share the `.bq-hud-toggle` class whose font is set EXPLICITLY (not
     `inherit`) to the `.bq-hud-h` look (0.72rem/700/uppercase/accent) so "Gear" /
@@ -1102,6 +1113,12 @@ menu main`.
     foeHp)` is the victory block: it computes a magic `+N` at KILL time from
     `GAP=foeHp*100/MAXHP` (>=200 -> +3, >=120 -> +2, >=70 -> +1, else +0) and
     offers equip-or-stow - a kill far above your weight class drops a more magical item.
+    **R129 (the enchant PERSISTS):** the `+N` is recorded with `bq-enchant <item> $PLUS`
+    into **`session.enchants`** (keyed by base name) on BOTH the equip and stow paths,
+    and `builtins.equipItemB` folds the stored `+N` back into WBONUS/WHIT (weapon) or
+    AARM/ASHD (armor/shield) when you equip it later - so STOWING a drop no longer
+    strips its magic (the old gotcha). Rides Save/Load (`save.enchants`) + a merciful
+    revive; cleared on a death-reset with the rest of the loot.
   - **Amulet ward:** `builtins.recomputeAC` adds **+2 AC** when `amulet` is in `$I`
     (the amulet pickup also bumps AC immediately); `bq-victory amulet` is a NO-OP in
     Totality (`session.totality`) so the amulet does not re-win there.

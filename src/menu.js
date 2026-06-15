@@ -696,7 +696,8 @@
       '<h3 class="bq-ng-h">Abilities</h3>',
       '<p class="bq-ng-sub">Your six d20 ability scores shape to-hit, AC, HP, and damage. Humans only.</p>',
       '<label class="bq-ng-sel">Method<select id="bq-ng-abil-method">',
-        '<option value="standard" selected>Standard Array - a balanced heroic spread (' + stdText + ')</option>',
+        '<option value="default" selected>Default - a stock adventurer, every ability 10 (no bonuses)</option>',
+        '<option value="standard">Standard Array - a balanced heroic spread (' + stdText + ')</option>',
         '<option value="pointbuy">Point Buy - every stat starts at ' + floor + ', spend a ' + budget + '-point budget</option>',
         '<option value="random">Random Roll - 4d6 drop lowest, rolled at the start</option>',
       '</select></label>',
@@ -730,7 +731,8 @@
   }
   // Resolve the chosen ability scores from the New Quest form.
   function chosenAbilities() {
-    var m = ($('bq-ng-abil-method') && $('bq-ng-abil-method').value) || 'standard';
+    var m = ($('bq-ng-abil-method') && $('bq-ng-abil-method').value) || 'default';
+    if (m === 'default') return null;             // R124: stock all-10 hero (no opts.abilities -> applyAbilities keeps the base, combat byte-identical)
     if (m === 'random') return NS.game.rollAbilities();
     if (m === 'pointbuy') return pbAbilities();
     return cloneAbil(NS.game.STD_ARRAY);
@@ -1049,6 +1051,7 @@
       case 'new-game':        menuOpen(false); showModal('New Quest', newGameHtml()); break;   // R20 setup screen
       case 'character-sheet': if (NS.game && NS.game.characterSheetHtml) showModal('Character Sheet', NS.game.characterSheetHtml()); break;
       case 'quest-log':       if (NS.game && NS.game.questLogHtml) showModal('Quest Log', NS.game.questLogHtml()); break;   // R113/R114
+      case 'gear-window':     if (NS.hud && NS.hud.equipHtml) showModal('Gear', NS.hud.equipHtml()); break;   // R125: the equipment modal
       case 'map-zoom':        showModal('Map', '<div class="bq-map-zoomed">' + ((NS.hud && NS.hud.mapTreeHtml) ? NS.hud.mapTreeHtml() : '') + '</div><div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'); break;
       case 'ng-begin':        beginNewGame(); break;
       case 'abil-inc':        adjustAbil(el && el.getAttribute('data-abil'), +1); break;   // R106 point-buy

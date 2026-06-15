@@ -366,6 +366,12 @@ html[data-theme="dark"] .ect-nav-menu a.hr-menu-danger { color: var(--bq-err-fg)
    right (same cream-chip style as the d20 - user 2026-06-14). */
 .bq-stat-lvl { align-items: center; }
 .bq-stat-lvl .bq-quest-btn { margin-left: auto; }
+/* R125: the Gear icon rides the ATK line, right-aligned like the quest icon. */
+.bq-stat-atk { align-items: center; }
+.bq-stat-atk .bq-gear-btn { margin-left: auto; }
+/* the equipment grid in its modal reads a touch larger than the old sidebar pane */
+.bq-equip-modal { font-size: 0.92rem; margin: 4px 0 14px; gap: 4px 16px; }
+.bq-equip-modal .bq-slot { font-size: 0.86rem; }
 
 /* R113/R114: the quest-log modal. Each quest is one row with a category chip, a
    size chip, and a name; a COMPLETED quest (or objective) is struck through. */
@@ -596,7 +602,10 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 /* Game Mode / Class / Death Rules dropdowns - the choice's description rides on
    the option text ("Name - description"), so the select is full width and the
    closed value truncates rather than ballooning to the widest option. */
-.bq-ng-sel { display: block; margin: 14px 0 6px; font-weight: 600; }
+/* R123: the Theme / Game Mode / Class / Death Rules / Abilities-Method labels read
+   like the Difficulty <h3 class="bq-ng-h"> heading (same accent colour, weight, and
+   size) so the whole setup screen is one consistent form. */
+.bq-ng-sel { display: block; margin: 14px 0 6px; font-size: 1em; font-weight: 700; color: var(--bq-accent); }
 .bq-ng-sel select {
   display: block; width: 100%; max-width: 100%; box-sizing: border-box;
   margin-top: 3px; padding: 4px 6px; font-family: inherit; font-weight: 400;

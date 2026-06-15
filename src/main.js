@@ -43,7 +43,7 @@
     // R54: ?dev=1 turns on the bq-cheat dev console (for the author to test).
     if (/[?&]dev=1\b/.test(location.search || '')) {
       NS.state.session.dev = true;
-      NS.terminal.sys('\x1b[1;35m[dev mode]\x1b[0m  cheat console enabled - type  \x1b[1;33mbq-cheat help\x1b[0m\n');
+      NS.terminal.sys('\x1b[1;35m[dev mode]\x1b[0m  cheat console enabled - type  \x1b[1;33mbq-cheat help\x1b[0m  for options, or  \x1b[1;33mman bq-cheat\x1b[0m\n');
     }
 
     // R15: a shared `?save=` link restores that exact run over the fresh boot.

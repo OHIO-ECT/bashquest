@@ -11,7 +11,7 @@
 (function (NS) {
   'use strict';
   var U = NS.util;
-  var hpEl, hpFill, hpNum, statsEl, equipEl, invEl, goldEl, mapEl;
+  var hpEl, hpFill, hpNum, statsEl, invEl, goldEl, mapEl;
   var lastHp = null, maxHp = 0;
 
   // R113: the quest-log scroll glyph (parchment, white lines - same cream-chip
@@ -21,6 +21,14 @@
     '<path d="M9.5 9h5M9.5 12h5M9.5 15h3" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>' +
     '<path d="M6.5 6.2c-1.7 0-2.7 .9-2.7 2.1 0 .9 .7 1.4 1.6 1.4h1.1V6.2z" fill="#b8893f" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>' +
     '<path d="M17.5 17.8c1.7 0 2.7-.9 2.7-2.1 0-.9-.7-1.4-1.6-1.4h-1.1v3.5z" fill="#b8893f" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/></svg>';
+
+  // R125: the Gear glyph - a top-half-of-armor (breastplate + pauldrons) in the
+  // same cream-chip / white-line style; rides the ATK stat line and opens the
+  // Gear modal (data-act="gear-window").
+  var GEAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M3.5 8 Q4.5 5 7.5 5.6 Q9.5 6 10.5 8 L13.5 8 Q14.5 6 16.5 5.6 Q19.5 5 20.5 8 L18.7 13 L18 18 Q12 20 6 18 L5.3 13 Z" fill="#8794a8" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<path d="M10.3 8 Q12 10 13.7 8" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>' +
+    '<path d="M12 10 V17.4" fill="none" stroke="#fff" stroke-width="1.1"/></svg>';
 
   // ── procedural item glyphs (no embedded images, per the asset rule) ──
   function glyph(name) {
@@ -79,10 +87,24 @@
     var wpn = e.WEAPON ? tc(e.WEAPON) + ' ' + (e.WDICE || 1) + 'd' + (e.WSIDES || 3) : 'unarmed';
     var arm = e.ARMOR ? tc(e.ARMOR) : (e.SHIELD ? '' : 'none');
     if (e.SHIELD) arm = (e.ARMOR ? tc(e.ARMOR) + ' + ' : '') + tc(e.SHIELD);
-    function row(label, val, sub) {
-      return '<div class="bq-stat"><span class="bq-stat-k">' + label + '</span>' +
+    function row(label, val, sub, title) {
+      return '<div class="bq-stat"' + (title ? ' title="' + U.escapeHtml(title) + '"' : '') + '><span class="bq-stat-k">' + label + '</span>' +
         '<span class="bq-stat-v">' + U.escapeHtml(val) + (sub ? ' <span class="bq-stat-sub">' + U.escapeHtml(sub) + '</span>' : '') + '</span></div>';
     }
+    // R131: hover tooltips break the ATK / AC totals down by source (built from the
+    // same env the values come from, so they never drift).
+    var atkBase = parseInt(e.ATK, 10) || 0, whit = parseInt(e.WHIT, 10) || 0;
+    var atkTip = 'To hit +' + atk + ':   +' + atkBase + ' base (level + STR + class)' + (whit ? '   +' + whit + ' weapon' : '');
+    var aarm = parseInt(e.AARM, 10) || 0, ashd = parseInt(e.ASHD, 10) || 0, dexM = U.abilityMod(e.DEX);
+    var wornAc = (NS.builtins && NS.builtins.slotSum) ? NS.builtins.slotSum('ac') : 0;
+    var hasAmulet = NS.state.inventory().indexOf('amulet') >= 0;
+    var acParts = ['10 base'];
+    if (aarm) acParts.push('+' + aarm + ' ' + (e.ARMOR ? tc(e.ARMOR) : 'armor'));
+    if (ashd) acParts.push('+' + ashd + ' ' + (e.SHIELD ? tc(e.SHIELD) : 'shield'));
+    if (hasAmulet) acParts.push('+2 amulet');
+    if (dexM) acParts.push((dexM >= 0 ? '+' : '') + dexM + ' DEX');
+    if (wornAc) acParts.push((wornAc >= 0 ? '+' : '') + wornAc + ' worn items');
+    var acTip = 'AC ' + ac + ':   ' + acParts.join('   ');
     // R49: an XP bar that fills toward the next level (curve T(L)=50*(L-1)*L).
     var Tl = 50 * (lvl - 1) * lvl, Tn = 50 * lvl * (lvl + 1);
     var into = xp - Tl, span = Tn - Tl;
@@ -96,11 +118,29 @@
     var lvlRow = '<div class="bq-stat bq-stat-lvl"><span class="bq-stat-k">LVL</span>' +
       '<span class="bq-stat-v">' + lvl + '</span>' +
       '<button type="button" class="bq-cs-btn bq-quest-btn" data-act="quest-log" title="Quest Log" aria-label="Quest Log">' + QUEST_SVG + '</button></div>';
+    // R125: the Gear glyph rides the ATK line (right-aligned like the quest icon),
+    // opening the equipment modal. data-act handled by the menu click delegate.
+    var atkRow = '<div class="bq-stat bq-stat-atk" title="' + U.escapeHtml(atkTip) + '">' +
+      '<span class="bq-stat-k">ATK</span>' +
+      '<span class="bq-stat-v">+' + atk + ' <span class="bq-stat-sub">' + U.escapeHtml(wpn) + '</span></span>' +
+      '<button type="button" class="bq-cs-btn bq-gear-btn" data-act="gear-window" title="Equipment" aria-label="Equipment">' + GEAR_SVG + '</button></div>';
     statsEl.innerHTML =
       lvlRow +
       xpRow +
-      row('ATK', '+' + atk, wpn) +
-      row('AC', String(ac), arm);
+      atkRow +
+      row('AC', String(ac), arm, acTip);
+  }
+  // R125: the 15-slot equipment grid, shown in the Gear modal (was the #bq-equip
+  // sidebar pane). Built on demand from the same game model the status uses.
+  function equipHtml() {
+    var rows = (NS.game && NS.game.bodySlots) ? NS.game.bodySlots().map(function (sl) {
+      var occ = NS.game.slotOccupant(sl.key);
+      return '<div class="bq-slot' + (occ ? ' filled' : '') + '">' +
+        '<span class="bq-slot-k">' + U.escapeHtml(sl.label) + '</span>' +
+        '<span class="bq-slot-v">' + (occ ? U.escapeHtml(U.titleCase(occ)) : '-') + '</span></div>';
+    }).join('') : '';
+    return '<div class="bq-equip bq-equip-modal">' + rows + '</div>' +
+      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
   }
 
   // Collapsible HUD panes (user 2026-06-13): a header button shows/hides its body
@@ -119,18 +159,8 @@
     sync();
     headEl.addEventListener('click', function () { bodyEl.hidden = !bodyEl.hidden; sync(); });
   }
-  // R109: the twelve Pathfinder body slots + the two held items. Filled slots
-  // show their occupant; empty ones dim to a dash (scaffolding for R110 items).
-  function renderEquip() {
-    if (!equipEl || !NS.game || !NS.game.bodySlots) return;
-    var rows = NS.game.bodySlots().map(function (sl) {
-      var occ = NS.game.slotOccupant(sl.key);
-      return '<div class="bq-slot' + (occ ? ' filled' : '') + '">' +
-        '<span class="bq-slot-k">' + U.escapeHtml(sl.label) + '</span>' +
-        '<span class="bq-slot-v">' + (occ ? U.escapeHtml(U.titleCase(occ)) : '-') + '</span></div>';
-    }).join('');
-    equipEl.innerHTML = rows;
-  }
+  // R125: the equipment grid moved from a sidebar pane (#bq-equip) to the Gear
+  // modal - see equipHtml() above (opened from the ATK-line gear icon).
 
   function renderInv() {
     var items = NS.state.inventory();
@@ -215,7 +245,7 @@
 
   function render() {
     if (!hpFill) return;
-    renderHp(); renderStats(); renderEquip(); renderInv(); renderMap();
+    renderHp(); renderStats(); renderInv(); renderMap();
   }
 
   function init() {
@@ -223,12 +253,10 @@
     hpFill = document.getElementById('bq-hp-fill');
     hpNum = document.getElementById('bq-hp-num');
     statsEl = document.getElementById('bq-stats');
-    equipEl = document.getElementById('bq-equip');
     invEl = document.getElementById('bq-inv');
     goldEl = document.getElementById('bq-gold');
     mapEl = document.getElementById('bq-map');
-    // collapsible panes: Gear closed by default, Backpack + Map open by default
-    wireCollapse(document.getElementById('bq-equip-h'), equipEl, false);
+    // collapsible panes: Backpack + Map open by default (Gear is now a modal, R125)
     wireCollapse(document.getElementById('bq-inv-h'), invEl, true);
     wireCollapse(document.getElementById('bq-map-h'), mapEl, true);
     initSplitter();
@@ -267,5 +295,5 @@
 
   function resetScale() { maxHp = 0; lastHp = null; }
 
-  NS.hud = { init: init, render: render, resetScale: resetScale, mapTreeHtml: mapTreeHtml };
+  NS.hud = { init: init, render: render, resetScale: resetScale, mapTreeHtml: mapTreeHtml, equipHtml: equipHtml };
 })(window.bashquest = window.bashquest || {});

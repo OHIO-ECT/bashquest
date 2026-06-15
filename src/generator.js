@@ -1346,12 +1346,13 @@
     return 'PLUS=0\n' +
       'if [ "${MAXHP:-10}" -gt 0 ]; then GAP=$(( ' + foeHp + ' * 100 / MAXHP )); if [ "$GAP" -ge 200 ]; then PLUS=3; elif [ "$GAP" -ge 120 ]; then PLUS=2; elif [ "$GAP" -ge 70 ]; then PLUS=1; fi; fi\n' +
       'NM="' + nm + '"; if [ "$PLUS" -gt 0 ]; then NM="+$PLUS ' + nm + '"; fi\n' +
+      'if [ "$PLUS" -gt 0 ]; then bq-enchant ' + g.n + ' $PLUS; fi\n' +   // R129: the enchantment is REMEMBERED so a stowed drop keeps it
       'echo "The ' + foeName + ' was guarding a $NM!"\n' +
       'export I="' + g.n + ',$I"\n' +
       'echo -ne "' + verb + ' the $NM now, or stow it? (\\e[1;33m[Enter]\\e[0m=equip, \\e[1;33ms\\e[0m=stow): "\n' +
       'read A\n' +
       'case "$A" in\n' +
-      '  s|S|stow|store|n|N|no) echo "You stow the ' + nm + '. (Its enchantment binds only when wielded at the kill; ' + hi('equip ' + g.n) + ' later gives the plain item.)" ;;\n' +
+      '  s|S|stow|store|n|N|no) echo "You stow the $NM. ( ' + hi('equip ' + g.n) + ' later to wield it - its enchantment is kept.)" ;;\n' +
       '  *) ' + eq + '; echo "You ready the $NM." ;;\n' +
       'esac\n';
   }
@@ -1559,10 +1560,10 @@
   // redraw the table, read a choice. Any number buys (bq-gear validates);
   // s sells, q quits. It runs AS a script, so it may freely pipe / $() that
   // interactive input would have to buy first.
-  function shopScript(rng, mastery, premium) {
+  function shopScript(rng, mastery, premium, full) {
     return '#!/bin/bash\n' +
       'echo -e "\\e[1;33mThe shopkeeper, a hooded figure behind a plank counter, looks you over.\\e[0m"\n' +
-      'bq-gear fixed ' + (mastery ? '1' : '0') + ' ' + (premium ? '1' : '0') + '\n' +   // stash this shop\'s non-rotating wares + stock tier
+      'bq-gear fixed ' + (mastery ? '1' : '0') + ' ' + (premium ? '1' : '0') + ' ' + (full ? '1' : '0') + '\n' +   // R136: <mastery> <premium> <full> stock tier
       'while true; do\n' +
       '  echo\n' +
       '  bq-gear menu\n' +                                                // two columns: rotating (+ live timer) | non-rotating
@@ -1972,7 +1973,7 @@
     // a shop with end-game gear, and an armory with a guaranteed TM weapon/armor/shield
     var shopRoom = pickStash();
     file(shopRoom + '/scroll.txt', tmShopScroll());
-    exe(shopRoom + '/shop', shopScript(rng, false, true));   // premium: rotates the TM gear tables
+    exe(shopRoom + '/shop', shopScript(rng, false, true, true));   // R136: premium + FULL (whole magic catalog + TM gear) - an end-game shop worth the gold
     var armRoom = pickStash();
     file(armRoom + '/scroll.txt', tmArmoryScroll());
     exe(armRoom + '/' + TM_WEAPON.n, weaponScript(TM_WEAPON));

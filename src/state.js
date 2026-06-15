@@ -83,6 +83,7 @@
     assignment: null,    // R64: active faculty assignment {title, req[]} - SURVIVES death
     deeds: {},           // R73: feat/puzzle accomplishments this delve (puzzle/forge/trap/relay/trial/win) - SURVIVES death like the assignment
     quests: [],          // R115: acquired-quest store (seeded start quests + scouts discovered as you explore); re-seeded per delve by game.afterLoad, rides Save/Load
+    enchants: {},        // R129: magic +N on R112 gear drops, keyed by base item name (so a STOWED drop keeps its enchantment when equipped later)
     slots: {},           // R109: the 12 Pathfinder body slots (belt/body/.../ring1/ring2/shoulders -> item name); seeded per delve by game.afterLoad
     blackMarketBought: {},   // R111: curios already bought at a black market this delve (shared across market rooms)
     mutators: {},            // R100: active ascension mutators (fog/noShops/glass/doubleFoes/permadeath)
@@ -111,6 +112,7 @@
     session.blackMarketBought = {}; // R111: black-market purchases, fresh each delve
     session.mutators = {};          // R100: re-applied per dungeon by game.afterLoad
     session.quests = [];            // R115: acquired quests, re-seeded per delve by game.afterLoad (seedStartQuests)
+    session.enchants = {};          // R129: magic +N on gear drops - lost with the loot on a death-reset
     // NOTE: session.assignment is deliberately NOT cleared here (R64) - a death
     // mid-assignment keeps the assignment; game.newRandom/startStarter clear it.
     session.bestiary = {};          // R32: foes met, fresh each delve

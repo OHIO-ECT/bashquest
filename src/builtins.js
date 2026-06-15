@@ -389,11 +389,28 @@
     if (NS.builtins) addAll(NS.builtins.table);
     return Object.keys(names).sort();
   }
+  // R130: in Spell Mastery, the player BUYS metamagic feats (R43 operators) and
+  // command heightenings (R42 flags). Surface what they OWN in spells/grimoire so
+  // the spellbook reflects their whole kit, not just base spell names. Outside
+  // mastery everything is free, so just note that.
+  function printMasteryPowers(ctx) {
+    var S = NS.state.session;
+    if (!S.gated) { ctx.io.write('\x1b[2m  Spell Mastery is off: every command, flag, and operator is free.\x1b[0m\n'); return; }
+    var feats = Object.keys(S.feats || {}).filter(function (k) { return S.feats[k]; });
+    var heights = Object.keys(S.heightenings || {}).filter(function (k) { return S.heightenings[k]; });
+    ctx.io.write('\x1b[1m  Metamagic feats:\x1b[0m ' + (feats.length
+      ? feats.map(function (k) { return hi(k) + '\x1b[2m ' + (FEAT_NAMES[k] || '') + '\x1b[0m'; }).join('   ')
+      : '\x1b[2m(none bought - shops sell them)\x1b[0m') + '\n');
+    ctx.io.write('\x1b[1m  Heightenings:\x1b[0m    ' + (heights.length
+      ? heights.map(function (k) { var p = k.split(':'); return hi(p[0] + ' -' + p[1]); }).join('   ')
+      : '\x1b[2m(none bought)\x1b[0m') + '\n');
+  }
   function spellsB(ctx) {
     var known = Object.keys(NS.state.session.spells || {}).sort();
     ctx.io.write('\x1b[1m-- Your Spellbook --\x1b[0m\n');
     ctx.io.write(known.length ? '  ' + known.join('   ') + '\n' : '  (you know no spells yet)\n');
     ctx.io.write('You know ' + known.length + ' of ' + allSpells().length + ' spells. ( grimoire  lists them all.)\n');
+    printMasteryPowers(ctx);
     return 0;
   }
   function grimoireB(ctx) {
@@ -404,6 +421,7 @@
       ctx.io.write('  ' + (has ? '\x1b[32m*\x1b[0m ' : '  ') + s + (has ? '' : '\x1b[2m   (unlearned)\x1b[0m') + '\n');
     });
     ctx.io.write('You have learned ' + n + ' of ' + all.length + '.\n');
+    printMasteryPowers(ctx);
     return 0;
   }
   // hidden hook: content (a tome, a spellstone, a teacher) teaches a spell
@@ -608,10 +626,13 @@
     var base = NS.util.baseItem(name);   // R132: a stacked copy (mace.1) equips by its BASE stats (mace)
     if (SPECIAL_GEAR[base]) return equipB(ctx, SPECIAL_GEAR[base]);
     var G = NS.generator || {};
+    // R129: a stowed R112 magic drop kept its +N here; fold it back into the stats.
+    var ench = parseInt((NS.state.session.enchants || {})[base], 10) || 0;
+    if (ench) ctx.io.write('\x1b[1;33mThe ' + base.replace(/-/g, ' ') + ' still hums with a +' + ench + ' enchantment.\x1b[0m\n');
     function look(tabs) { for (var t = 0; t < tabs.length; t++) { var a = tabs[t] || []; for (var i = 0; i < a.length; i++) if (a[i].n === base) return a[i]; } return null; }
-    var w = look([G.WEAPONS, G.TM_WEAPONS]); if (w) return equipB(ctx, ['weapon', w.n, w.d, w.s, w.b, w.h]);
-    var a = look([G.ARMORS, G.TM_ARMORS]); if (a) return equipB(ctx, ['armor', a.n, a.ac]);
-    var s = look([G.SHIELDS, G.TM_SHIELDS]); if (s) return equipB(ctx, ['shield', s.n, s.ac]);
+    var w = look([G.WEAPONS, G.TM_WEAPONS]); if (w) return equipB(ctx, ['weapon', w.n, w.d, w.s, (parseInt(w.b, 10) || 0) + ench, (parseInt(w.h, 10) || 0) + ench]);
+    var a = look([G.ARMORS, G.TM_ARMORS]); if (a) return equipB(ctx, ['armor', a.n, (parseInt(a.ac, 10) || 0) + ench]);
+    var s = look([G.SHIELDS, G.TM_SHIELDS]); if (s) return equipB(ctx, ['shield', s.n, (parseInt(s.ac, 10) || 0) + ench]);
     // R110: a magic body-slot item -> wear it in its slot. A ring fills the first
     // free ring slot (else replaces ring1); other slots replace what is there.
     var mi = magicItem(base);
@@ -879,6 +900,16 @@
     var span = r.hi - r.lo + 1;
     var price = r.lo + (span > 0 ? Math.floor(NS.util.randomInt(span)) : 0);   // land within the shown range
     doSell(ctx, item, price);
+    return 0;
+  }
+  // R129 hidden hook: record an R112 gear drop's magic +N (computed at kill time)
+  // keyed by base item name, so a STOWED drop keeps its enchantment when equipped
+  // later (equipItemB folds it back in).
+  function enchantB(ctx, args) {
+    var name = args[0], plus = parseInt(args[1], 10) || 0;
+    if (!name || plus <= 0) return 0;
+    var E = NS.state.session.enchants || (NS.state.session.enchants = {});
+    E[NS.util.baseItem(name)] = plus;
     return 0;
   }
   // R12 hidden hook: the relics you carry sap the pit boss. Sets $BOSS_DEBUFF
@@ -1280,7 +1311,7 @@
     status: statusB, quest: questB, bestiary: bestiaryB, spells: spellsB, grimoire: grimoireB,
     'bq-victory': victoryB, 'bq-reveal': revealB, 'bq-learn': learnB,
     'bq-xp': xpB, 'bq-equip': equipB, 'bq-feat': featB, 'bq-heighten': heightenB, 'bq-sudoer': sudoerB,
-    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
+    'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-enchant': enchantB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
     'bq-afflict': afflictB, 'bq-scroll': scrollB,
     'bq-deed': deedB,   // R73: record an assignment deed (puzzle/forge/relay/...)
     'bq-slot': slotB    // R109: place/clear an item in a worn body slot (R110 magic items use this)

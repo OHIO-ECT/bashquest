@@ -758,9 +758,9 @@
     document.querySelector('input[name="bq-ng-diff"][value="casual"]').checked = true;
     document.querySelector('[data-act="ng-begin"]').click();
     await delay(30);
-    // R106: the UI Begin uses the default Standard Array, whose CON raises MAXHP
-    // (+2 per CON modifier point) on top of the preset's base HP.
-    var conBump = NS.util.abilityMod(NS.game.STD_ARRAY.CON) * 2;
+    // R124: the UI Begin now defaults to the all-10 "Default" abilities method, so
+    // there is NO CON bump on top of the preset's base HP (was the Standard Array).
+    var conBump = 0;
     check('ng-begin-casual', modalEl.hidden && NS.game.isRandom() && (parseInt(S.session.env.HP, 10) || 0) === 15 + conBump);
 
     // entering the brutal dungeon's code rebuilds that exact dungeon
@@ -2172,6 +2172,37 @@
     check('r138-tm-keeps-on', S.session.gated === true && S.session.env.MASTERY === '1' && S.session.totality === true);
     NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);                        // reset out of TM for later tests
 
+    // ── R131: HUD ATK/AC tooltips show the math ────────────────────────────
+    NS.hud.render();
+    var statsHtml131 = document.getElementById('bq-stats').innerHTML;
+    check('r131-tooltips', /bq-stat-atk[^>]*title="To hit \+/.test(statsHtml131) && /title="AC \d+:/.test(statsHtml131));
+
+    // ── R130: spells/grimoire list owned feats + heightenings (mastery) ────
+    NS.game.newRandom({ seed: 5, preset: 'normal', mastery: true }); await delay(20);
+    S.session.feats = { pipe: true }; S.session.heightenings = { 'grep:i': true };
+    var grim130 = (await seg('grimoire')).replace(/\x1b\[[0-9;]*m/g, '');
+    check('r130-grimoire-powers', /Metamagic feats:/.test(grim130) && /pipe/.test(grim130) && /Heightenings:/.test(grim130) && /grep -i/.test(grim130));
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);                        // non-mastery: free note
+    check('r130-grimoire-free', /Spell Mastery is off/.test((await seg('spells')).replace(/\x1b\[[0-9;]*m/g, '')));
+
+    // ── R129: a stowed magic gear drop keeps its +N when equipped later ────
+    S.session.enchants = { dagger: 2 };
+    await seg('equip dagger');                                                                // dagger base +1, enchant +2 -> WBONUS 3
+    check('r129-enchant-applied', (parseInt(S.session.env.WBONUS, 10) || 0) === 3 && (parseInt(S.session.env.WHIT, 10) || 0) === 2);
+
+    // ── R128: cat carcass warns of respawn ONLY when Roaming Monsters is on ─
+    NS.game.newRandom({ seed: 5, preset: 'normal', respawn: true }); await delay(20);
+    V.writeFile(S.session.cwd + '/carcass', 'Here lies a slain foe.\n', {});
+    check('r128-carcass-hint', /wandering scavengers/.test((await seg('cat carcass')).replace(/\x1b\[[0-9;]*m/g, '')));
+    NS.game.newRandom({ seed: 5, preset: 'normal' }); await delay(20);                        // respawn OFF -> no hint
+    V.writeFile(S.session.cwd + '/carcass', 'Here lies a slain foe.\n', {});
+    check('r128-carcass-no-hint', !/wandering scavengers/.test((await seg('cat carcass')).replace(/\x1b\[[0-9;]*m/g, '')));
+
+    // ── R136: the Totality shop stocks the FULL magic/premium catalog ──────
+    var has136 = NS.generator.totality(99, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 })
+      .entries.some(function (e) { return /\/shop$/.test(e.path) && /bq-gear fixed 0 1 1/.test(e.content || ''); });
+    check('r136-tm-shop-full', has136);
+
     // ── R109: twelve Pathfinder body slots (the equipment framework) ───────
     NS.game.newRandom({ seed: 31, preset: 'normal' }); await delay(20);
     var slots109 = NS.game.bodySlots(), keys109 = slots109.map(function (s) { return s.key; });
@@ -2196,16 +2227,17 @@
     var st109 = await seg('status');
     check('r109-status', /Gear:/.test(st109) && /Weapon Dagger/.test(st109) && /open slot/.test(st109));
     NS.hud.render();
-    check('r109-hud', document.querySelectorAll('#bq-equip .bq-slot').length === 15);
-    // the Gear pane is collapsible and DEFAULTS CLOSED; the header toggles it
-    var eqEl = document.getElementById('bq-equip'), eqH = document.getElementById('bq-equip-h');
-    check('r109-gear-closed', !!eqEl && eqEl.hidden === true && !!eqH && /Gear/.test(eqH.textContent));
-    eqH.click();
-    check('r109-gear-opens', eqEl.hidden === false && eqH.getAttribute('aria-expanded') === 'true');
-    NS.hud.render();   // a re-render must NOT reopen/reclose it
-    check('r109-gear-state-sticks', eqEl.hidden === false);
-    eqH.click();
-    check('r109-gear-closes', eqEl.hidden === true && eqH.getAttribute('aria-expanded') === 'false');
+    // R125: the equipment grid is now a MODAL opened from the gear icon on the ATK
+    // stat line (the old collapsible #bq-equip sidebar pane + its toggle are gone).
+    check('r125-equip-html', (NS.hud.equipHtml().match(/class="bq-slot[ "]/g) || []).length === 15);
+    var gearIcon = document.querySelector('#bq-hud [data-act="gear-window"]');
+    check('r125-gear-icon', !!gearIcon && !document.getElementById('bq-equip') && !document.getElementById('bq-equip-h'));
+    gearIcon.click(); await delay(10);
+    var gmBody = document.getElementById('bq-modal-body');
+    check('r125-gear-modal', !document.getElementById('bq-modal').hidden &&
+      document.getElementById('bq-modal-title-text').textContent === 'Gear' &&
+      gmBody.querySelectorAll('.bq-slot').length === 15);
+    document.querySelector('#bq-modal [data-act="modal-close"]').click();
     // the status panel is resizable widthwise: dragging the splitter sets the HUD width
     var sp = document.getElementById('bq-hud-splitter'), hudEl = document.getElementById('bq-hud');
     var hudWok = false;

@@ -88,7 +88,7 @@
     var S = NS.state.session, e = S.env, env = {};
     ['I', 'GOLD', 'XP', 'LVL', 'ATK', 'MAXHP', 'AC', 'WEAPON', 'WDICE', 'WSIDES', 'WBONUS', 'WHIT', 'ARMOR', 'AARM', 'SHIELD', 'ASHD',
      'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'DMGBON'].forEach(function (k) { env[k] = e[k] != null ? e[k] : ''; });   // R106 ability scores ride a merciful revive
-    lastVitals = { env: env, spells: cloneMap(S.spells || {}), potions: cloneMap(S.potions || {}), feats: cloneMap(S.feats || {}), heightenings: cloneMap(S.heightenings || {}), groups: cloneMap(S.groups || {}), sudoer: !!S.sudoer, slots: cloneMap(S.slots || {}) };
+    lastVitals = { env: env, spells: cloneMap(S.spells || {}), potions: cloneMap(S.potions || {}), feats: cloneMap(S.feats || {}), heightenings: cloneMap(S.heightenings || {}), groups: cloneMap(S.groups || {}), sudoer: !!S.sudoer, slots: cloneMap(S.slots || {}), enchants: cloneMap(S.enchants || {}) };
   }
   function armStats() {
     var e = NS.state.session.env;
@@ -1025,6 +1025,7 @@
       S.feats = cloneMap(v.feats); S.heightenings = cloneMap(v.heightenings);
       S.groups = cloneMap(v.groups); S.sudoer = v.sudoer;
       S.slots = cloneMap(v.slots || {});                           // R109/R110: worn body slots + their bonuses ride a merciful revive
+      S.enchants = cloneMap(v.enchants || {});                     // R129: gear-drop enchantments survive a merciful revive too
       NS.state.emit();
       if (NS.hud) NS.hud.render();
       return;
@@ -1722,6 +1723,7 @@
       assignment: s.assignment || null,                                                      // R64
       deeds: s.deeds || {},                                                                  // R73: accomplishments ride the save
       quests: s.quests || [],                                                                // R115: acquired quests ride the save
+      enchants: s.enchants || {},                                                            // R129: gear-drop enchantments ride the save
       slots: s.slots || {},                                                                  // R109: worn body slots ride the save
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
@@ -1789,6 +1791,7 @@
       s.assignment = save.assignment || null;                         // R64: the assignment rides the save
       s.deeds = save.deeds || {};                                     // R73: deeds ride the save
       s.quests = save.quests || [];                                   // R115: acquired quests ride the save
+      s.enchants = save.enchants || {};                               // R129: gear-drop enchantments ride the save
       s.slots = save.slots || freshSlots();                           // R109: worn body slots ride the save
       s.blackMarketBought = save.blackMarketBought || {};             // R111: black-market purchases ride the save
       s.mutators = save.mutators || {};                               // R100: active mutators ride the save

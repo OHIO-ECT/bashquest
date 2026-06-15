@@ -253,6 +253,13 @@
         var key = cwd() + '|' + fn;
         if (!H.seen[key]) { H.seen[key] = true; H.used = (H.used || 0) + 1; NS.state.emit(); }
       }
+      // R128: reading a carcass when Roaming Monsters (R89) is active warns that
+      // the body may draw scavengers back, and points at  rm  to clear the room.
+      if (/(^|\/)(carcass|rubble)$/.test(fn) && NS.game && NS.game.respawnInfo && NS.game.respawnInfo().on) {
+        var fbase = fn.replace(/^.*\//, '');
+        out(ctx, '\n\x1b[2mThe carrion stink lingers - leaving it here may draw wandering scavengers back to this room. ' +
+          '\x1b[0mClear it with  \x1b[1;33mrm ' + fbase + '\x1b[0m\x1b[2m.\x1b[0m\n');
+      }
     });
     return status;
   }
