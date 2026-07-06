@@ -582,8 +582,8 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 /* R108: the per-foe ability-score chips in the Bestiary stat block */
 .bq-bestiary .bq-best-stats { font-size: 0.72rem; }
 .bq-best-abil { display: inline-block; margin: 0 3px 2px 0; padding: 0 4px; border-radius: 4px; background: var(--bq-line-soft); color: var(--bq-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bq-modal-actions { text-align: right; margin-top: 18px; }
-.bq-modal-actions-left { text-align: left; margin-top: 10px; }   /* R15: Download CSV / Choose File row */
+.bq-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; margin-top: 18px; }
+.bq-modal-actions-left { justify-content: flex-start; margin-top: 10px; }   /* R15: Download CSV / Choose File row */
 .bq-modal-actions button {
   background: var(--bq-accent); color: #fff; border: none;
   padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer;

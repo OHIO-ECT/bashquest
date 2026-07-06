@@ -372,6 +372,13 @@
     bossrush: { title: 'The Gauntlet Run!', grats: 'CHAMPION!',
       text: 'You walked the gauntlet end to end and put down every champion the realms could muster - sprite and dragon, lich and god-king alike. No maze, no throne, no mercy: just you and the worthiest foe each realm could field, one after another, until none were left standing.' }
   };
+  // R81: a themed dungeon reskins the ending prose (title/grats/text); Totality
+  // and catacombs fall through to the generic ENDINGS. (Totality's theme is 0,
+  // which has no `endings`, so its 'totality' ending always uses the generic.)
+  function endingInfo(ending) {
+    var theme = (NS.generator && NS.generator.THEMES && NS.game && NS.game.theme) ? NS.generator.THEMES[NS.game.theme()] : null;
+    return (theme && theme.endings && theme.endings[ending]) || ENDINGS[ending] || ENDINGS.amulet;
+  }
   function winSummaryHtml(badgeList) {
     var s = (NS.game && NS.game.winSummary) ? NS.game.winSummary() : null;
     if (!s) return '';
@@ -391,11 +398,7 @@
       '</div>' + badgesHtml;
   }
   function winHtml(ending, code, badgeList) {
-    // R81: a themed dungeon reskins the ending prose (title/grats/text); Totality
-    // and catacombs fall through to the generic ENDINGS. (Totality's theme is 0,
-    // which has no `endings`, so its 'totality' ending always uses the generic.)
-    var theme = (NS.generator && NS.generator.THEMES && NS.game && NS.game.theme) ? NS.generator.THEMES[NS.game.theme()] : null;
-    var info = (theme && theme.endings && theme.endings[ending]) || ENDINGS[ending] || ENDINGS.amulet;
+    var info = endingInfo(ending);
     // R44: every win offers continuing into Totality Mode - unless already there.
     var inTM = !!(NS.game && NS.game.isTotality && NS.game.isTotality());
     var tmBtn = inTM ? '' : '<button class="bq-tm-btn" data-act="enter-totality">Enter Totality Mode</button> ';
@@ -419,9 +422,176 @@
         '<img src="images/ducky-small-canvas-clear-bashquest.png" alt="Ducky">',
         '<div class="bq-winpop-phrase">Ducky for the win!</div>',
       '</div>',
-      '<div class="bq-modal-actions">' + tmBtn + '<button data-act="new-game">New Quest</button> <button data-act="modal-close">Close</button></div>',
+      '<div class="bq-modal-actions">' +
+        '<button data-act="win-image">Download Image</button> ' +
+        '<button data-act="win-history">Download History</button> ' +
+        tmBtn + '<button data-act="modal-close">Close</button>' +
+      '</div>',
       '</div>'
     ].join('');
+  }
+
+  // ── win-screen downloads: a snapshot image + the command history ──────
+  // Filenames are timestamped YYYY-MM-DD_HH-MM-SS-<ending title>, per the
+  // ending actually won (so two different endings never collide/overwrite).
+  var lastWin = null;   // {ending, code, badgeList} for the currently-shown win modal
+  function winFileStamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_' +
+      p(d.getHours()) + '-' + p(d.getMinutes()) + '-' + p(d.getSeconds());
+  }
+  function slugify(s) {
+    return String(s || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'bashquest';
+  }
+  function winFileBase(title) { return winFileStamp() + '-' + slugify(title); }
+  function downloadBlob(name, blob) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+  }
+
+  function wrapLines(ctx, text, maxWidth) {
+    var words = String(text || '').split(/\s+/).filter(Boolean), lines = [], cur = '';
+    words.forEach(function (w) {
+      var test = cur ? cur + ' ' + w : w;
+      if (cur && ctx.measureText(test).width > maxWidth) { lines.push(cur); cur = w; }
+      else cur = test;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  // A procedural "victory card" PNG (drawn on canvas, not a DOM screenshot -
+  // keeps it exact and theme-independent, matching the app's other procedural
+  // canvas/SVG art). Resolves a PNG Blob.
+  function buildWinImageBlob(ending, code, badgeList) {
+    var info = endingInfo(ending);
+    var s = (NS.game && NS.game.winSummary) ? NS.game.winSummary() : null;
+    var rows = s ? [
+      ['Time', s.time],
+      ['Level', s.level + '  (' + s.xp + ' XP)'],
+      ['Gold', s.gold + ' gp'],
+      ['Foes', s.foesDefeated + ' defeated, ' + s.foes + ' kinds'],
+      ['Deaths', String(s.deaths)],
+      ['Pack', s.items + ' item' + (s.items === 1 ? '' : 's')],
+      ['Delve', 'floor ' + s.floorsReached + ' of ' + s.floors + ', ' + s.diff]
+    ] : [];
+    var W = 900, PAD = 48, HEAD = 108;
+    var meas = document.createElement('canvas').getContext('2d');
+    meas.font = '16px Arial, sans-serif';
+    var flavorLines = wrapLines(meas, info.text, W - PAD * 2);
+    var badges = badgeList || [];
+    var y = HEAD + 34 + 34 + flavorLines.length * 24 + 20;
+    var boxH = rows.length * 26 + 20;
+    y += boxH + 20;
+    if (badges.length) y += 40;
+    if (code) y += 40;
+    y += 30 + 22 + 30;   // ducky + phrase + footer margin
+    var H = Math.ceil(y);
+    var scale = 2;
+    var canvas = document.createElement('canvas');
+    canvas.width = W * scale; canvas.height = H * scale;
+    var ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#faf9f1'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#024230'; ctx.fillRect(0, 0, W, HEAD);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 13px Arial, sans-serif';
+    ctx.fillText('B A S H Q U E S T', W / 2, 30);
+    ctx.font = '700 28px Arial, sans-serif';
+    ctx.fillText(info.title, W / 2, 72);
+    var cy = HEAD + 34;
+    ctx.fillStyle = '#00694e';
+    ctx.font = '700 20px Arial, sans-serif';
+    ctx.fillText(info.grats, W / 2, cy);
+    cy += 32;
+    ctx.fillStyle = '#1c211e';
+    ctx.font = '16px Arial, sans-serif';
+    flavorLines.forEach(function (line) { ctx.fillText(line, W / 2, cy); cy += 24; });
+    cy += 12;
+    if (rows.length) {
+      var boxW = 380, bx = (W - boxW) / 2;
+      ctx.strokeStyle = '#d9d8cf'; ctx.fillStyle = '#ecead8';
+      ctx.fillRect(bx, cy, boxW, boxH);
+      ctx.strokeRect(bx, cy, boxW, boxH);
+      var ry = cy + 22;
+      ctx.font = '700 13px Arial, sans-serif';
+      rows.forEach(function (r) {
+        ctx.textAlign = 'left'; ctx.fillStyle = '#00694e';
+        ctx.fillText(r[0].toUpperCase(), bx + 16, ry);
+        ctx.textAlign = 'right'; ctx.fillStyle = '#1c211e';
+        ctx.font = '700 13px Arial, sans-serif';
+        ctx.fillText(String(r[1]), bx + boxW - 16, ry);
+        ry += 26;
+      });
+      ctx.textAlign = 'center';
+      cy += boxH + 20;
+    }
+    if (badges.length) {
+      ctx.font = '700 12px Arial, sans-serif';
+      var widths = badges.map(function (b) { return ctx.measureText(b).width + 18; });
+      var total = widths.reduce(function (a, w) { return a + w + 8; }, -8);
+      var bx2 = (W - total) / 2;
+      badges.forEach(function (b, i) {
+        var w = widths[i];
+        ctx.fillStyle = '#e7ecc3';
+        ctx.strokeStyle = '#00694e';
+        roundRect(ctx, bx2, cy - 16, w, 22, 11);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#024230';
+        ctx.fillText(b, bx2 + w / 2, cy);
+        bx2 += w + 8;
+      });
+      cy += 40;
+    }
+    if (code) {
+      ctx.fillStyle = '#5c6660'; ctx.font = '12px Arial, sans-serif';
+      ctx.fillText('ADVENTURE CODE', W / 2, cy);
+      cy += 20;
+      ctx.fillStyle = '#1c211e'; ctx.font = '700 16px "Courier New", monospace';
+      ctx.fillText(code, W / 2, cy);
+      cy += 30;
+    }
+    return new Promise(function (resolve) {
+      var duckyDone = function () {
+        ctx.fillStyle = '#00694e'; ctx.font = '700 15px Arial, sans-serif';
+        ctx.fillText('Ducky for the win!', W / 2, cy + 30);
+        canvas.toBlob(function (blob) { resolve(blob); }, 'image/png');
+      };
+      var img = new Image();
+      img.onload = function () {
+        var dh = 64, dw = img.width * (dh / img.height);
+        ctx.drawImage(img, W / 2 - dw / 2, cy - 20, dw, dh);
+        cy += dh;
+        duckyDone();
+      };
+      img.onerror = duckyDone;
+      img.src = 'images/ducky-small-canvas-clear-bashquest.png';
+    });
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function downloadWinImage() {
+    if (!lastWin) return;
+    var info = endingInfo(lastWin.ending);
+    var name = winFileBase(info.title) + '.png';
+    buildWinImageBlob(lastWin.ending, lastWin.code, lastWin.badgeList).then(function (blob) {
+      if (blob) downloadBlob(name, blob);
+    });
+  }
+  function downloadWinHistory() {
+    if (!lastWin) return;
+    var info = endingInfo(lastWin.ending);
+    downloadFile(winFileBase(info.title) + '.txt', buildHistoryText());
   }
 
   // procedural canvas fireworks; the loop stops itself when the modal closes
@@ -468,7 +638,11 @@
     if (NS.game && NS.game.recordVictory) NS.game.recordVictory(ending, earned);
     if (NS.game && NS.game.recordScore) NS.game.recordScore(ending);   // R105: log the run to the faculty scoreboard
     if (NS.theme && NS.theme.playSound) NS.theme.playSound('win');   // R70
+    lastWin = { ending: ending, code: code, badgeList: earned };
     showModal(ENDINGS[ending].title, winHtml(ending, code, earned));
+    // wider than the 640px default so the action row (up to 4 buttons) fits on one line
+    var winCard = $('bq-modal') && $('bq-modal').querySelector('.bq-modal-card');
+    if (winCard) winCard.style.width = '740px';
     var canvas = $('bq-fireworks');
     if (canvas && canvas.getContext) startFireworks(canvas);
     wireCopy($('bq-win-code-copy'), $('bq-win-code-field'));
@@ -570,7 +744,7 @@
       'where you have been, what you carry, and how you are holding up.</p>',
       '<p class="bq-modal-tip">Tip: press <b>Tab</b> to autocomplete names and ',
       'the <b>Up/Down</b> arrows to recall earlier commands.</p>',
-      '<div class="bq-modal-actions"><button data-act="modal-close">Begin</button></div>'
+      '<div class="bq-modal-actions"><button data-act="modal-close">OK</button></div>'
     ].join('');
   }
 
@@ -1172,6 +1346,8 @@
       case 'bestiary':        menuOpen(false); showModal('Bestiary', bestiaryHtml()); break;   // R32
       case 'trophies':        menuOpen(false); showModal('Trophies', trophiesHtml()); break;   // R63
       case 'download-history': menuOpen(false); downloadHistory(); break;   // R23: faculty grading
+      case 'win-image':       downloadWinImage(); break;
+      case 'win-history':     downloadWinHistory(); break;
       case 'cycle-dark-mode': NS.theme.cycleTheme(); break;
       case 'hivis':           NS.theme.toggleHiVis(); break;
       case 'colorblind':      NS.theme.toggleColorblind(); break;   // R70

@@ -350,7 +350,8 @@
     var sWin = await seg('./stairs');
     check('rand-win', /ESCAPED THE DUNGEON|YOU WIN/.test(sWin));
     // winning pops the fireworks window: title, code + copy, ducky phrase, and
-    // (R14) a final status summary + a New Quest button
+    // (R14) a final status summary + download/Totality/Close actions (no New
+    // Quest button here - that only lives on the main menu)
     check('win-popup', !document.getElementById('bq-modal').hidden &&
       document.getElementById('bq-modal-title-text').textContent === 'You Escaped!' &&
       !!document.getElementById('bq-fireworks') &&
@@ -360,7 +361,9 @@
       !!document.querySelector('#bq-modal-body .bq-winpop-ducky img[src*="ducky"]'));
     check('win-summary', !!document.querySelector('#bq-modal-body .bq-win-summary') &&
       /Level/.test(document.getElementById('bq-modal-body').innerHTML) &&
-      !!document.querySelector('#bq-modal-body [data-act="new-game"]'));
+      !document.querySelector('#bq-modal-body [data-act="new-game"]') &&
+      !!document.querySelector('#bq-modal-body [data-act="win-image"]') &&
+      !!document.querySelector('#bq-modal-body [data-act="win-history"]'));
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
 
     // ── R12/R21: alternate endings - slay the pit boss, or the secret shrine ─
