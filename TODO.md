@@ -90,6 +90,43 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R147 resume where you left off (owner-approved 2026-10-05, from a player's suggestion
+  for Hostbound applied here). 728 tests pass (58 new `r147-*`).
+  - **Autosave of the live run:** after EVERY finished command (`terminal.onSubmit` ->
+    `game.noteCommand`) and shortly after any idle state change (`resumeListener`; never
+    mid-script), the run is written to `localStorage['bashquest.resume.<ADVENTURE CODE>']`.
+    Built on the R15 snapshot: `saveState`/`loadState` were split into `buildSave()` (the
+    object) and `applySave(save, resume)` (the one restorer), and the record is a small
+    plain header (labels + timestamp) around a gzipped `{save, history, run stats, fair
+    flag, courier contract}`. The timer is stored as ACCUMULATED SECONDS and resumes from
+    them. At most 5 records, oldest pruned by timestamp; quota or blocked storage fails
+    silently.
+  - **Boot offer:** `main.js` -> `game.findResume()` -> `menu.offerResume()`: a locked
+    window (no close button, Escape and backdrop ignored) showing the code, difficulty,
+    floor, class and Lvl, time played and last played, with exactly `Start fresh`
+    (deletes the record) and `Resume`. Never restored silently; a `?save=` link wins.
+  - **Exclusions and endings:** Daily Challenge, Boss Rush, ssh realms, Totality, the
+    starter and the tutorial never save. A win (`menu.showWin` -> `game.finishRun`) and a
+    Hardcore death delete the record; a classic or merciful death overwrites it with the
+    post-death state, so a reload cannot undo a death.
+  - **One validator:** `game.vetResume` is strictly type-restricted (unknown key, wrong
+    type, version mismatch -> discard, and the record is deleted at boot). Its `SAVE_KEYS`
+    must track `buildSave` (`r147-vet-fresh` guards it).
+  - **Clear All Local Data** also clears the records (`clearResumes(true)`). Manual save
+    slots are unchanged; a Load now also becomes the run's resume record.
+  - **Hi-vis fixes found on the way:** Auto + dark OS + High Visibility rendered every
+    modal black on dark (the hi-vis dark override lacked its auto-dark block), and
+    secondary buttons (Cancel, Start fresh) were unreadable under hi-vis; both fixed in
+    `styles.css`.
+  - **Tests:** in-page `r147-*` cases plus `r147-reload-*`, which drive the real app in
+    an iframe across true page reloads (Resume restores cwd, pack, HP/XP/gold, VFS
+    changes, map and history byte-identically and the timer continues; Start fresh
+    leaves a clean run; Daily/Boss Rush save nothing; corrupt and old-version records are
+    ignored and deleted; Clear All Local Data via the real menu row).
+  - **Open for the owner:** Totality and the Bashcrawl starter have no adventure code, so
+    they are not resumable yet; a reload mid-fight resumes from just before that command
+    (the foe's in-script HP is not saved); shell functions, afflictions, and an awake
+    stalker are not captured (same as Save/Load).
 - R146 + New Quest prefs + grimoire 3-col (user 2026-06-15). 670 tests pass.
   - **R146 default-ON quest options:** Spell Mastery, Roaming Monsters, Trick Monsters,
     Black Market, AND Monster Abilities (the last added in the same-day follow-up) all

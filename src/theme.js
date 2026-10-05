@@ -4,8 +4,9 @@
  * Dark Mode cycles ENE-style: Auto -> Dark -> Light -> Auto, shown on a
  * single menu row with a state pill. High-Visibility is a separate toggle.
  *
- * Only these two prefs persist to localStorage; game state is in-memory and
- * re-seeded on load, so every reload already yields a fresh dungeon. On
+ * Only these two prefs persist to localStorage here; game state is re-seeded
+ * on load, so every reload already yields a fresh dungeon (R147 may OFFER an
+ * autosaved run over it, but never restores one without a click). On
  * Firefox we additionally honour the ECT "reload resets to defaults" rule by
  * clearing the prefs on boot so a fresh load looks like a fresh install.
  */

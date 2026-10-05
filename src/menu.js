@@ -125,11 +125,16 @@
     if (!m || !body) return;
     if (t) t.textContent = title || 'Bashquest';
     body.innerHTML = html;
+    m.classList.remove('is-locked');   // only offerResume locks a window, and only its own
     m.hidden = false;
   }
+  // R147: a LOCKED window hides its close button and ignores Escape and backdrop
+  // clicks, so only one of its own buttons can dismiss it (the Resume offer).
+  function modalLocked() { var m = $('bq-modal'); return !!(m && !m.hidden && m.classList.contains('is-locked')); }
   function closeModal() {
     var m = $('bq-modal');
     if (!m) return;
+    m.classList.remove('is-locked');
     m.hidden = true;
     // a dragged/resized window re-centers + returns to default size next open
     var card = m.querySelector('.bq-modal-card');
@@ -635,6 +640,7 @@
     var code = (NS.game && NS.game.code) ? NS.game.code() : '';
     // R62/R63: compute badges, persist the victory + badges as trophies.
     var earned = (NS.game && NS.game.badges) ? NS.game.badges(ending) : [];
+    if (NS.game && NS.game.finishRun) NS.game.finishRun();   // R147: a won run is over, so its resume record goes
     if (NS.game && NS.game.recordVictory) NS.game.recordVictory(ending, earned);
     if (NS.game && NS.game.recordScore) NS.game.recordScore(ending);   // R105: log the run to the faculty scoreboard
     if (NS.theme && NS.theme.playSound) NS.theme.playSound('win');   // R70
@@ -1065,6 +1071,40 @@
     ].join('');
   }
 
+  // ── R147: the boot offer (Resume / Start fresh) ──────────────────────────
+  // main.js calls offerResume with the newest vetted resume record (see
+  // game.findResume). The window is locked: the player must pick one of the two
+  // buttons, so a run is never resumed (or thrown away) without a clear choice.
+  var pendingResume = null;
+  function resumeHtml(c) {
+    var esc = NS.util.escapeHtml, w = c.w, dec = NS.share.decode(w.code) || {};
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; }, when = '';
+    try { var d = new Date(w.when); when = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); } catch (e) {}
+    var rows = [
+      ['Adventure Code', '<span class="bq-resume-code">' + esc(w.code) + '</span>'],
+      ['Difficulty', esc(dec.name || 'Normal')],
+      ['Floor', w.floor + (w.depth ? ' of ' + w.depth : '')],
+      ['Character', esc(w.cls) + ', Lvl ' + w.lvl],
+      ['Time Played', esc(NS.game.fmtSecs(w.secs))],
+      ['Last Played', esc(when)]
+    ];
+    return '<p>You have an unfinished adventure saved in this browser. Pick it up exactly where you left off, or start a fresh dungeon.</p>' +
+      '<table class="bq-bestiary bq-resume"><tbody>' +
+      rows.map(function (r) { return '<tr><th scope="row">' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('') +
+      '</tbody></table>' +
+      '<p class="bq-resume-note">Start fresh deletes this saved progress.</p>' +
+      '<div class="bq-modal-actions"><button class="bq-ng-cancel" data-act="resume-fresh">Start fresh</button> <button data-act="resume-go">Resume</button></div>';
+  }
+  function offerResume(c) {
+    if (!c || !c.w) return;
+    pendingResume = c;
+    menuOpen(false);
+    showModal('Resume Your Adventure?', resumeHtml(c));
+    var m = $('bq-modal'); if (m) m.classList.add('is-locked');
+    var inp = $('bq-input'); if (inp) inp.blur();   // keystrokes must not run commands behind the offer
+  }
+  function takeResume() { var c = pendingResume; pendingResume = null; closeModal(); return c; }
+
   // ── R64: faculty assignment mode ──────────────────────────────────────────
   // An assignment code packs {title, adventure code, required commands} via
   // gzip+base64url with a BQA1. prefix. Faculty build one; students paste it,
@@ -1174,7 +1214,7 @@
     var ENDS = [['amulet', 'The Amulet Escape'], ['boss', 'The Pit Boss'], ['secret', 'The Hidden Path'], ['totality', 'The Sword of Root']];
     var endRows = ENDS.map(function (e) {
       var n = t.wins[e[0]] || 0;
-      return '<tr><td>' + esc(e[1]) + '</td><td class="bq-troph-n">' + (n ? '&#10004; x' + n : '&#8212;') + '</td></tr>';
+      return '<tr><td>' + esc(e[1]) + '</td><td class="bq-troph-n">' + (n ? '&#10004; x' + n : 'not yet') + '</td></tr>';
     }).join('');
     var badgeNames = Object.keys(t.badges || {});
     var badgesHtml = badgeNames.length
@@ -1357,11 +1397,29 @@
       case 'docs':            menuOpen(false); window.open('docs/index.html', '_blank', 'noopener'); break;   // R17
       case 'about':           menuOpen(false); showModal('About Bashquest', aboutHtml()); break;
       case 'modal-close':     closeModal(); if (NS.terminal) NS.terminal.focus(); break;
+      case 'resume-go': {                                                     // R147: restore the offered run
+        var rc = takeResume();
+        if (rc && NS.game && NS.game.resumeRun && !NS.game.resumeRun(rc).ok) {
+          NS.terminal.sys('\n(That saved adventure could not be restored, so a fresh dungeon was rolled instead.)');
+        }
+        if (NS.terminal) NS.terminal.focus();
+        break;
+      }
+      case 'resume-fresh': {                                                  // R147: keep the fresh boot dungeon, delete the record
+        var fc = takeResume();
+        if (fc && NS.game && NS.game.discardResume) {
+          NS.game.discardResume(fc.w.code);
+          NS.terminal.sys('Starting fresh. The saved progress for adventure  ' + fc.w.code + '  was deleted.\n');
+        }
+        if (NS.terminal) NS.terminal.focus();
+        break;
+      }
       case 'clear-local':
         menuOpen(false);
         NS.theme.clearLocal();
         if (NS.game && NS.game.clearTrophies) NS.game.clearTrophies();   // R63
         if (NS.game && NS.game.clearSlots) NS.game.clearSlots();         // R69
+        if (NS.game && NS.game.clearResumes) NS.game.clearResumes(true); // R147: every resume record, and no more writes before the reload
         if (NS.game && NS.game.clearScoreboard) NS.game.clearScoreboard();   // R105
         if (NS.game && NS.game.clearDailyBests) NS.game.clearDailyBests();   // R101
         clearNewQuestPrefs();                                                // remembered New Quest setup
@@ -1398,7 +1456,7 @@
     // backdrop click closes modal
     var modal = $('bq-modal');
     if (modal) modal.addEventListener('click', function (e) {
-      if (e.target === modal) { closeModal(); if (NS.terminal) NS.terminal.focus(); }
+      if (e.target === modal && !modalLocked()) { closeModal(); if (NS.terminal) NS.terminal.focus(); }
     });
     // New Adventure screen: picking Custom reveals the sandbox selects;
     // Load Quest: choosing a .csv file reads + loads it (R15)
@@ -1420,7 +1478,7 @@
     wireCopy($('bq-code-copy'), $('bq-code-field'));
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { menuOpen(false); closeModal(); }
+      if (e.key === 'Escape') { menuOpen(false); if (!modalLocked()) closeModal(); }
     });
 
     // ENE-style window: drag the title bar to move, drag any edge/corner to resize
@@ -1430,5 +1488,6 @@
   }
 
   NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, aboutHtml: aboutHtml, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
-    buildAssignment: buildAssignment, parseAssignment: parseAssignment };   // R64 (exported for tests)
+    buildAssignment: buildAssignment, parseAssignment: parseAssignment,   // R64 (exported for tests)
+    offerResume: offerResume, modalLocked: modalLocked };                // R147: the boot Resume / Start fresh offer
 })(window.bashquest = window.bashquest || {});

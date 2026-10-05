@@ -7,6 +7,9 @@
 (function () {
   'use strict';
   var NS = window.bashquest;
+  // R147: start with no resume records, so a leftover from real play on this
+  // origin cannot pop the boot Resume offer over the suite (this runs before boot).
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('bashquest.resume.') === 0) localStorage.removeItem(k); }); } catch (e) {}
   function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   // transcript text only - exclude the live CLI line (now the last child of #bq-output)
   function outText() {
@@ -1182,7 +1185,7 @@
     // user rule: NEVER any em/en dashes anywhere in the rendered app
     document.querySelector('#bq-menu [data-act="getting-started"]').click();
     await delay(10);
-    var noDash = !/[–—]/.test(document.body.innerHTML);
+    var noDash = !new RegExp('[' + String.fromCharCode(8211, 8212) + ']').test(document.body.innerHTML);   // built at run time so this file holds none
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
     check('no-em-en-dashes', noDash);
 
@@ -2705,6 +2708,276 @@
     if (NS.menu && NS.menu.closeModal) NS.menu.closeModal();
     NS.game.clearDailyBests();
     check('r101-clear', NS.game.dailyBestFor(dseed) === null);
+
+    // ── R147: resume where you left off (autosave + the boot offer) ─────────
+    var G = NS.game, RP = 'bashquest.resume.';
+    function rKeys() { var out = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(RP) === 0) out.push(k); } return out.sort(); }
+    function rHead(code) { try { return JSON.parse(localStorage.getItem(RP + code)); } catch (e) { return null; } }
+    async function rRec(code) { var h = rHead(code); return h ? JSON.parse(await NS.util.gunzipB64(h.data)) : null; }
+    // everything a Resume must bring back EXACTLY (on this page or in the reload iframe)
+    function rPrint(BQ) {
+      var Ss = BQ.state.session, e = Ss.env;
+      return JSON.stringify({ code: BQ.game.code(), cwd: Ss.cwd, I: e.I, HP: e.HP, MAXHP: e.MAXHP, XP: e.XP, LVL: e.LVL, GOLD: e.GOLD,
+        cls: e.CLASS, hist: BQ.terminal.getHistory(), map: BQ.game.discoveredList().slice().sort(),
+        spells: Object.keys(Ss.spells || {}).sort(), vfs: JSON.stringify(BQ.vfs.getRoot()) });
+    }
+    // a real stretch of play: walk into a room that holds loot, pick it up, change
+    // the filesystem, take damage, earn XP and gold (Spell Mastery off, so > is free)
+    async function rPlay(BQ) {
+      var T2 = BQ.terminal, hit = null;
+      function walk(n, path, re) {
+        if (hit || !n || n.type !== 'dir' || n.mode != null || n.owner) return;
+        var names = Object.keys(n.children).sort();
+        names.forEach(function (nm) { var c = n.children[nm]; if (!hit && path !== '/entrance' && c.type === 'file' && c.exec && re.test(c.content || '')) hit = { dir: path, file: nm }; });
+        names.forEach(function (nm) { if (nm.charAt(0) !== '.') walk(n.children[nm], path + '/' + nm, re); });
+      }
+      walk(BQ.vfs.getRoot().children.entrance, '/entrance', /pocket it\./);              // a gem goes into the pack ($I)
+      if (!hit) walk(BQ.vfs.getRoot().children.entrance, '/entrance', /scoop up/);     // else a gold pile
+      if (!hit) return null;
+      await T2.submit('cd ' + hit.dir);
+      BQ.game.clearAfflictions();                    // a trap in that room must not tick during the test
+      await T2.submit('./' + hit.file);
+      await T2.submit('touch resume-marker');
+      await T2.submit('mkdir resume-den');
+      await T2.submit('echo "kept across a reload" > resume-den/note.txt');
+      await T2.submit('export HP=$((HP-3))');
+      await T2.submit('bq-xp 40');
+      await T2.submit('export GOLD=$((GOLD+17))');
+      return hit;
+    }
+    async function rMake(seed) { G.newRandom({ seed: seed, preset: 'normal' }); await delay(5); var c = G.code(); await T.submit('ls'); await G.resumeSettled(); return c; }
+
+    G.clearResumes();
+    check('r147-clean', rKeys().length === 0);
+    // a fresh, untouched dungeon is never recorded (the boot one included)
+    G.newRandom({ seed: 147001, preset: 'normal' }); await delay(450);
+    var c1 = G.code();
+    check('r147-fresh-not-saved', rKeys().length === 0 && !G.resumeInfo().armed && G.resumeInfo().resumable);
+    var hit1 = await rPlay(NS); await G.resumeSettled();
+    var h1 = rHead(c1);
+    check('r147-play', !!hit1 && S.session.cwd === hit1.dir && !V.exists(hit1.dir + '/' + hit1.file, {}) && S.hasItem(hit1.file) &&
+      V.exists(hit1.dir + '/resume-den/note.txt', {}) && parseInt(S.session.env.HP, 10) < parseInt(S.session.env.MAXHP, 10));
+    check('r147-saved-after-command', !!h1 && h1.v === 1 && h1.code === c1 && h1.floor >= 1 && h1.depth >= 1 && h1.lvl >= 1 &&
+      typeof h1.secs === 'number' && rKeys().join() === RP + c1);
+    G.runStats().start -= 600000;                     // ten minutes into the run
+    await T.submit('pwd'); await G.resumeSettled();
+    var rec1 = await rRec(c1);
+    check('r147-timer-seconds', rHead(c1).secs >= 600 && rHead(c1).secs < 700);
+    check('r147-vet-fresh', G.vetResume(RP + c1, rHead(c1), rec1) === true);   // the writer and the ONE validator agree
+    check('r147-rec-shape', rec1.save.code === c1 && rec1.save.cwd === hit1.dir && rec1.hist[rec1.hist.length - 1] === 'pwd' && rec1.fair === false);
+    var print1 = rPrint(NS), stats1 = JSON.stringify([G.runStats().foes, G.runStats().deaths]);
+    // disrupt (a different, untouched dungeon), then take the boot-offer path
+    G.newRandom({ seed: 147002, preset: 'hard' }); await delay(20);
+    var cand = await G.findResume();
+    check('r147-find', G.code() !== c1 && !!cand && cand.w.code === c1);
+    NS.menu.offerResume(cand);
+    var mEl = document.getElementById('bq-modal'), mBody = document.getElementById('bq-modal-body');
+    var btns = Array.prototype.map.call(mBody.querySelectorAll('.bq-modal-actions button'), function (b) { return b.textContent; });
+    check('r147-offer-shows', !mEl.hidden && NS.menu.modalLocked() && document.getElementById('bq-modal-title-text').textContent === 'Resume Your Adventure?' &&
+      mBody.textContent.indexOf(c1) >= 0 && /Floor/.test(mBody.textContent) && /Time Played\s*1\d:\d\d/.test(mBody.textContent));
+    check('r147-offer-buttons', btns.join('|') === 'Start fresh|Resume');
+    var badPunct = new RegExp('[' + String.fromCharCode(8211, 8212, 8230) + ']');   // en dash, em dash, ellipsis: built at run time so this file holds none
+    check('r147-offer-text', !badPunct.test(mBody.textContent) && !/\blevels?\b/i.test(mBody.textContent));
+    check('r147-offer-no-close', getComputedStyle(mEl.querySelector('.bq-win-close')).display === 'none');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    mEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));            // a backdrop click
+    check('r147-offer-stays', !mEl.hidden && rKeys().indexOf(RP + c1) >= 0 && G.code() !== c1);   // never resumed or dropped silently
+    mBody.querySelector('[data-act="resume-go"]').click();
+    await G.resumeSettled();
+    check('r147-resume-closes', mEl.hidden && !NS.menu.modalLocked());
+    check('r147-resume-identical', rPrint(NS) === print1);
+    check('r147-resume-timer', /^1\d:\d\d$/.test(G.winSummary().time) && Date.now() - G.runStats().start >= 600000);
+    check('r147-resume-stats', JSON.stringify([G.runStats().foes, G.runStats().deaths]) === stats1 && !G.runStats().loadedSave);
+    check('r147-resume-restamped', G.resumeInfo().armed && rHead(c1).when >= h1.when);
+    await T.submit('ls'); await G.resumeSettled();
+    check('r147-resume-continues', (await rRec(c1)).hist.slice(-1)[0] === 'ls');
+    // Start fresh: closes, deletes ONLY that record, keeps the fresh dungeon
+    G.newRandom({ seed: 147003, preset: 'casual' }); await delay(20);
+    var freshCode = G.code(), cand2 = await G.findResume();
+    NS.menu.offerResume(cand2);
+    mBody.querySelector('[data-act="resume-fresh"]').click();
+    check('r147-fresh-deletes', mEl.hidden && !!cand2 && cand2.w.code === c1 && rKeys().indexOf(RP + c1) < 0 &&
+      G.code() === freshCode && S.session.cwd === '/entrance');
+    check('r147-fresh-none-left', (await G.findResume()) === null);
+
+    // corrupt, old-version and wrong-typed records are skipped AND deleted; a good one behind them still wins
+    var c4 = await rMake(147004), c5 = await rMake(147005), c6 = await rMake(147006);
+    G.newRandom({ seed: 147007, preset: 'normal' }); await delay(5);      // untouched, so findResume may offer
+    var h5 = rHead(c5); h5.v = 0; h5.when = Date.now() + 60000; localStorage.setItem(RP + c5, JSON.stringify(h5));
+    var r6 = await rRec(c6), h6 = rHead(c6); r6.save.env.HP = { hp: 10 };
+    h6.data = await NS.util.gzipB64(JSON.stringify(r6)); h6.when = Date.now() + 70000; localStorage.setItem(RP + c6, JSON.stringify(h6));
+    localStorage.setItem(RP + 'ZZZZ-ZZZZ-ZZZZ', JSON.stringify({ v: 1, code: 'ZZZZ-ZZZZ-ZZZZ', when: Date.now() + 80000, data: 'gnot-gzip' }));
+    var cand4 = await G.findResume();
+    check('r147-corrupt-skipped', !!cand4 && cand4.w.code === c4);
+    check('r147-corrupt-deleted', rKeys().join() === RP + c4);
+
+    // the cap: at most five records, the oldest pruned first (an unreadable one before any)
+    G.clearResumes();
+    var capCodes = [];
+    for (var ci = 0; ci < 7; ci++) { capCodes.push(await rMake(147100 + ci)); await delay(3); }
+    var kept = rKeys();
+    check('r147-cap-5', G.RESUME_MAX === 5 && kept.length === 5 && kept.indexOf(RP + capCodes[0]) < 0 && kept.indexOf(RP + capCodes[1]) < 0 &&
+      capCodes.slice(2).every(function (c) { return kept.indexOf(RP + c) >= 0; }));
+    localStorage.setItem(RP + 'BROKEN', '{not json');
+    await rMake(147200);
+    check('r147-cap-prunes-broken-first', rKeys().length === 5 && rKeys().indexOf(RP + 'BROKEN') < 0 && rKeys().indexOf(RP + capCodes[2]) < 0);
+
+    // races and modes with no code of their own never save: Daily, Boss Rush, an ssh realm
+    G.clearResumes();
+    NS.menu.startDaily(); await delay(5);
+    await T.submit('ls'); await T.submit('touch daily-marker'); await G.resumeSettled(); await delay(450);
+    check('r147-daily-none', rKeys().length === 0 && !G.resumeInfo().resumable);
+    G.startBossRush(); await delay(5);
+    await T.submit('ls'); await T.submit('cat scroll.txt'); await G.resumeSettled(); await delay(450);
+    check('r147-bossrush-none', rKeys().length === 0 && !G.resumeInfo().resumable);
+    var cR = await rMake(147300);
+    check('r147-realm-enter', G.enterRealm('greenwood.realm') === true && !G.resumeInfo().resumable);
+    await T.submit('ls'); await G.resumeSettled();
+    check('r147-realm-none', rKeys().join() === RP + cR && (await rRec(cR)).save.code === cR);
+    G.exitRealm();
+    check('r147-realm-home-again', G.code() === cR && G.resumeInfo().resumable);
+
+    // a win ends the run: the record goes and later commands do not bring it back
+    var cW = await rMake(147400);
+    check('r147-win-before', rKeys().indexOf(RP + cW) >= 0);
+    NS.menu.showWin('amulet'); NS.menu.closeModal();
+    await T.submit('ls'); await G.resumeSettled(); await delay(450);
+    check('r147-win-removes', rKeys().indexOf(RP + cW) < 0 && G.resumeInfo().finished && !G.resumeInfo().resumable);
+    G.clearTrophies(); G.clearScoreboard();
+    // a hardcore death discards the dungeon, and its record with it
+    G.newRandom({ seed: 147500, preset: 'normal', deathMode: 'hardcore' }); await delay(5);
+    var cH = G.code(); await T.submit('ls'); await G.resumeSettled();
+    check('r147-hardcore-before', rKeys().indexOf(RP + cH) >= 0);
+    G.reset(); await delay(450);
+    check('r147-hardcore-removes', G.code() !== cH && rKeys().indexOf(RP + cH) < 0 && !G.resumeInfo().armed);
+    // a classic death keeps the SAME run: the record is overwritten with the post-death state
+    G.newRandom({ seed: 147600, preset: 'normal', deathMode: 'classic' }); await delay(5);
+    var cC = G.code();
+    await T.submit('touch doomed-marker'); await T.submit('export GOLD=99'); await G.resumeSettled();
+    check('r147-classic-before', (await rRec(cC)).save.env.GOLD === '99');
+    G.reset(); await delay(500); await G.resumeSettled();     // an idle death (like a poison tick) is saved once it settles
+    var recC = await rRec(cC);
+    check('r147-classic-death-overwrites', !!recC && recC.deaths === 1 && recC.save.cwd === '/entrance' && recC.save.env.GOLD !== '99' &&
+      JSON.stringify(recC.save.vfs).indexOf('doomed-marker') < 0);
+    // a merciful death keeps the pack, and so does the record
+    G.newRandom({ seed: 147700, preset: 'normal', deathMode: 'merciful' }); await delay(5);
+    var cM = G.code();
+    await T.submit('export GOLD=88'); await G.resumeSettled();
+    G.reset(); await delay(500); await G.resumeSettled();
+    var recM = await rRec(cM);
+    check('r147-merciful-death-keeps', !!recM && recM.deaths === 1 && recM.save.env.GOLD === '88' && recM.save.cwd === '/entrance');
+
+    // the ONE validator is type-restricted: any unknown key, wrong type, or version mismatch discards
+    var vw = rHead(cM), vr = recM;
+    function vet(mut) {
+      var w2 = JSON.parse(JSON.stringify(vw)), r2 = JSON.parse(JSON.stringify(vr)), o = mut(w2, r2) || {};
+      return G.vetResume(o.key || RP + cM, w2, r2);
+    }
+    check('r147-vet-good', vet(function () {}) === true);
+    check('r147-vet-rejects', [
+      function (w) { w.v = 2; },                                          // format version mismatch
+      function (w, r) { r.save.v = 99; },                                 // R15 snapshot version mismatch
+      function (w) { w.secs = -5; },
+      function (w) { w.extra = 1; },                                      // unknown header key
+      function (w, r) { r.save.surprise = true; },                        // unknown snapshot key
+      function (w, r) { delete r.save.spells; },
+      function (w, r) { r.save.env = ['HP']; },
+      function (w, r) { r.save.env.HP = { n: 3 }; },
+      function (w, r) { r.save.vfs.children.entrance.type = 'blob'; },
+      function (w, r) { r.save.vfs.children.entrance.children.x = { type: 'file', name: 'x', content: 42 }; },
+      function (w, r) { r.hist.push(7); },
+      function (w, r) { r.fq = 'greenwood.realm'; },
+      function (w, r) { r.save.kind = 'starter'; },
+      function (w, r) { r.save.totality = true; },
+      function (w, r) { r.save.code = 'AAAA-AAAA-AAAA'; },
+      function () { return { key: RP + 'SOMETHING-ELSE' }; }
+    ].every(function (m) { return vet(m) === false; }));
+    check('r147-vet-nonobject', G.vetResume(RP + cM, null, vr) === false && G.vetResume(RP + cM, vw, null) === false && G.vetResume(RP + cM, vw, []) === false);
+
+    // a full or blocked localStorage silently means no resume, never an error
+    var realSet = Storage.prototype.setItem, realGet = Storage.prototype.getItem, realKey = Storage.prototype.key;
+    Storage.prototype.setItem = function (k) { if (String(k).indexOf(RP) === 0) { var qe = new Error('quota'); qe.name = 'QuotaExceededError'; throw qe; } return realSet.apply(this, arguments); };
+    var qThrew = false, qRes = null;
+    try { await T.submit('ls'); qRes = await G.resumeSettled(); } catch (e) { qThrew = true; }
+    Storage.prototype.setItem = function () { throw new Error('blocked'); };
+    Storage.prototype.getItem = function () { throw new Error('blocked'); };
+    Storage.prototype.key = function () { throw new Error('blocked'); };
+    var bThrew = false, bRes = null, bFind;
+    try { await T.submit('pwd'); bRes = await G.resumeSettled(); G.newRandom({ seed: 147800, preset: 'normal' }); bFind = await G.findResume(); } catch (e) { bThrew = true; }
+    Storage.prototype.setItem = realSet; Storage.prototype.getItem = realGet; Storage.prototype.key = realKey;
+    check('r147-quota-silent', !qThrew && qRes === false);
+    check('r147-blocked-silent', !bThrew && bRes === false && bFind === null);
+
+    // manual save slots are untouched, and a Load becomes the resume point
+    G.clearSlots(); G.clearResumes();
+    var cS = await rMake(147900);
+    await T.submit('export GOLD=4321');
+    var slotRes = await G.saveSlot('r147-slot');
+    G.newRandom({ seed: 147901, preset: 'casual' }); await delay(5);
+    var slotLoad = await G.loadSlot('r147-slot'); await G.resumeSettled();
+    check('r147-slots-still-work', !!(slotRes && slotRes.ok) && !!(slotLoad && slotLoad.ok) && G.code() === cS &&
+      S.session.env.GOLD === '4321' && G.runStats().loadedSave === true && G.listSlots().length === 1);
+    check('r147-load-writes-record', (await rRec(cS)).save.env.GOLD === '4321');
+    G.deleteSlot('r147-slot');
+    G.clearResumes();
+    check('r147-clear', rKeys().length === 0);
+
+    // ── R147 reload: drive the REAL app in an iframe across true page reloads ──
+    G.startStarter(); await delay(20);                // this page stops recording (the starter has no code)
+    G.clearResumes();
+    var fr = document.createElement('iframe');
+    fr.style.cssText = 'position:absolute;left:-3000px;top:0;width:1100px;height:760px;border:0';
+    function frLoad(go) {
+      return new Promise(function (res) { fr.addEventListener('load', function () { res(); }, { once: true }); go(); }).then(async function () {
+        for (var i = 0; i < 200; i++) { var B = fr.contentWindow && fr.contentWindow.bashquest; if (B && B.ready) break; await delay(25); }
+        await delay(400);                             // the async boot offer settles well inside this
+        return fr.contentWindow;
+      });
+    }
+    var FW = await frLoad(function () { fr.src = 'index.html'; document.body.appendChild(fr); });
+    function fDoc() { return FW.document; }
+    function fModal() { return fDoc().getElementById('bq-modal'); }
+    check('r147-reload-boot-no-offer', fModal().hidden && rKeys().length === 0);
+    FW.bashquest.game.newRandom({ seed: 147777, preset: 'normal' });   // a known dungeon, Spell Mastery off
+    var fCode = FW.bashquest.game.code(), fHit = await rPlay(FW.bashquest);
+    FW.bashquest.game.runStats().start -= 600000;
+    await FW.bashquest.terminal.submit('pwd'); await FW.bashquest.game.resumeSettled();
+    var fPrint = rPrint(FW.bashquest);
+    check('r147-reload-saved', !!fHit && FW.bashquest.state.hasItem(fHit.file) && rKeys().join() === RP + fCode);
+    FW = await frLoad(function () { FW.location.reload(); });
+    var fBody = fDoc().getElementById('bq-modal-body');
+    var fBtns = Array.prototype.map.call(fBody.querySelectorAll('.bq-modal-actions button'), function (b) { return b.textContent; });
+    check('r147-reload-offer', !fModal().hidden && fModal().classList.contains('is-locked') && fBody.textContent.indexOf(fCode) >= 0 &&
+      fBtns.join('|') === 'Start fresh|Resume' && FW.bashquest.game.code() !== fCode);
+    fDoc().dispatchEvent(new FW.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check('r147-reload-not-silent', !fModal().hidden && FW.bashquest.game.code() !== fCode);
+    fBody.querySelector('[data-act="resume-go"]').click();
+    await FW.bashquest.game.resumeSettled();
+    check('r147-reload-resume-identical', fModal().hidden && rPrint(FW.bashquest) === fPrint);
+    check('r147-reload-timer', /^1\d:\d\d$/.test(FW.bashquest.game.winSummary().time));
+    FW = await frLoad(function () { FW.location.reload(); });
+    check('r147-reload-offer-again', !fModal().hidden);
+    fDoc().querySelector('#bq-modal-body [data-act="resume-fresh"]').click();
+    var fS = FW.bashquest.state.session;
+    check('r147-reload-fresh', fModal().hidden && rKeys().length === 0 && FW.bashquest.game.code() !== fCode && fS.cwd === '/entrance' &&
+      fS.env.I === 'dagger,leather' && FW.bashquest.terminal.getHistory().length === 0);
+    FW = await frLoad(function () { FW.location.reload(); });
+    check('r147-reload-none-after-fresh', fModal().hidden);
+    FW.bashquest.menu.startDaily(); await FW.bashquest.terminal.submit('ls'); await FW.bashquest.terminal.submit('touch daily-marker');
+    FW.bashquest.game.startBossRush(); await FW.bashquest.terminal.submit('ls'); await delay(450);
+    FW = await frLoad(function () { FW.location.reload(); });
+    check('r147-reload-daily-bossrush-none', fModal().hidden && rKeys().length === 0);
+    var oldH = JSON.parse(JSON.stringify(vw)); oldH.v = 0;                 // a sound record from an OLD format version
+    localStorage.setItem(RP + cM, JSON.stringify(oldH));
+    localStorage.setItem(RP + 'ZZZZ-ZZZZ-ZZZZ', '{"v":1,"code":"ZZZZ-ZZZZ-ZZZZ","when":1,"data":"gAAAA"}');
+    FW = await frLoad(function () { FW.location.reload(); });
+    check('r147-reload-corrupt-ignored', fModal().hidden && rKeys().length === 0);
+    FW.bashquest.game.newRandom({ seed: 147778, preset: 'normal' });
+    await FW.bashquest.terminal.submit('ls'); await FW.bashquest.game.resumeSettled();
+    check('r147-reload-before-clear', rKeys().length === 1);
+    FW = await frLoad(function () { fDoc().querySelector('[data-act="clear-local"]').click(); });   // the real menu row (it reloads)
+    check('r147-clear-local', rKeys().length === 0 && fModal().hidden);
+    fr.remove();
 
     finish(log, null);
   }

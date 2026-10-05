@@ -5,9 +5,10 @@
  *   3. fetch dungeon/manifest.json + room files in the background and cache
  *      them so the "Play Original Quest" menu entry can swap dungeons
  *
- * Game state is in-memory only; a reload always starts a fresh dungeon
- * (which satisfies the ECT "Firefox reload resets" rule for free). Only
- * theme/hi-vis prefs persist (handled in theme.js).
+ * A reload always starts a fresh dungeon (which satisfies the ECT "Firefox
+ * reload resets" rule). R147: when an unfinished run was autosaved (see
+ * game.js "resume where you left off"), the player is OFFERED it over that
+ * fresh dungeon as Resume or Start fresh, and it is never restored silently.
  */
 (function (NS) {
   'use strict';
@@ -53,6 +54,8 @@
         if (!res || !res.ok) NS.terminal.sys('\n(That shared save link could not be loaded - starting a fresh dungeon instead.)');
       });
     } else {
+      // R147: offer the newest unfinished autosaved run (a link's ?save= wins over it).
+      if (NS.game.findResume) NS.game.findResume().then(function (c) { if (c && NS.menu.offerResume) NS.menu.offerResume(c); });
       // R67: a one-time, non-blocking nudge toward the guided tutorial.
       var seen = false; try { seen = !!localStorage.getItem('bashquest.tutorialSeen'); } catch (e) {}
       if (!seen) NS.terminal.sys('New to the command line? Open the menu (top right) and pick  \x1b[1;33mTutorial\x1b[0m  for a one-minute guided start.');

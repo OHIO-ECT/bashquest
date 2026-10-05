@@ -754,7 +754,10 @@ menu main`.
     R15 quest code + a timestamp + the adventure code. The Save/Load flyout's
     `Manage Saves` opens the panel (`menu.manageSavesHtml`; the click delegate
     now passes the clicked element so rows can carry `data-slot`). Cleared by
-    Clear All Local Data (`game.clearSlots`).
+    Clear All Local Data (`game.clearSlots`). The R147 resume records are a
+    SEPARATE store (`bashquest.resume.*`), never listed in Manage Saves; a
+    loaded slot simply becomes the resume record for that run. Clear All Local
+    Data clears both.
   - **R57 classes (`game.CLASSES`/`applyClass`):** Adventurer (default) /
     Warrior (+5 HP, +1 ATK, mace 2d4+1) / Rogue (+1 AC, +25 gold, +3 hints,
     knows find) / Scribe (knows grep/sed/tree/wc; in mastery also the pipe
@@ -991,7 +994,70 @@ menu main`.
     THEN overlays the saved tree via `vfs.setRoot(tree)` (which leaves `pristine`
     alone) and restores env/session/cwd/discovered. Menu: **Save/Load Quest**
     flyout -> **Save Quest** (Download CSV + read-only code) / **Load Quest**
-    (Choose CSV File / paste code), `menu.js`.
+    (Choose CSV File / paste code), `menu.js`. **R147 split:** `buildSave()`
+    builds the snapshot OBJECT synchronously and `applySave(save, resume)` is
+    the ONE restorer; `saveState`/`loadState` are thin gzip wrappers around
+    them, and the R147 autosave reuses both (there is no second serializer). A
+    Load of a random run also writes it as that run's resume record.
+  - **R147 resume where you left off (owner-approved 2026-10-05; `game.noteCommand`
+    / `autosave` / `findResume` / `resumeRun` / `vetResume`):** an opt-in autosave
+    of the live run, so a reload or a closed tab need not cost the run.
+    - **When it writes:** `terminal.onSubmit` calls `noteCommand()` after EVERY
+      finished command. That ARMS the run (`current.armed`; a fresh, untouched
+      dungeon, the boot one included, is never recorded) and writes at once. A
+      `state.onChange` listener (`resumeListener`) also saves 400ms after an IDLE
+      change (a poison or trap tick, resting, an idle death-reset) but skips while
+      `terminal.busy()`, so a half-run script (loot granted, file not yet `rm`'d)
+      is never captured. So a reload mid-fight resumes from just before that
+      command. `enterRealm` saves HOME just before an ssh trip (realms never save).
+    - **The record** (`localStorage['bashquest.resume.<CODE>']`): a plain header
+      `{v:1, code, when, floor, depth, cls, lvl, secs, data}` (the offer's labels
+      plus the prune timestamp) whose `data` is `util.gzipB64` of `{save:
+      buildSave(), hist, foes, deaths, hurt, scum, fair, fq, fqn}`. That is the
+      R15 snapshot plus what a quest code leaves out on purpose: the terminal
+      history (`terminal.setHistory` puts it back), the run timer as ACCUMULATED
+      SECONDS (`runStats.start` is back-dated on resume, so time away never
+      counts), the run stats, `current.fair`, and the R103 courier contract. A
+      record is ~15-45KB (raw JSON would be 50-340KB, and the docroot origin's
+      5MB of localStorage is shared by every tool). No Sets/Maps exist in the run
+      state; the only conversions are the ones Save/Load already does
+      (`discovered` map <-> array) plus the timer.
+    - **Cap 5** (`RESUME_MAX`), pruned by `when` after each write (an unreadable
+      header sorts oldest). A quota error drops the oldest OTHER record and
+      retries, then gives up silently; every storage touch is try/catch, so full
+      or blocked storage just means no resume. A write ticket (`resumeTicket`)
+      drops a gzip that a newer save or a delete overtook.
+    - **Never resumable** (`resumable()`): the Daily Challenge (`current.daily`, a
+      race; this matches Save/Load, where a loaded daily stops counting as one),
+      Boss Rush, ssh realms, Totality, the starter and the tutorial (none has a
+      code of its own), and a won run.
+    - **Endings:** `menu.showWin` calls `finishRun()`, which deletes the record and
+      sets `current.finished` so later commands never re-save it. A HARDCORE death
+      deletes it (`reset` discards that dungeon). A classic or merciful death keeps
+      the SAME run (same code, deaths counted), so its record is OVERWRITTEN with
+      the post-death state: a reload can never undo a death.
+    - **Boot:** unless a `?save=` link is present, `main.js` calls `findResume()`,
+      which vets records newest first, DELETES each one that fails, and passes the
+      first good one to `menu.offerResume`. That window is LOCKED (`.is-locked`: no
+      close button, Escape and backdrop clicks ignored, terminal input blurred),
+      titled "Resume Your Adventure?", lists the code, difficulty, floor, class and
+      Lvl, time played and last played, and has exactly two buttons: `Start fresh`
+      (deletes that record and keeps the boot dungeon) and `Resume` (`resumeRun` ->
+      `applySave(save, {w, rec})`, which also restarts the respawn engine and the SM
+      badge for the RESUMED run's settings). A resume earns no Save-scummer badge,
+      since the run's stats simply carry on. `showModal`/`closeModal` always clear
+      the lock, so no other window inherits it.
+    - **`vetResume(key, w, rec)` is the ONE validator** and is strictly
+      type-restricted: an unknown key, a wrong type, a version mismatch, a
+      non-`random` or Totality snapshot, or a code that does not match its key
+      discards the whole record; it walks the entire VFS tree too. **Gotcha:** its
+      `SAVE_KEYS` list mirrors `buildSave`. Add any new snapshot field there too,
+      or every new record is silently discarded (`r147-vet-fresh` fails loudly).
+      Bump `RESUME_VERSION` if the record shape changes.
+    - **Not captured** (exactly as with Save/Load): shell functions
+      (`session.funcs`), active afflictions, an awake stalker, and the faked
+      services/process tables. Clear All Local Data calls `clearResumes(true)`,
+      which also halts writes until its reload.
   - **R44 Totality Mode (`game.enterTotality`, `isTotality`, `rootpw`,
     `homeRoom`):** a new-game-plus reached from the **Enter Totality Mode** button
     on any win window. It seeds `generator.totality(seed)` (a full Ubuntu `/` that
@@ -1292,11 +1358,17 @@ menu main`.
    script-writes-a-script work; don't "helpfully" re-scan them early.
 3. **stat vs lstat** (`followFinal`) is load-bearing for door/portal puzzles.
    `ls` and `[ -L ]` must lstat; `cd`/`-e`/`-f` must stat.
-4. **Game state is in-memory and re-seeded on load/reset.** Only PREFERENCES /
-   meta persist to localStorage (theme + hi-vis + a11y, trophies, save slots,
-   scoreboard, daily bests, tutorial-seen, hud width, and New Quest prefs) -
-   never the live RUN. A reload always yields a fresh dungeon (this also
-   satisfies the ECT "Firefox reload resets" rule for free).
+4. **Game state is in-memory and re-seeded on load/reset, and a reload always
+   BOOTS a fresh dungeon.** localStorage holds PREFERENCES / meta (theme +
+   hi-vis + a11y, trophies, save slots, scoreboard, daily bests, tutorial-seen,
+   hud width, and New Quest prefs) plus, since **R147** (owner-approved
+   2026-10-05), up to five opt-in **resume records** of the live run
+   (`bashquest.resume.<CODE>`, see the R147 note under the R15 Save/Load
+   entry). A record is only ever OFFERED at boot, in a locked Resume / Start
+   fresh window over that fresh dungeon, and never restored silently. That
+   keeps the ECT "Firefox reload resets" rule: the app comes up at its
+   defaults, and only an explicit click brings a run back. Never add a path
+   that restores a run without that click.
 5. **Authored content stays within the interpreter's supported subset.** We
    control the scripts, so write them to parse cleanly; unsupported syntax must
    degrade to a friendly message, never a crash.
@@ -1531,7 +1603,8 @@ menu main`.
   entry (user 2026-06-10).
 - **`New Quest` opens the R20 setup screen** (difficulty ladder + adventure-code
   entry), it does NOT start a dungeon directly; boot stays frictionless (no
-  modal). The current dungeon's code shows in its banner and in `status`.
+  modal, except the R147 Resume / Start fresh offer when an unfinished run was
+  autosaved). The current dungeon's code shows in its banner and in `status`.
   **Game Mode, Class, and Death Rules are native `<select>` dropdowns** (user
   2026-06-12), each built by `newGameHtml`'s `selectControl(id, label, options)`
   helper. **Each choice's description rides ON its option text** ("Name -
@@ -1590,6 +1663,12 @@ three times in styles.css: `:root` (light), `html[data-theme="dark"]`, and
 colours derive from those tokens. **Watch out:** the auto-dark block's
 properties are indented 4 spaces (nested in `@media`); a 2-space-indented
 edit/replace_all will silently miss it - keep all three blocks in sync.
+**R147 found two hi-vis gaps and fixed them:** the hi-vis dark override
+(`html.hr-hivis[data-theme="dark"]`) had no auto-dark twin, so Auto on a dark OS
+with High Visibility rendered every modal black on dark; it now has the third
+block. And `.bq-ng-cancel` secondary buttons (Cancel, Start fresh) take
+`--bq-line` as their background, which hi-vis pushes toward `--bq-ink`, so under
+hi-vis they are now outlined (surface background, ink inset ring) instead.
 
 The terminal pane is deliberately NOT themed - it always uses the Ubuntu 24.04
 GNOME-Terminal look (aubergine `#300A24` bg, white fg) regardless of light/dark.
@@ -1631,6 +1710,16 @@ you change index.html's STRUCTURE (panel layout, new element ids like
 throws and the whole run times out (`no result captured`). Purely-visual CSS
 tweaks don't need mirroring; new/renamed element ids do.
 
+**R147 reload tests:** the `r147-reload-*` cases load `index.html` in an
+off-screen, same-origin iframe and drive TRUE page reloads
+(`contentWindow.location.reload()`, then wait for the iframe's `NS.ready`). The
+iframe shares localStorage with the suite, so `selftest.js` purges
+`bashquest.resume.*` at parse time (before boot, so a leftover record from real
+play cannot pop the locked offer over the suite) and switches the suite page to
+the starter (no code, so no records) before the iframe part. The iframe's Clear
+All Local Data click clears the WHOLE origin's bashquest keys, which is why it
+runs last. The suite now takes about 21s of real time.
+
 **Gotcha:** still serve from the **parent** `w:\tools` (not the repo root) so
 `../iz.css` and `dungeon/` resolve like production. Serving the repo root makes
 `../iz.css` escape the server root and 404 (the header collapses + the menu
@@ -1668,8 +1757,9 @@ with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked); and
 ## Working style with this user
 
 - **NEVER USE EM DASHES or EN DASHES. EVER.** (user 2026-06-10, emphatic). Not
-  in UI text, docs, comments, or replies - and no `&mdash;`/`&ndash;` HTML
-  entities either (they render as the banned characters). Use a hyphen "-" or
+  in UI text, docs, comments, or replies - and no HTML entity, numeric
+  reference or escape for either dash (they render as the banned characters;
+  `scan.py` fails those too since 2026-10-05). Use a hyphen "-" or
   rewrite the sentence.
 - **Never commit/push** - the user always does it. (See top of file.)
 - **D20 rules reference (user 2026-06-13):** for any D&D 3.5e / Pathfinder 1e

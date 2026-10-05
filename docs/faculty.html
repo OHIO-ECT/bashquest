@@ -72,7 +72,7 @@
   <li><strong>Class</strong> - Adventurer (default), Warrior (+5 HP, +1 to hit, a mace), Rogue (+1 AC, +25 gold, +3 hints, knows <code>find</code>), or Scribe (knows <code>grep</code>/<code>sed</code>/<code>tree</code>/<code>wc</code>; in Spell Mastery also starts with the pipe and <code>grep -i</code>).</li>
   <li><strong>Death Rules</strong> - <strong>Merciful</strong> (the default): death returns the student to the entrance with HP restored, keeping pack, gold, XP, and learned spells. <strong>Classic</strong>: the traditional full wipe. <strong>Hardcore</strong>: death discards the dungeon and rolls a fresh one. For assessment runs the choice does not affect grading (grading reads the command history), so Merciful keeps frustration low; pick Classic if you want consequences to sting.</li>
 </ul>
-<p>Booting the game (or reloading) starts a fresh Normal dungeon immediately, with no modal - a frictionless start for students who just want to play.</p>
+<p>Booting the game (or reloading) starts a fresh Normal dungeon immediately, a frictionless start for students who just want to play. The only window that can appear at boot is the <strong>Resume</strong> / <strong>Start fresh</strong> offer, shown when the browser holds an unfinished adventure from an earlier visit (see Notes and limits).</p>
 
 <h2 id="mastery">Spell Mastery mode</h2>
 <p>The setup screen's <strong>Spell Mastery</strong> checkbox (checked by default; the boot dungeon also starts with it on) makes the adventurer start limited and <em>earn</em> command power - excellent for a structured lesson where you want students to discover composition rather than be handed it.</p>
@@ -152,7 +152,8 @@
 <h2 id="notes">Notes and limits</h2>
 <ul>
   <li>The shell is a faithful subset, not a full bash: flags are supported to the extent the dungeon and a curious student use them. Arrays are intentionally out of scope; background jobs exist in a simple, teachable form (<code>cmd &amp;</code>, <code>jobs</code>, <code>wait</code>).</li>
-  <li>Game state is in memory; a reload starts a fresh dungeon. Progress is preserved deliberately, not implicitly: Save Quest / Manage Saves for runs, Trophies for wins, Adventure Codes for mazes.</li>
+  <li>Game state is in memory and a reload boots a fresh dungeon, but the live run of an ordinary dungeon is also autosaved in the browser after every command (the five most recent adventures, each keyed by its Adventure Code). On the next visit the student sees a Resume / Start fresh choice, and nothing is restored without it. A resumed run keeps its command history and time played, so Download History and assignment grading carry on where they left off. The Daily Challenge and Boss Rush are never autosaved, so those races always start even. A win or a Hardcore death clears the autosave; a Classic or Merciful death overwrites it, so a reload cannot undo a death. Clear All Local Data removes the autosaves too.</li>
+  <li>Deliberate saves are unchanged: Save Quest / Manage Saves for runs, Trophies for wins, Adventure Codes for mazes.</li>
   <li>The terminal keeps the Ubuntu GNOME-Terminal look regardless of the app's light or dark theme, so the shell always reads like a real one.</li>
 </ul>
 

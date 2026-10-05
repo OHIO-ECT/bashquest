@@ -77,6 +77,11 @@ html.hr-hivis {
   --bq-term-dim: #b9c4a4;
 }
 html.hr-hivis[data-theme="dark"] { --bq-ink: #ffffff; --bq-line: #ddd; }
+/* the third block of the three-block theme rule: Auto on a dark OS needs the same
+   light ink, or every modal reads black-on-dark under High Visibility */
+@media (prefers-color-scheme: dark) {
+  html.hr-hivis[data-theme="auto"] { --bq-ink: #ffffff; --bq-line: #ddd; }
+}
 html.hr-hivis .bq-output { font-size: 1.05rem; line-height: 1.55; }
 
 /* ── shell ─────────────────────────────────────────────────── */
@@ -582,6 +587,12 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
 /* R108: the per-foe ability-score chips in the Bestiary stat block */
 .bq-bestiary .bq-best-stats { font-size: 0.72rem; }
 .bq-best-abil { display: inline-block; margin: 0 3px 2px 0; padding: 0 4px; border-radius: 4px; background: var(--bq-line-soft); color: var(--bq-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* R147: the boot Resume / Start fresh offer. A LOCKED window has no close
+   button (Escape and the backdrop are ignored too), so the player must choose. */
+.bq-modal.is-locked .bq-win-close { display: none; }
+.bq-resume th { width: 36%; white-space: nowrap; }
+.bq-resume-code { font-family: ui-monospace, monospace; font-weight: 700; letter-spacing: 0.04em; }
+.bq-resume-note { font-size: 0.82rem; color: var(--bq-ink-muted); margin: 8px 0 0; }
 .bq-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; margin-top: 18px; }
 .bq-modal-actions-left { justify-content: flex-start; margin-top: 10px; }   /* R15: Download CSV / Choose File row */
 .bq-modal-actions button {
@@ -589,6 +600,9 @@ html[data-theme="dark"] .bq-modal-card code { color: #e0b84a; }
   padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer;
 }
 .bq-modal-actions button.bq-ng-cancel { background: var(--bq-line); color: var(--bq-ink); }
+/* High Visibility pushes --bq-line toward --bq-ink (dark on light, light on dark),
+   which left secondary buttons like Cancel / Start fresh unreadable: outline instead. */
+html.hr-hivis .bq-modal-actions button.bq-ng-cancel { background: var(--bq-surface); color: var(--bq-ink); box-shadow: inset 0 0 0 2px var(--bq-ink); }
 
 /* ── New Adventure setup screen (R20) + adventure codes (R19) ── */
 .bq-modal-card h3 { color: var(--bq-accent); margin-bottom: 6px; }

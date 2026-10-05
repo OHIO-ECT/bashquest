@@ -46,11 +46,9 @@
   }
   function statFoe() { if (runStats) runStats.foes++; }
   function statDeath() { if (runStats) runStats.deaths++; }
-  function elapsedStr() {
-    if (!runStats || !runStats.start) return '0:00';
-    var s = Math.max(0, Math.round((nowMs() - runStats.start) / 1000)), m = Math.floor(s / 60);
-    return m + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
-  }
+  function elapsedSecs() { return (runStats && runStats.start) ? Math.max(0, Math.round((nowMs() - runStats.start) / 1000)) : 0; }
+  function fmtSecs(s) { var m = Math.floor(s / 60); return m + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
+  function elapsedStr() { return fmtSecs(elapsedSecs()); }
   function maxFloorReached() {
     var m = current.meta;
     if (!m || !m.floorOf) return (m && m.floors) || current.depth || 0;
@@ -1033,6 +1031,7 @@
       var o = current.optsUsed, fresh = {};
       for (var k in o) fresh[k] = o[k];
       delete fresh.seed;                                          // a NEW maze
+      discardResume(current.code);                                // R147: this run is over, so is its resume record
       newRandom(fresh);
       NS.terminal.sys('\n' + msg);
       NS.terminal.sys('\x1b[1;31mHARDCORE:\x1b[0m the catacombs collapse behind you. A NEW dungeon has been rolled.');
@@ -1189,6 +1188,7 @@
   }
   function enterRealm(host, user) {
     var r = REALMS[host]; if (!r || !current.random || current.totality) return false;
+    autosave();                              // R147: realms never autosave, so record home as you leave it
     var S = NS.state.session;
     if (!S.realmStack) S.realmStack = [];
     clearAfflictions(); stopRespawn();       // nothing carries across the wire but YOU
@@ -1744,9 +1744,13 @@
   // first (so a later death still restarts cleanly), then overlays the saved
   // progress on top.
   var SAVE_VERSION = 1;
-  function saveState() {
+  // The snapshot OBJECT, built synchronously (so it captures this exact moment);
+  // saveState compresses it into a quest code, and the R147 resume autosave
+  // wraps the same object. JSON-only by construction: the discovered map goes
+  // out as an array and comes back as a map in applySave.
+  function buildSave() {
     var s = NS.state.session;
-    var save = {
+    return {
       v: SAVE_VERSION,
       kind: current.random ? 'random' : 'starter',
       code: current.code || null,
@@ -1781,119 +1785,360 @@
       discovered: discoveredList(),
       vfs: NS.vfs.getRoot()
     };
-    return NS.util.gzipB64(JSON.stringify(save));    // a Promise<string>
+  }
+  function saveState() {
+    return NS.util.gzipB64(JSON.stringify(buildSave()));    // a Promise<string>
   }
 
   function loadState(code) {
     return NS.util.gunzipB64(String(code || '').trim()).then(function (json) {
       var save = JSON.parse(json);
       if (!save || !save.vfs || !save.env) throw new Error('corrupt');
-
-      // 1) Re-establish the dungeon baseline (pristine for the death-reset).
-      if (save.totality) {
-        // R44: a Totality save - the saved tree IS the whole world, and there is
-        // no code to regenerate the exact Ubuntu superset, so make it pristine
-        // too (death restarts the saved TM state) and re-arm the TM lifecycle.
-        NS.vfs.setRoot(save.vfs, true);
-        current = {
-          random: false, totality: true, seed: save.seed || 0, meta: null, code: null,
-          diffName: save.diffName || 'Totality', hp: 0, users: save.users || null, mastery: false,
-          homeRoom: save.homeRoom, homeDir: save.homeDir, rootpw: save.rootpw
-        };
-      } else if (save.kind === 'random' && save.code) {
-        var dec = NS.share.decode(save.code);
-        if (!dec) throw new Error('badcode');
-        var cfg = {
-          seed: dec.seed, preset: dec.preset, depth: dec.depth, dmgScale: dec.dmgScale, hp: dec.hp,
-          encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery,
-          gameMode: dec.gameMode || save.gameMode || 'guru',   // Game Mode rides the code; rebuild the same dungeon
-          theme: (dec.theme != null ? dec.theme : (save.theme || 0)),   // R81: theme rides the code
-          tricks: !!save.tricks,   // R99: trick-monster toggle (a session flag, not in the code)
-          blackMarket: !!save.blackMarket,   // R111: black-market toggle (a session flag, not in the code)
-          monsterAbilities: !!save.monsterAbilities,   // R145: monster-abilities toggle (a session flag, not in the code)
-          doubleFoes: !!(save.mutators && save.mutators.doubleFoes)   // R100: the gen-side mutator
-        };
-        var gen = NS.generator.generate(dec.seed, cfg);
-        NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
-        current = {
-          random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
-          diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
-          gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, blackMarket: cfg.blackMarket, monsterAbilities: cfg.monsterAbilities, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks + R111 market + R145 abilities
-        };
-        NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
-      } else if (starterEntries) {
-        NS.vfs.seed(starterEntries);                         // pristine := fresh starter
-        current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
-        NS.vfs.setRoot(save.vfs, false);
-      } else {
-        current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
-        NS.vfs.setRoot(save.vfs, true);                      // no baseline: saved tree is pristine too
-      }
-
-      // 2) Restore the player + session, in place where a reference may be held.
-      var s = NS.state.session;
-      var env = s.env;
-      for (var k in env) if (Object.prototype.hasOwnProperty.call(env, k)) delete env[k];
-      for (var k2 in save.env) if (Object.prototype.hasOwnProperty.call(save.env, k2)) env[k2] = save.env[k2];
-      // R133 migration: a pre-R133 save has no WABL (the to-hit ability portion that
-      // recomputeAttack swaps against) and no WRANGED. The old code baked the STR mod
-      // into $ATK unconditionally, so set WABL to the STR mod (a no-op delta on the
-      // next recompute) and tag WRANGED from the equipped weapon. New saves carry both.
-      if (env.WABL == null || env.WABL === '') {
-        env.WRANGED = (NS.builtins && NS.builtins.weaponRanged && NS.builtins.weaponRanged(env.WEAPON)) ? '1' : '';
-        env.WABL = String(NS.util.abilityMod(env.STR));
-      }
-      s.cwd = save.cwd || NS.state.ENTRANCE; env.PWD = s.cwd;
-      s.user = save.user || 'adventurer'; s.userStack = save.userStack || [];
-      s.users = save.users || {}; s.aliases = save.aliases || { ll: 'ls -alh' }; s.dirs = save.dirs || [];
-      s.spells = save.spells || {}; s.groups = save.groups || { adventurer: true };
-      s.potions = save.potions || {}; s.bestiary = save.bestiary || {};
-      s.gated = !!save.gated; s.feats = save.feats || {}; s.heightenings = save.heightenings || {}; s.sudoer = !!save.sudoer;
-      s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
-      s.assignment = save.assignment || null;                         // R64: the assignment rides the save
-      s.deeds = save.deeds || {};                                     // R73: deeds ride the save
-      s.quests = save.quests || [];                                   // R115: acquired quests ride the save
-      s.enchants = save.enchants || {};                               // R129: gear-drop enchantments ride the save
-      s.slots = save.slots || freshSlots();                           // R109: worn body slots ride the save
-      s.blackMarketBought = save.blackMarketBought || {};             // R111: black-market purchases ride the save
-      s.mutators = save.mutators || {};                               // R100: active mutators ride the save
-      current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
-      current.abilities = save.abilities || null;                     // R106: chosen ability scores ride the save
-      current.mutators = save.mutators || {};                         // R100: ascension mutators ride the save
-      current.deathMode = save.deathMode || 'classic';
-      current.respawn = !!save.respawn;                               // R89: respawn toggle rides the save
-      current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
-      if (current.random && current.code) {                           // hardcore re-roll settings after a load
-        var du = NS.share.decode(current.code);
-        if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, monsterAbilities: !!save.monsterAbilities, mutators: save.mutators || {}, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
-      }
-      s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
-
-      // 3) Restore the discovered-rooms minimap.
-      discovered = {};
-      (save.discovered && save.discovered.length ? save.discovered : [NS.state.ENTRANCE]).forEach(function (p) { discovered[p] = true; });
-      buildTruePath();                // R115: re-map the descent so loaded scouts still discover/complete
-
-      statsBegin({ loaded: true });   // R62: a loaded run earns the Save-scummer badge
-
-      // 4) Repaint everything.
-      updateCodeBox();
-      if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
-      armStats();                     // R62/R70: baseline trackers to the restored env
-      NS.state.emit();
-      if (NS.terminal) {
-        NS.terminal.clear();
-        NS.terminal.sys('\nProgress restored. You are at  ' + NS.util.tildeDisplay(s.cwd) + ' .');
-        if (current.code) NS.terminal.sys('Adventure code:  ' + current.code);
-        NS.terminal.sys('Type  ' + cmd('ls') + '  to look around, or  ' + cmd('quest') + '  for your goal.\n');
-        NS.terminal.refreshPrompt();
-        NS.terminal.focus();
-      }
-      if (NS.hud) NS.hud.render();
+      applySave(save, null);
+      autosave();                     // R147: a loaded random run becomes the resume point
       return { ok: true };
     }).catch(function (e) {
       return { ok: false, error: (e && e.message) || 'unreadable' };
     });
+  }
+
+  // The one restorer, shared by Load Quest and the R147 Resume. `resume` is null
+  // for a Load; for a Resume it is the vetted {w, rec} snapshot whose extras
+  // (timer, run stats, history, fair flag, courier contract) continue the SAME
+  // run instead of starting a new one. Throws on an unusable save.
+  function applySave(save, resume) {
+    // 1) Re-establish the dungeon baseline (pristine for the death-reset).
+    if (save.totality) {
+      // R44: a Totality save - the saved tree IS the whole world, and there is
+      // no code to regenerate the exact Ubuntu superset, so make it pristine
+      // too (death restarts the saved TM state) and re-arm the TM lifecycle.
+      NS.vfs.setRoot(save.vfs, true);
+      current = {
+        random: false, totality: true, seed: save.seed || 0, meta: null, code: null,
+        diffName: save.diffName || 'Totality', hp: 0, users: save.users || null, mastery: false,
+        homeRoom: save.homeRoom, homeDir: save.homeDir, rootpw: save.rootpw
+      };
+    } else if (save.kind === 'random' && save.code) {
+      var dec = NS.share.decode(save.code);
+      if (!dec) throw new Error('badcode');
+      var cfg = {
+        seed: dec.seed, preset: dec.preset, depth: dec.depth, dmgScale: dec.dmgScale, hp: dec.hp,
+        encScale: dec.encScale, lootScale: dec.lootScale, branch: dec.branch, mastery: !!save.mastery,
+        gameMode: dec.gameMode || save.gameMode || 'guru',   // Game Mode rides the code; rebuild the same dungeon
+        theme: (dec.theme != null ? dec.theme : (save.theme || 0)),   // R81: theme rides the code
+        tricks: !!save.tricks,   // R99: trick-monster toggle (a session flag, not in the code)
+        blackMarket: !!save.blackMarket,   // R111: black-market toggle (a session flag, not in the code)
+        monsterAbilities: !!save.monsterAbilities,   // R145: monster-abilities toggle (a session flag, not in the code)
+        doubleFoes: !!(save.mutators && save.mutators.doubleFoes)   // R100: the gen-side mutator
+      };
+      var gen = NS.generator.generate(dec.seed, cfg);
+      NS.vfs.seed(gen.entries);                            // pristine := fresh dungeon
+      current = {
+        random: true, seed: gen.meta.seed, meta: gen.meta, code: NS.share.encode(cfg),
+        diffName: dec.name, hp: dec.hp, users: gen.meta.users || null, mastery: !!save.mastery,
+        gameMode: cfg.gameMode, theme: cfg.theme, tricks: cfg.tricks, blackMarket: cfg.blackMarket, monsterAbilities: cfg.monsterAbilities, preset: dec.preset, startGold: dec.startGold   // R92 econ + R91 stipend + R81 theme + R99 tricks + R111 market + R145 abilities
+      };
+      NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
+    } else if (starterEntries) {
+      NS.vfs.seed(starterEntries);                         // pristine := fresh starter
+      current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+      NS.vfs.setRoot(save.vfs, false);
+    } else {
+      current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+      NS.vfs.setRoot(save.vfs, true);                      // no baseline: saved tree is pristine too
+    }
+
+    // 2) Restore the player + session, in place where a reference may be held.
+    var s = NS.state.session;
+    var env = s.env;
+    for (var k in env) if (Object.prototype.hasOwnProperty.call(env, k)) delete env[k];
+    for (var k2 in save.env) if (Object.prototype.hasOwnProperty.call(save.env, k2)) env[k2] = save.env[k2];
+    // R133 migration: a pre-R133 save has no WABL (the to-hit ability portion that
+    // recomputeAttack swaps against) and no WRANGED. The old code baked the STR mod
+    // into $ATK unconditionally, so set WABL to the STR mod (a no-op delta on the
+    // next recompute) and tag WRANGED from the equipped weapon. New saves carry both.
+    if (env.WABL == null || env.WABL === '') {
+      env.WRANGED = (NS.builtins && NS.builtins.weaponRanged && NS.builtins.weaponRanged(env.WEAPON)) ? '1' : '';
+      env.WABL = String(NS.util.abilityMod(env.STR));
+    }
+    s.cwd = save.cwd || NS.state.ENTRANCE; env.PWD = s.cwd;
+    s.user = save.user || 'adventurer'; s.userStack = save.userStack || [];
+    s.users = save.users || {}; s.aliases = save.aliases || { ll: 'ls -alh' }; s.dirs = save.dirs || [];
+    s.spells = save.spells || {}; s.groups = save.groups || { adventurer: true };
+    s.potions = save.potions || {}; s.bestiary = save.bestiary || {};
+    s.gated = !!save.gated; s.feats = save.feats || {}; s.heightenings = save.heightenings || {}; s.sudoer = !!save.sudoer;
+    s.hints = save.hints || { used: 0, budget: 5, seen: {} }; s.dangerFloor = save.dangerFloor || 0;   // R66 + R55
+    s.assignment = save.assignment || null;                         // R64: the assignment rides the save
+    s.deeds = save.deeds || {};                                     // R73: deeds ride the save
+    s.quests = save.quests || [];                                   // R115: acquired quests ride the save
+    s.enchants = save.enchants || {};                               // R129: gear-drop enchantments ride the save
+    s.slots = save.slots || freshSlots();                           // R109: worn body slots ride the save
+    s.blackMarketBought = save.blackMarketBought || {};             // R111: black-market purchases ride the save
+    s.mutators = save.mutators || {};                               // R100: active mutators ride the save
+    current.cls = save.cls || 'adventurer';                         // R57 + death rules ride too
+    current.abilities = save.abilities || null;                     // R106: chosen ability scores ride the save
+    current.mutators = save.mutators || {};                         // R100: ascension mutators ride the save
+    current.deathMode = save.deathMode || 'classic';
+    current.respawn = !!save.respawn;                               // R89: respawn toggle rides the save
+    current.gameMode = current.gameMode || save.gameMode || 'guru'; // Game Mode rides the save
+    if (current.random && current.code) {                           // hardcore re-roll settings after a load
+      var du = NS.share.decode(current.code);
+      if (du) current.optsUsed = { preset: du.preset, depth: du.depth, dmgScale: du.dmgScale, hp: du.hp, encScale: du.encScale, lootScale: du.lootScale, branch: du.branch, mastery: !!save.mastery, gameMode: du.gameMode || current.gameMode, theme: (du.theme != null ? du.theme : (save.theme || 0)), tricks: !!save.tricks, blackMarket: !!save.blackMarket, monsterAbilities: !!save.monsterAbilities, mutators: save.mutators || {}, cls: current.cls, abilities: current.abilities || null, deathMode: current.deathMode, respawn: !!save.respawn };
+    }
+    s.totality = !!save.totality;                                   // R44: re-arm the cd-seal / TM display
+
+    // 3) Restore the discovered-rooms minimap.
+    discovered = {};
+    (save.discovered && save.discovered.length ? save.discovered : [NS.state.ENTRANCE]).forEach(function (p) { discovered[p] = true; });
+    buildTruePath();                // R115: re-map the descent so loaded scouts still discover/complete
+
+    if (resume) {
+      // R147: the SAME run continues. The timer resumes from the saved seconds
+      // (start is back-dated, so time away never counts) and the stats carry on,
+      // so a resume earns no Save-scummer badge of its own.
+      var rw = resume.w, rr = resume.rec;
+      runStats = { start: nowMs() - rw.secs * 1000, foes: rr.foes, deaths: rr.deaths, tookDamage: rr.hurt, loadedSave: rr.scum };
+      current.fair = rr.fair;                                       // R63: an entered code / assignment stays perk-free
+      if (current.optsUsed) current.optsUsed.fair = rr.fair;
+      s.fetchQuest = rr.fq ? { realm: rr.fq.realm, relic: rr.fq.relic } : null;   // R103 courier contract
+      s.fetchCount = rr.fqn;
+      if (NS.terminal && NS.terminal.setHistory) NS.terminal.setHistory(rr.hist);
+      clearAfflictions();
+      startRespawn();               // R89: the engine follows the RESUMED run's toggle, not the boot dungeon's
+      updateMasteryBadge();
+    } else {
+      statsBegin({ loaded: true }); // R62: a loaded run earns the Save-scummer badge
+    }
+    current.armed = true;           // R147: a restored run is resumable from now on
+
+    // 4) Repaint everything.
+    updateCodeBox();
+    if (NS.hud && NS.hud.resetScale) NS.hud.resetScale();
+    armStats();                     // R62/R70: baseline trackers to the restored env
+    NS.state.emit();
+    if (NS.terminal) {
+      NS.terminal.clear();
+      if (resume) {
+        NS.terminal.sys('\nWelcome back! Your adventure resumes at  ' + NS.util.tildeDisplay(s.cwd) + ' .');
+        NS.terminal.sys('Adventure code:  ' + current.code + '    Time played so far:  ' + elapsedStr());
+      } else {
+        NS.terminal.sys('\nProgress restored. You are at  ' + NS.util.tildeDisplay(s.cwd) + ' .');
+        if (current.code) NS.terminal.sys('Adventure code:  ' + current.code);
+      }
+      NS.terminal.sys('Type  ' + cmd('ls') + '  to look around, or  ' + cmd('quest') + '  for your goal.\n');
+      NS.terminal.refreshPrompt();
+      NS.terminal.focus();
+    }
+    if (NS.hud) NS.hud.render();
+  }
+
+  // ── R147: resume where you left off (an opt-in autosave of the live run) ──
+  // A random dungeon's live run is written after every command (terminal ->
+  // noteCommand) and shortly after any idle state change (a poison tick, resting,
+  // an idle death-reset) to localStorage['bashquest.resume.<ADVENTURE CODE>'].
+  // A record wraps the R15 snapshot (buildSave, restored by applySave) plus what
+  // a quest code leaves out on purpose: the command history, the run timer as
+  // ACCUMULATED SECONDS, the run stats, the fair flag, and a courier contract.
+  // That payload is gzipped; a small plain header carries the labels the boot
+  // offer shows and the timestamp the 5-record cap prunes by. main.js offers
+  // the newest record as Resume / Start fresh, and nothing is restored without
+  // that click. Never saved: the Daily Challenge (a race), Boss Rush, ssh realms,
+  // Totality, the starter and the tutorial (none has a code of its own). A win
+  // deletes the record and stops saving that run; a hardcore death deletes it
+  // (that dungeon is discarded); a classic or merciful death keeps the same run,
+  // so the record is overwritten with the post-death state.
+  var RESUME_PREFIX = 'bashquest.resume.', RESUME_VERSION = 1, RESUME_MAX = 5;
+  var resumeTicket = 0, resumeTimer = null, resumeHalted = false, lastAutosave = Promise.resolve(false);
+  function resumable() {
+    return !resumeHalted && !!(current.random && current.code && !current.daily && !current.realm && !current.bossRush && !current.totality && !current.finished);
+  }
+  function resumeKeys() {
+    var out = [];
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(RESUME_PREFIX) === 0) out.push(k); } } catch (e) {}
+    return out;
+  }
+  function resumeHeaders() {        // newest first; an unreadable header sorts as the oldest
+    return resumeKeys().map(function (k) {
+      var w = null;
+      try { w = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+      return { key: k, w: w, when: (w && typeof w.when === 'number') ? w.when : 0 };
+    }).sort(function (a, b) { return b.when - a.when; });
+  }
+  function dropResumeKey(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function discardResume(code) {
+    resumeTicket++;                 // an in-flight write must not bring it back
+    if (code) dropResumeKey(RESUME_PREFIX + code);
+  }
+  // halt = Clear All Local Data, which reloads the page next: also stop writing
+  // until then, so a pending idle save cannot put a record straight back.
+  function clearResumes(halt) {
+    resumeTicket++;
+    if (halt) { resumeHalted = true; if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; } }
+    resumeKeys().forEach(dropResumeKey);
+  }
+  function pruneResumes() { resumeHeaders().slice(RESUME_MAX).forEach(function (h) { dropResumeKey(h.key); }); }
+  // Quota full (or storage blocked): drop the oldest OTHER record and retry, so a
+  // write either lands or fails silently. Never an error the player sees.
+  function writeResume(key, str) {
+    for (var tries = 0; tries <= RESUME_MAX; tries++) {
+      try { localStorage.setItem(key, str); pruneResumes(); return true; } catch (e) {}
+      var others = resumeHeaders().filter(function (h) { return h.key !== key; });
+      if (!others.length) return false;
+      dropResumeKey(others[others.length - 1].key);
+    }
+    return false;
+  }
+  function floorHere() {            // the floor underfoot; a sub-room reports its parent's
+    var fo = current.meta && current.meta.floorOf, p = NS.state.session.cwd;
+    while (fo && p && p !== '/') { if (fo[p]) return fo[p]; p = p.slice(0, p.lastIndexOf('/')) || '/'; }
+    return 1;
+  }
+  // Everything is captured SYNCHRONOUSLY here; only the gzip is async. The ticket
+  // drops a write that a newer save or a delete has overtaken.
+  function autosave() {
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+    if (!current.armed || !resumable()) return (lastAutosave = Promise.resolve(false));
+    var S = NS.state.session, e = S.env, st = runStats || {}, my = ++resumeTicket, code = current.code, json;
+    var w = { v: RESUME_VERSION, code: code, when: nowMs(), floor: floorHere(),
+      depth: (current.meta && (current.meta.depth || current.meta.floors)) || 0,
+      cls: String(e.CLASS || 'Adventurer').slice(0, 40), lvl: parseInt(e.LVL, 10) || 1, secs: elapsedSecs(), data: '' };
+    try {
+      json = JSON.stringify({ save: buildSave(), hist: (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [],
+        foes: st.foes || 0, deaths: st.deaths || 0, hurt: !!st.tookDamage, scum: !!st.loadedSave, fair: !!current.fair,
+        fq: S.fetchQuest ? { realm: String(S.fetchQuest.realm), relic: String(S.fetchQuest.relic) } : null, fqn: S.fetchCount || 0 });
+    } catch (er) { return (lastAutosave = Promise.resolve(false)); }
+    lastAutosave = NS.util.gzipB64(json).then(function (z) {
+      if (my !== resumeTicket) return false;
+      w.data = z;
+      return writeResume(RESUME_PREFIX + code, JSON.stringify(w));
+    }).catch(function () { return false; });
+    return lastAutosave;
+  }
+  // Called by terminal.onSubmit after EVERY command completes: the player has
+  // acted in this run, so it becomes resumable and its new state is written now.
+  // A fresh, untouched dungeon (the boot one included) is never recorded.
+  function noteCommand() {
+    if (!resumable()) return lastAutosave;
+    current.armed = true;
+    return autosave();
+  }
+  // State that changes while no command is running is saved once it settles.
+  // Changes DURING a command wait for noteCommand, so a script that is half way
+  // through (loot granted but not yet removed) is never captured.
+  function resumeListener() {
+    if (!current.armed || !resumable()) return;
+    if (NS.terminal && NS.terminal.busy && NS.terminal.busy()) return;
+    if (resumeTimer) clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(function () {
+      resumeTimer = null;
+      if (NS.terminal && NS.terminal.busy && NS.terminal.busy()) return;
+      autosave();
+    }, 400);
+  }
+  // A win: the run is over, so its record goes and later commands never re-save it.
+  function finishRun() { current.finished = true; discardResume(current.code); }
+
+  // The ONE gate for a resume record read back from storage. Type-restricted:
+  // the header, the extras, and every field of the R15 snapshot (including the
+  // whole VFS tree) must be exactly the JSON types the writer produces, and an
+  // unknown key, a wrong version, or a wrong type discards the whole record.
+  // It never repairs and never half-accepts. NOTE: SAVE_KEYS mirrors buildSave;
+  // a new snapshot field must be added here too (the r147-vet-fresh test fails
+  // loudly if it is not).
+  var SAVE_KEYS = ['v', 'kind', 'code', 'mastery', 'gameMode', 'theme', 'seed', 'totality', 'homeRoom', 'homeDir', 'rootpw',
+    'diffName', 'cwd', 'env', 'user', 'userStack', 'users', 'aliases', 'dirs', 'spells', 'groups', 'potions', 'bestiary',
+    'gated', 'feats', 'heightenings', 'sudoer', 'hints', 'dangerFloor', 'cls', 'deathMode', 'abilities', 'respawn', 'tricks',
+    'blackMarket', 'monsterAbilities', 'blackMarketBought', 'mutators', 'assignment', 'deeds', 'quests', 'enchants', 'slots',
+    'discovered', 'vfs'];
+  function vetResume(key, w, rec) {
+    var nodeBudget = 60000;
+    function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+    function isStr(x) { return typeof x === 'string'; }
+    function isNum(x) { return typeof x === 'number' && isFinite(x); }
+    function isCount(x) { return isNum(x) && x >= 0 && Math.floor(x) === x; }
+    function isBool(x) { return typeof x === 'boolean'; }
+    function isScalar(x) { return x === null || isStr(x) || isNum(x) || isBool(x); }
+    function only(o, keys) { for (var k in o) if (keys.indexOf(k) < 0) return false; return true; }
+    function mapOf(o, ok) { if (!isObj(o)) return false; for (var k in o) if (!ok(o[k])) return false; return true; }
+    function arrOf(a, ok) { return Array.isArray(a) && a.every(ok); }
+    function flat(o) { return mapOf(o, isScalar); }
+    function strOrNull(x) { return x === null || isStr(x); }
+    function node(n, depth) {
+      if (!isObj(n) || depth > 64 || --nodeBudget < 0) return false;
+      if (!only(n, ['type', 'name', 'children', 'exec', 'content', 'target', 'owner', 'group', 'mode'])) return false;
+      if (!isStr(n.name) || (n.owner != null && !isStr(n.owner)) || (n.group != null && !isStr(n.group)) || (n.mode != null && !isNum(n.mode))) return false;
+      if (n.type === 'dir') {
+        if (!isObj(n.children) || n.content != null || n.target != null || n.exec != null) return false;
+        for (var k in n.children) if (!node(n.children[k], depth + 1)) return false;
+        return true;
+      }
+      if (n.type === 'file') return n.children == null && n.target == null && (n.content == null || isStr(n.content)) && (n.exec == null || isBool(n.exec));
+      if (n.type === 'link') return n.children == null && n.content == null && n.exec == null && isStr(n.target);
+      return false;
+    }
+    // the plain header
+    if (!isObj(w) || !only(w, ['v', 'code', 'when', 'floor', 'depth', 'cls', 'lvl', 'secs', 'data'])) return false;
+    if (w.v !== RESUME_VERSION || !isStr(w.code) || key !== RESUME_PREFIX + w.code || !NS.share.decode(w.code)) return false;
+    if (!isNum(w.when) || w.when <= 0 || !isCount(w.floor) || !isCount(w.depth) || !isStr(w.cls) || w.cls.length > 40 ||
+        !isCount(w.lvl) || !isCount(w.secs) || !isStr(w.data)) return false;
+    // the gzipped extras
+    if (!isObj(rec) || !only(rec, ['save', 'hist', 'foes', 'deaths', 'hurt', 'scum', 'fair', 'fq', 'fqn'])) return false;
+    if (!arrOf(rec.hist, isStr) || !isCount(rec.foes) || !isCount(rec.deaths) || !isBool(rec.hurt) || !isBool(rec.scum) ||
+        !isBool(rec.fair) || !isCount(rec.fqn)) return false;
+    if (rec.fq !== null && !(isObj(rec.fq) && only(rec.fq, ['realm', 'relic']) && isStr(rec.fq.realm) && isStr(rec.fq.relic))) return false;
+    // the R15 snapshot itself: a random dungeon at THIS code, never a Totality save
+    var s = rec.save;
+    if (!isObj(s) || !only(s, SAVE_KEYS)) return false;
+    if (s.v !== SAVE_VERSION || s.kind !== 'random' || s.code !== w.code || s.totality !== false) return false;
+    if (!isStr(s.cwd) || s.cwd.charAt(0) !== '/' || !mapOf(s.env, function (x) { return isStr(x) || isNum(x); })) return false;
+    if (!isObj(s.vfs) || s.vfs.type !== 'dir' || !node(s.vfs, 0)) return false;
+    if (!arrOf(s.discovered, isStr) || !arrOf(s.dirs, isStr) || !arrOf(s.userStack, isStr) || !arrOf(s.quests, isObj)) return false;
+    var flatKeys = ['users', 'aliases', 'spells', 'groups', 'feats', 'heightenings', 'blackMarketBought', 'mutators', 'deeds', 'enchants', 'slots'];
+    for (var i = 0; i < flatKeys.length; i++) if (!flat(s[flatKeys[i]])) return false;
+    if (!mapOf(s.potions, flat) || !mapOf(s.bestiary, flat)) return false;
+    if (!isObj(s.hints) || !only(s.hints, ['used', 'budget', 'seen']) || !isNum(s.hints.used) || !isNum(s.hints.budget) ||
+        (s.hints.seen !== undefined && !flat(s.hints.seen))) return false;   // an old quest code's hints may lack `seen`
+    if (s.abilities !== null && !mapOf(s.abilities, isNum)) return false;
+    if (s.assignment !== null && !(isObj(s.assignment) && isStr(s.assignment.title) && arrOf(s.assignment.req, isStr))) return false;
+    var bools = ['mastery', 'gated', 'sudoer', 'respawn', 'tricks', 'blackMarket', 'monsterAbilities'];
+    for (var b = 0; b < bools.length; b++) if (!isBool(s[bools[b]])) return false;
+    if (!isStr(s.gameMode) || !isStr(s.user) || !isStr(s.cls) || !isStr(s.deathMode)) return false;
+    if (!isNum(s.theme) || !isNum(s.seed) || !isNum(s.dangerFloor)) return false;
+    return strOrNull(s.homeRoom) && strOrNull(s.homeDir) && strOrNull(s.rootpw) && strOrNull(s.diffName);
+  }
+
+  // Boot: the newest record that passes vetResume, decoded and ready to offer.
+  // Every record that fails (corrupt, an old version, a wrong type) is deleted.
+  function findResume() {
+    var list = resumeHeaders();
+    function next(i) {
+      if (current.armed || i >= list.length) return Promise.resolve(null);   // already playing this page's own run
+      var h = list[i];
+      return NS.util.gunzipB64((h.w && typeof h.w.data === 'string') ? h.w.data : '').then(function (json) {
+        var rec = JSON.parse(json);
+        if (!vetResume(h.key, h.w, rec)) throw new Error('invalid');
+        return { key: h.key, w: h.w, rec: rec };
+      }).catch(function () { dropResumeKey(h.key); return next(i + 1); });
+    }
+    return next(0);
+  }
+  // The Resume button. The record was vetted by findResume; should the restore
+  // still fail, the record is dropped and a fresh dungeon replaces the half-load.
+  function resumeRun(c) {
+    var fallback = current.optsUsed;
+    try {
+      applySave(c.rec.save, c);
+    } catch (e) {
+      discardResume(c && c.w && c.w.code);
+      var o = {}; if (fallback) for (var k in fallback) o[k] = fallback[k];
+      newRandom(o);
+      return { ok: false };
+    }
+    autosave();                     // re-stamp it as the newest record
+    return { ok: true };
+  }
+  function resumeInfo() {           // test + UX hook: what this run's record would look like
+    return { resumable: resumable(), armed: !!current.armed, finished: !!current.finished, key: current.code ? RESUME_PREFIX + current.code : null };
   }
 
   // ── R55: under-prepared warning ──────────────────────────────────────────
@@ -2003,6 +2248,11 @@
     characterSheetHtml: characterSheetHtml,   // the full character sheet modal (opened from the HUD stats icon)
     winSummary: winSummary, runCommand: runCommand,
     saveState: saveState, loadState: loadState,
+    // R147: resume where you left off (autosave, the boot offer, and its one validator)
+    noteCommand: noteCommand, autosave: autosave, findResume: findResume, resumeRun: resumeRun,
+    discardResume: discardResume, clearResumes: clearResumes, finishRun: finishRun, vetResume: vetResume,
+    resumeInfo: resumeInfo, RESUME_MAX: RESUME_MAX, fmtSecs: fmtSecs,
+    resumeSettled: function () { return lastAutosave; },   // the newest write, for tests to await
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
     code: function () { return current.code; },
     gate: function () { return current.meta && current.meta.gate; },  // R24/R27: a warden gate, for tests/UX
@@ -2048,4 +2298,5 @@
 
   // R62/R70: one state listener drives damage-tracking + sound triggers.
   if (NS.state && NS.state.onChange) NS.state.onChange(statsListener);
+  if (NS.state && NS.state.onChange) NS.state.onChange(resumeListener);   // R147: idle changes reach the resume record
 })(window.bashquest = window.bashquest || {});

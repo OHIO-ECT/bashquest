@@ -306,6 +306,7 @@
     if (NS.state && NS.state.dedupeInventory) NS.state.dedupeInventory();   // R132: rename stacked duplicates (mace, mace.1, ...)
     if (!awaitingRead) refreshPrompt();
     if (NS.hud) NS.hud.render();
+    if (NS.game && NS.game.noteCommand) NS.game.noteCommand();   // R147: autosave the finished command for Resume
   }
 
   // ── history + Tab ───────────────────────────────────────────────────
@@ -469,6 +470,8 @@
     sendKey: sendKey,                                      // R75: drive the less/more pager (also used by the self-test)
     takeInterrupt: function () { var i = interruptReq; interruptReq = false; return i; },   // R: consume a Ctrl+C (bq-autowait + the self-test)
     getHistory: function () { return history.slice(); },   // R23: for `history` + download
+    setHistory: function (h) { history = (h || []).slice(); histIdx = history.length; pending = ''; },   // R147: a Resume restores it
+    busy: function () { return running || !!awaitingRead || !!awaitingKey; },   // R147: a command (or its read/pager) is in flight
     // record a non-command marker in the history log (e.g. a Spell Mastery flip).
     // It is a `#` comment, so recalling + running it via Up/Down is a safe no-op.
     noteHistory: function (text) { history.push('# ' + String(text)); histIdx = history.length; }
