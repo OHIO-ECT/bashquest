@@ -2922,8 +2922,198 @@
     G.clearResumes();
     check('r147-clear', rKeys().length === 0);
 
+    // ── R148: resume follow-ups (fight rounds, codes with a record, Manage Saves,
+    // the starter and Totality) ───────────────────────────────────────────────
+    function tap(root, sel) { var b = root && root.querySelector(sel); if (b) b.click(); return !!b; }   // a missing button fails a check, never throws
+    function nodeAt(root, path) {
+      var n = root, parts = path.split('/').filter(Boolean);
+      for (var i = 0; i < parts.length; i++) { if (!n || n.type !== 'dir') return null; n = n.children[parts[i]]; }
+      return n || null;
+    }
+    function hpfOf(root, f) { var n = nodeAt(root, f.dir + '/.hp-' + f.file); return n ? n.content : null; }
+    // an ordinary d20 foe in an open room, with enough HP to survive a 1-damage hit
+    function findFoe(BQ) {
+      var hit = null;
+      (function walk(n, path) {
+        if (hit || !n || n.type !== 'dir' || n.mode != null || n.owner) return;
+        Object.keys(n.children).sort().forEach(function (nm) {
+          var c = n.children[nm], m = c.type === 'file' && c.exec && /\nfight\(\) \{\n  ROUNDS=/.test(c.content || '') && /\nMHP=(\d+)\n/.exec(c.content);
+          if (!hit && m && /bq-checkpoint/.test(c.content) && parseInt(m[1], 10) >= 4) hit = { dir: path, file: nm, full: parseInt(m[1], 10) };
+        });
+        Object.keys(n.children).sort().forEach(function (nm) { if (nm.charAt(0) !== '.') walk(n.children[nm], path + '/' + nm); });
+      })(BQ.vfs.getRoot().children.entrance, '/entrance');
+      return hit;
+    }
+    function outOf(doc) {
+      var o = doc.getElementById('bq-output'), t = '';
+      for (var n = o.firstChild; n; n = n.nextSibling) { if (n.id === 'bq-cli') continue; t += (n.textContent || ''); }
+      return t;
+    }
+    async function atSwing(doc) { for (var i = 0; i < 100; i++) { if (/flee: $/.test(outOf(doc))) return true; await delay(20); } return false; }
+    // walk into the foe's room, hardened (HP 999) with a 1-damage weapon that always connects
+    async function rArm(BQ, f) {
+      await BQ.terminal.submit('cd ' + f.dir);
+      BQ.game.clearAfflictions();
+      await BQ.terminal.submit('export HP=999 MAXHP=999 ATK=30 WDICE=1 WSIDES=1 WBONUS=0 DMGBON=0');
+    }
+    // swing round by round until the foe's wound file shows damage (a fumble just misses)
+    async function rWound(BQ, doc, f) {
+      for (var i = 0; i < 12; i++) {
+        await atSwing(doc); await BQ.game.resumeSettled();
+        var v = hpfOf(BQ.vfs.getRoot(), f);
+        if (v !== null && parseInt(v, 10) < f.full) return v;
+        BQ.terminal.submit('');
+        await delay(20);
+      }
+      return null;
+    }
+
+    // the generated fight loops (foe, pit boss, Sudozar) and the starter's statue all checkpoint each round
+    var gen148 = NS.generator.generate(148001, { preset: 'normal', depth: 7 });
+    var genFoe = gen148.entries.filter(function (e) { return e.exec && /\nfight\(\) \{\n  ROUNDS=/.test(e.content || ''); })[0];
+    var genBoss = gen148.entries.filter(function (e) { return e.exec && /\(pit boss\) heaves up/.test(e.content || ''); })[0];
+    var genSudo = NS.generator.totality(148002, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 })
+      .entries.filter(function (e) { return e.exec && /Lord of Permissions\) uncoils/.test(e.content || ''); })[0];
+    var cpRe = /\n  echo -n "\$MHP" > "\$HPF"\n  bq-checkpoint\n  echo\n/;
+    check('r148-fights-checkpoint', !!genFoe && !!genBoss && !!genSudo && cpRe.test(genFoe.content) && cpRe.test(genBoss.content) && cpRe.test(genSudo.content));
+    var spyN = 0, realCp = G.checkpoint;
+    G.checkpoint = function () { spyN++; return realCp(); };
+    NS.builtins.table['bq-checkpoint']({ interactive: true });
+    NS.builtins.table['bq-checkpoint']({ interactive: false });
+    G.checkpoint = realCp;
+    check('r148-checkpoint-scripts-only', spyN === 1);
+
+    // a reload mid-fight keeps both sides' damage (the record is written each round)
+    G.clearResumes();
+    G.newRandom({ seed: 148010, preset: 'normal' }); await delay(5);
+    var cF = G.code(), foe = findFoe(NS);
+    await rArm(NS, foe); await G.resumeSettled();
+    var fightP = T.submit('./' + foe.file);
+    await atSwing(document); await G.resumeSettled();
+    var fr0 = await rRec(cF);
+    check('r148-fight-round1-saved', !!foe && hpfOf(fr0.save.vfs, foe) === String(foe.full) && fr0.save.env.HP === S.session.env.HP &&
+      fr0.hist[fr0.hist.length - 1] === './' + foe.file && T.busy());
+    var midFoe = await rWound(NS, document, foe), midHp = S.session.env.HP, midRec = await rRec(cF), midRaw = localStorage.getItem(RP + cF);
+    check('r148-fight-round-saved', midFoe !== null && hpfOf(midRec.save.vfs, foe) === midFoe && midRec.save.env.HP === midHp);
+    T.submit('run'); await fightP; await G.resumeSettled();
+    localStorage.setItem(RP + cF, midRaw);                    // as if the tab had closed mid-fight
+    G.newRandom({ seed: 148011, preset: 'normal' }); await delay(5);
+    var fRes = await G.resumeByCode(cF);
+    check('r148-fight-resumed', !!fRes.ok && G.code() === cF && S.session.cwd === foe.dir && S.session.env.HP === midHp &&
+      hpfOf(V.getRoot(), foe) === midFoe && !T.busy());
+    var fOut = outText().length, againP = T.submit('./' + foe.file);
+    await atSwing(document);
+    check('r148-fight-foe-kept-wounds', outText().slice(fOut).indexOf('HP ' + midFoe + '/' + foe.full) >= 0);
+    T.submit('run'); await againP;
+
+    // starting a code that already has a record offers it, and nothing saves until the player picks
+    var mEl8 = document.getElementById('bq-modal'), mBody8 = document.getElementById('bq-modal-body');
+    var prefsKey = 'bashquest.newQuestPrefs', prefsOld = localStorage.getItem(prefsKey);
+    async function newQuestCode(code) {
+      tap(document, '#bq-menu [data-act="new-game"]');
+      document.getElementById('bq-ng-code').value = code;
+      tap(document, '#bq-modal-body [data-act="ng-begin"]');
+      for (var i = 0; i < 50 && mEl8.hidden; i++) await delay(10);
+    }
+    var cA = await rMake(148101); await T.submit('export GOLD=4242'); await G.resumeSettled();
+    var whenA = rHead(cA).when;
+    G.newRandom({ seed: 148102, preset: 'normal' }); await delay(5);
+    await newQuestCode(cA);
+    check('r148-code-offer', G.code() === cA && !mEl8.hidden && NS.menu.modalLocked() &&
+      document.getElementById('bq-modal-title-text').textContent === 'Resume Your Adventure?' &&
+      mBody8.textContent.indexOf('already has unfinished progress') >= 0 && G.resumeInfo().pending && !G.resumeInfo().resumable);
+    await T.submit('ls'); await G.resumeSettled();
+    check('r148-code-offer-holds', rHead(cA).when === whenA);   // the fresh copy behind the offer did not overwrite the record
+    tap(mBody8, '[data-act="resume-go"]'); await delay(20); await G.resumeSettled();
+    check('r148-code-offer-resume', mEl8.hidden && G.code() === cA && S.session.env.GOLD === '4242' && !G.resumeInfo().pending);
+    G.newRandom({ seed: 148102, preset: 'normal' }); await delay(5);
+    await newQuestCode(cA);
+    tap(mBody8, '[data-act="resume-fresh"]');
+    check('r148-code-offer-fresh', mEl8.hidden && rKeys().indexOf(RP + cA) < 0 && G.code() === cA && S.session.env.GOLD !== '4242' &&
+      !G.resumeInfo().pending && G.resumeInfo().resumable);
+    await T.submit('ls'); await G.resumeSettled();
+    check('r148-code-fresh-saves', (await rRec(cA)).save.env.GOLD !== '4242');
+    // a re-pasted assignment code finds its record, assignment and all
+    var asg8 = await NS.menu.buildAssignment({ seed: 148201, preset: 'normal', title: 'R148 check', req: ['ls'] });
+    G.startAssignment(await NS.menu.parseAssignment(asg8)); var cG = G.code();
+    await T.submit('ls'); await T.submit('export GOLD=777'); await G.resumeSettled();
+    G.newRandom({ seed: 148202, preset: 'normal' }); await delay(5);
+    tap(document, '#bq-menu [data-act="assignment"]');
+    document.getElementById('bq-asg-code').value = asg8;
+    tap(document, '#bq-modal-body [data-act="asg-start"]');
+    for (var aw = 0; aw < 50 && !(G.code() === cG && !mEl8.hidden); aw++) await delay(10);
+    check('r148-assignment-offer', G.code() === cG && !mEl8.hidden && G.resumeInfo().pending);
+    tap(mBody8, '[data-act="resume-go"]'); await delay(20); await G.resumeSettled();
+    check('r148-assignment-resume', S.session.env.GOLD === '777' && !!S.session.assignment && S.session.assignment.title === 'R148 check');
+    if (prefsOld === null) localStorage.removeItem(prefsKey); else localStorage.setItem(prefsKey, prefsOld);
+
+    // the Bashcrawl starter saves under STARTER, and Play Bashcrawl Quest offers it
+    G.startStarter(); await delay(20);
+    var statue8 = nodeAt(V.getRoot(), '/entrance/cellar/armoury/chamber/statue');
+    check('r148-statue-checkpoint', !!statue8 && /echo -n "\$MHP" > "\$HPF"[^\n]*\n  bq-checkpoint\n/.test(statue8.content));
+    check('r148-starter-fresh-not-saved', rKeys().indexOf(RP + 'STARTER') < 0 && G.resumeInfo().resumable && G.resumeInfo().key === RP + 'STARTER');
+    await T.submit('cd cellar'); await G.resumeSettled();
+    var hSt = rHead('STARTER'), rSt = await rRec('STARTER');
+    check('r148-starter-saved', !!hSt && hSt.code === 'STARTER' && rSt.save.kind === 'starter' && G.vetResume(RP + 'STARTER', hSt, rSt) === true);
+    G.newRandom({ seed: 148301, preset: 'normal' }); await delay(5);
+    tap(document, '#bq-menu [data-act="original-quest"]');
+    for (var sw = 0; sw < 50 && mEl8.hidden; sw++) await delay(10);
+    check('r148-starter-offer', !mEl8.hidden && mBody8.textContent.indexOf('Bashcrawl Quest') >= 0 && mBody8.textContent.indexOf('Adventure Code') < 0);
+    tap(mBody8, '[data-act="resume-go"]'); await delay(20); await G.resumeSettled();
+    check('r148-starter-resume', mEl8.hidden && !G.isRandom() && S.session.cwd === '/entrance/cellar' && G.resumeInfo().key === RP + 'STARTER');
+
+    // Totality saves under TM-<seed>; a resume rebuilds the world it started in
+    G.enterTotality();
+    var tmSeed = G.seed() >>> 0, tmKey = 'TM-' + tmSeed.toString(36).toUpperCase(), tmHome = G.homeRoom(), tm0 = G.tmInfo();
+    check('r148-tm-fresh-not-saved', rKeys().indexOf(RP + tmKey) < 0 && G.resumeInfo().key === RP + tmKey);
+    await T.submit('touch tm-marker'); await T.submit('export GOLD=31337'); await G.resumeSettled();
+    var hTm = rHead(tmKey), rTm = await rRec(tmKey);
+    check('r148-tm-saved', !!hTm && hTm.code === tmKey && rTm.save.totality === true && rTm.tms === tm0.sudoRoom &&
+      G.vetResume(RP + tmKey, hTm, rTm) === true);
+    var badTm = JSON.parse(JSON.stringify(rTm)); badTm.save.seed = (tmSeed + 1) >>> 0;
+    var badRnd = JSON.parse(JSON.stringify(midRec)); badRnd.tms = '/opt/x';
+    check('r148-tm-vet', G.vetResume(RP + tmKey, hTm, badTm) === false && G.vetResume(RP + cF, JSON.parse(midRaw), badRnd) === false &&
+      G.vetResume(RP + cF, JSON.parse(midRaw), midRec) === true);
+    G.newRandom({ seed: 148401, preset: 'normal' }); await delay(5);
+    var tmRes = await G.resumeByCode(tmKey);
+    var tmPristine = V.snapshot().pristine;
+    check('r148-tm-resume', !!tmRes.ok && G.isTotality() && S.session.totality && S.session.cwd === tmHome && V.exists(tmHome + '/tm-marker', {}) &&
+      S.session.env.GOLD === '31337' && G.tmInfo().sudoRoom === tm0.sudoRoom && G.rootpw() === tm0.rootpw);
+    check('r148-tm-pristine-is-world', !!tmPristine && !nodeAt(tmPristine, tmHome + '/tm-marker') && !!nodeAt(tmPristine, tm0.sudoRoom + '/sudo'));
+    G.reset('R148 test death'); await delay(20);
+    check('r148-tm-death-restarts-world', G.isTotality() && S.session.cwd === tmHome && !V.exists(tmHome + '/tm-marker', {}) &&
+      G.tmInfo().sudoRoom !== tm0.sudoRoom && V.exists(G.tmInfo().sudoRoom + '/sudo', {}));
+    await T.submit('ls'); await G.resumeSettled();
+
+    // Manage Saves lists every record; the run being played has no Resume button
+    tap(document, '#bq-menu [data-act="manage-saves"]');
+    var listRows = mBody8.querySelectorAll('.bq-resume-list tbody tr');
+    var tmBtn = mBody8.querySelector('[data-act="resume-saved"][data-code="' + tmKey + '"]');
+    check('r148-manage-lists', listRows.length === G.listResumes().length && listRows.length >= 4 && !tmBtn &&
+      mBody8.textContent.indexOf('Playing now') >= 0 && mBody8.textContent.indexOf('Totality Mode') >= 0 && /Floor \d+ of \d+/.test(mBody8.textContent) &&
+      !!mBody8.querySelector('[data-act="resume-saved"][data-code="STARTER"]') && !!mBody8.querySelector('[data-act="resume-saved"][data-code="' + cA + '"]'));
+    tap(mBody8, '[data-act="resume-saved"][data-code="STARTER"]');
+    for (var mw = 0; mw < 50 && G.isTotality(); mw++) await delay(10);
+    await G.resumeSettled();
+    check('r148-manage-resume', mEl8.hidden && !G.isTotality() && G.resumeInfo().key === RP + 'STARTER' && S.session.cwd === '/entrance/cellar' &&
+      rKeys().indexOf(RP + tmKey) >= 0);
+    tap(document, '#bq-menu [data-act="manage-saves"]');
+    tap(mBody8, '[data-act="resume-del"][data-code="' + tmKey + '"]');
+    check('r148-manage-delete', rKeys().indexOf(RP + tmKey) < 0 && !mEl8.hidden &&
+      mBody8.textContent.indexOf('Deleted the saved progress for Totality Mode.') >= 0);
+    NS.menu.closeModal();
+    // tickets are per record: deleting one record never drops another run's write
+    var pTk = G.autosave(); G.discardResume(cA);
+    check('r148-ticket-per-record', (await pTk) === true && rKeys().indexOf(RP + 'STARTER') >= 0 && rKeys().indexOf(RP + cA) < 0);
+    // a restored run is home: resuming from inside an ssh realm leaves the realm stack
+    await rMake(148501); G.enterRealm('greenwood.realm');
+    var inRealm = G.realmDepth() === 1;
+    await G.resumeByCode('STARTER');
+    check('r148-resume-leaves-realm', inRealm && G.realmDepth() === 0 && !G.inRealm() && G.resumeInfo().key === RP + 'STARTER');
+    G.clearResumes();
+
     // ── R147 reload: drive the REAL app in an iframe across true page reloads ──
-    G.startStarter(); await delay(20);                // this page stops recording (the starter has no code)
+    G.startBossRush(); await delay(20);               // this page stops recording (Boss Rush never saves)
     G.clearResumes();
     var fr = document.createElement('iframe');
     fr.style.cssText = 'position:absolute;left:-3000px;top:0;width:1100px;height:760px;border:0';
@@ -2957,7 +3147,7 @@
     check('r147-reload-timer', /^1\d:\d\d$/.test(FW.bashquest.game.winSummary().time));
     FW = await frLoad(function () { FW.location.reload(); });
     check('r147-reload-offer-again', !fModal().hidden);
-    fDoc().querySelector('#bq-modal-body [data-act="resume-fresh"]').click();
+    tap(fDoc(), '#bq-modal-body [data-act="resume-fresh"]');
     var fS = FW.bashquest.state.session;
     check('r147-reload-fresh', fModal().hidden && rKeys().length === 0 && FW.bashquest.game.code() !== fCode && fS.cwd === '/entrance' &&
       fS.env.I === 'dagger,leather' && FW.bashquest.terminal.getHistory().length === 0);
@@ -2972,6 +3162,30 @@
     localStorage.setItem(RP + 'ZZZZ-ZZZZ-ZZZZ', '{"v":1,"code":"ZZZZ-ZZZZ-ZZZZ","when":1,"data":"gAAAA"}');
     FW = await frLoad(function () { FW.location.reload(); });
     check('r147-reload-corrupt-ignored', fModal().hidden && rKeys().length === 0);
+    // R148: a TRUE reload in the middle of a fight round, then Resume: both sides keep their damage
+    FW.bashquest.game.newRandom({ seed: 148777, preset: 'normal' });
+    var rfCode = FW.bashquest.game.code(), rfFoe = findFoe(FW.bashquest);
+    await rArm(FW.bashquest, rfFoe);
+    FW.bashquest.terminal.submit('./' + rfFoe.file);          // left mid-fight: the reload ends this page
+    var rfMid = await rWound(FW.bashquest, fDoc(), rfFoe), rfHp = FW.bashquest.state.session.env.HP;
+    check('r148-reload-fight-mid', rfMid !== null && rKeys().join() === RP + rfCode);
+    FW = await frLoad(function () { FW.location.reload(); });
+    check('r148-reload-fight-offer', !fModal().hidden && fDoc().getElementById('bq-modal-body').textContent.indexOf(rfCode) >= 0);
+    tap(fDoc(), '#bq-modal-body [data-act="resume-go"]');
+    await delay(30); await FW.bashquest.game.resumeSettled();
+    var rfS = FW.bashquest.state.session;
+    check('r148-reload-fight-resume', fModal().hidden && FW.bashquest.game.code() === rfCode && rfS.cwd === rfFoe.dir && rfS.env.HP === rfHp &&
+      hpfOf(FW.bashquest.vfs.getRoot(), rfFoe) === rfMid && !FW.bashquest.terminal.busy());
+    // R148: the Bashcrawl starter survives a true reload too (Resume waits for its files)
+    FW.bashquest.game.startStarter(); await delay(20);
+    await FW.bashquest.terminal.submit('cd chapel'); await FW.bashquest.game.resumeSettled();
+    FW = await frLoad(function () { FW.location.reload(); });
+    var rsBody = fDoc().getElementById('bq-modal-body');
+    check('r148-reload-starter-offer', !fModal().hidden && rsBody.textContent.indexOf('Bashcrawl Quest') >= 0);
+    tap(rsBody, '[data-act="resume-go"]');
+    for (var rsw = 0; rsw < 100 && FW.bashquest.game.isRandom(); rsw++) await delay(20);
+    check('r148-reload-starter-resume', fModal().hidden && !FW.bashquest.game.isRandom() && FW.bashquest.state.session.cwd === '/entrance/chapel');
+    FW.bashquest.game.clearResumes();
     FW.bashquest.game.newRandom({ seed: 147778, preset: 'normal' });
     await FW.bashquest.terminal.submit('ls'); await FW.bashquest.game.resumeSettled();
     check('r147-reload-before-clear', rKeys().length === 1);

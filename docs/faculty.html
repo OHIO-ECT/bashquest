@@ -47,7 +47,7 @@
 <p>For absolute beginners, the menu's <strong>Tutorial</strong> is a one-minute guided start (<code>ls</code> &rarr; <code>cat</code> &rarr; <code>cd</code> &rarr; <code>cat</code>, each step checked); a one-time pointer at boot steers new players to it.</p>
 
 <h2 id="deploy">Where it runs</h2>
-<p>Bashquest is a single web app with no build step and no server-side state. It is deployed at <a href="https://www.its.ohio.edu/tools/bashquest" target="_blank" rel="noopener noreferrer">its.ohio.edu/tools/bashquest</a> and also runs from a local copy. A page reload rolls a fresh dungeon, but students are not stuck losing work: <strong>Save/Load Quest</strong> packs a whole run into a code or CSV, and <strong>Manage Saves</strong> keeps named slots in the browser. Preferences (theme, high visibility, colorblind mode, sound) and Trophies also persist; <em>Clear All Local Data</em> wipes everything.</p>
+<p>Bashquest is a single web app with no build step and no server-side state. It is deployed at <a href="https://www.its.ohio.edu/tools/bashquest" target="_blank" rel="noopener noreferrer">its.ohio.edu/tools/bashquest</a> and also runs from a local copy. A page reload rolls a fresh dungeon, but students are not stuck losing work: <strong>Save/Load Quest</strong> packs a whole run into a code or CSV, and <strong>Manage Saves</strong> keeps named slots in the browser and lists the autosaved unfinished adventures. Preferences (theme, high visibility, colorblind mode, sound) and Trophies also persist; <em>Clear All Local Data</em> wipes everything.</p>
 
 <h2 id="newquest">New Quest: game mode, difficulty, class, death rules</h2>
 <p>The menu's <strong>New Quest</strong> opens a setup screen. Pick a <strong>Game Mode</strong> and a difficulty, then <em>Begin the Delve</em>.</p>
@@ -113,7 +113,7 @@
   <li><strong>Tutorial</strong> - the one-minute guided start.</li>
   <li><strong>Daily Challenge</strong> - the dungeon-of-the-day.</li>
   <li><strong>Play Bashcrawl Quest</strong> - a hand-authored starter dungeon with a fixed, guided set of puzzles (a gentle, repeatable tour rather than a random delve).</li>
-  <li><strong>Save/Load Quest</strong> - Save Quest (code + CSV), Load Quest, and Manage Saves (named browser slots).</li>
+  <li><strong>Save/Load Quest</strong> - Save Quest (code + CSV), Load Quest, and Manage Saves (named browser slots, plus the autosaved Unfinished Adventures).</li>
   <li><strong>CLI</strong> - Show Status, Show Quest, Download History (each row shows its underlying command).</li>
   <li><strong>Bestiary</strong> - every foe met this delve (appears once one has been).</li>
   <li><strong>Settings</strong> - Dark Mode (Auto / Dark / Light), High Visibility, Colorblind Mode, Sound Effects, Status Panel on/off, Spell Mastery, and Clear All Local Data.</li>
@@ -152,7 +152,9 @@
 <h2 id="notes">Notes and limits</h2>
 <ul>
   <li>The shell is a faithful subset, not a full bash: flags are supported to the extent the dungeon and a curious student use them. Arrays are intentionally out of scope; background jobs exist in a simple, teachable form (<code>cmd &amp;</code>, <code>jobs</code>, <code>wait</code>).</li>
-  <li>Game state is in memory and a reload boots a fresh dungeon, but the live run of an ordinary dungeon is also autosaved in the browser after every command (the five most recent adventures, each keyed by its Adventure Code). On the next visit the student sees a Resume / Start fresh choice, and nothing is restored without it. A resumed run keeps its command history and time played, so Download History and assignment grading carry on where they left off. The Daily Challenge and Boss Rush are never autosaved, so those races always start even. A win or a Hardcore death clears the autosave; a Classic or Merciful death overwrites it, so a reload cannot undo a death. Clear All Local Data removes the autosaves too.</li>
+  <li>Game state is in memory and a reload boots a fresh dungeon, but the live run is also autosaved in the browser after every command (the five most recent adventures: ordinary dungeons keyed by their Adventure Code, plus the Bashcrawl Quest and Totality Mode). On the next visit the student sees a Resume / Start fresh choice for the newest one, and nothing is restored without it. A resumed run keeps its command history and time played, so Download History and assignment grading carry on where they left off. The Daily Challenge and Boss Rush are never autosaved, so those races always start even. A win or a Hardcore death clears the autosave; a Classic or Merciful death overwrites it, so a reload cannot undo a death. Clear All Local Data removes the autosaves too.</li>
+  <li>Starting an adventure that already has an autosave asks Resume / Start fresh before anything is saved: an Adventure Code typed into New Quest, an assignment code pasted again, or Play Bashcrawl Quest. A student who re-pastes the assignment code cannot overwrite their own progress by accident. Every autosaved adventure is also listed in Manage Saves (Unfinished Adventures) with Resume and Delete.</li>
+  <li>Fights autosave at the top of every round, so a reload mid-fight keeps both sides' damage. It plays like fleeing, except that it skips the free parting blow a real flee costs.</li>
   <li>Deliberate saves are unchanged: Save Quest / Manage Saves for runs, Trophies for wins, Adventure Codes for mazes.</li>
   <li>The terminal keeps the Ubuntu GNOME-Terminal look regardless of the app's light or dark theme, so the shell always reads like a real one.</li>
 </ul>

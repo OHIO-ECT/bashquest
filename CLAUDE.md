@@ -603,7 +603,8 @@ menu main`.
   derives a PER-CREATURE wound file `HPF=".hp-$(basename $0)"` (so two foes in
   one room never collide - though `populate` currently plants at most one
   monster per directory, the vault's foe being a level down), writes its current
-  HP there on flee (`echo -n` so there is no trailing newline), reads it back at
+  HP there on flee (`echo -n` so there is no trailing newline) and, since R148,
+  at the top of every round too (for the mid-fight resume save), reads it back at
   the top of the next run (`if [ -f "$HPF" ]; then MHP=$(cat "$HPF")`), and
   `rm -f "$HPF"` on victory. So re-engaging resumes the same battered foe, not a
   fresh one. Death/`$SHELL`/reset wipes it for free (reseed restores the pristine
@@ -755,9 +756,11 @@ menu main`.
     `Manage Saves` opens the panel (`menu.manageSavesHtml`; the click delegate
     now passes the clicked element so rows can carry `data-slot`). Cleared by
     Clear All Local Data (`game.clearSlots`). The R147 resume records are a
-    SEPARATE store (`bashquest.resume.*`), never listed in Manage Saves; a
-    loaded slot simply becomes the resume record for that run. Clear All Local
-    Data clears both.
+    SEPARATE store (`bashquest.resume.*`); since R148 the panel also lists them
+    under an **Unfinished Adventures** heading (`game.listResumes`, Resume /
+    Delete per record, "Playing now" for the run being played). Until R148 they
+    were never listed here. A loaded slot simply becomes the resume record for
+    that run. Clear All Local Data clears both.
   - **R57 classes (`game.CLASSES`/`applyClass`):** Adventurer (default) /
     Warrior (+5 HP, +1 ATK, mace 2d4+1) / Rogue (+1 AC, +25 gold, +3 hints,
     knows find) / Scribe (knows grep/sed/tree/wc; in mastery also the pipe
@@ -1008,12 +1011,19 @@ menu main`.
       `state.onChange` listener (`resumeListener`) also saves 400ms after an IDLE
       change (a poison or trap tick, resting, an idle death-reset) but skips while
       `terminal.busy()`, so a half-run script (loot granted, file not yet `rm`'d)
-      is never captured. So a reload mid-fight resumes from just before that
-      command. `enterRealm` saves HOME just before an ssh trip (realms never save).
-    - **The record** (`localStorage['bashquest.resume.<CODE>']`): a plain header
+      is never captured. The one exception is a fight round (R148): every fight
+      loop writes the foe's HP to its R45 wound file and runs the hidden
+      `bq-checkpoint` builtin (`game.checkpoint`, scripts only) at the top of each
+      round, a clean point, so a reload mid-fight keeps both sides' damage. (Through
+      R147 a reload mid-fight resumed from just before that command.) `enterRealm`
+      saves HOME just before an ssh trip (realms never save).
+    - **The record** (`localStorage['bashquest.resume.<KEY>']`, KEY = `runKey()`:
+      the adventure code, `STARTER`, or `TM-<seed in base36>` since R148; neither
+      name can parse as a code): a plain header
       `{v:1, code, when, floor, depth, cls, lvl, secs, data}` (the offer's labels
-      plus the prune timestamp) whose `data` is `util.gzipB64` of `{save:
-      buildSave(), hist, foes, deaths, hurt, scum, fair, fq, fqn}`. That is the
+      plus the prune timestamp; `code` holds the KEY) whose `data` is `util.gzipB64` of `{save:
+      buildSave(), hist, foes, deaths, hurt, scum, fair, fq, fqn}` (plus `tms`, the
+      sudo charm's current room, on a Totality record only). That is the
       R15 snapshot plus what a quest code leaves out on purpose: the terminal
       history (`terminal.setHistory` puts it back), the run timer as ACCUMULATED
       SECONDS (`runStats.start` is back-dated on resume, so time away never
@@ -1025,12 +1035,15 @@ menu main`.
     - **Cap 5** (`RESUME_MAX`), pruned by `when` after each write (an unreadable
       header sorts oldest). A quota error drops the oldest OTHER record and
       retries, then gives up silently; every storage touch is try/catch, so full
-      or blocked storage just means no resume. A write ticket (`resumeTicket`)
-      drops a gzip that a newer save or a delete overtook.
+      or blocked storage just means no resume. A write ticket per record
+      (`resumeTicket[key]`, plus `resumeEpoch` that Clear bumps) drops a gzip that a
+      newer save of THAT record or its delete overtook; until R148 one global ticket
+      let a delete of one record drop another run's write.
     - **Never resumable** (`resumable()`): the Daily Challenge (`current.daily`, a
       race; this matches Save/Load, where a loaded daily stops counting as one),
-      Boss Rush, ssh realms, Totality, the starter and the tutorial (none has a
-      code of its own), and a won run.
+      Boss Rush, ssh realms, the tutorial, a won run, and a run whose offer is
+      still open (`current.offerPending`, R148). Through R147 Totality and the
+      starter were excluded too (no code of their own); R148 keys them.
     - **Endings:** `menu.showWin` calls `finishRun()`, which deletes the record and
       sets `current.finished` so later commands never re-save it. A HARDCORE death
       deletes it (`reset` discards that dungeon). A classic or merciful death keeps
@@ -1048,9 +1061,10 @@ menu main`.
       since the run's stats simply carry on. `showModal`/`closeModal` always clear
       the lock, so no other window inherits it.
     - **`vetResume(key, w, rec)` is the ONE validator** and is strictly
-      type-restricted: an unknown key, a wrong type, a version mismatch, a
-      non-`random` or Totality snapshot, or a code that does not match its key
-      discards the whole record; it walks the entire VFS tree too. **Gotcha:** its
+      type-restricted: an unknown key, a wrong type, a version mismatch, or a
+      snapshot that is not the run its key names (a random dungeon at that code,
+      the starter, or the Totality run with that seed, R148) discards the whole
+      record; it walks the entire VFS tree too. **Gotcha:** its
       `SAVE_KEYS` list mirrors `buildSave`. Add any new snapshot field there too,
       or every new record is silently discarded (`r147-vet-fresh` fails loudly).
       Bump `RESUME_VERSION` if the record shape changes.
@@ -1058,6 +1072,35 @@ menu main`.
       (`session.funcs`), active afflictions, an awake stalker, and the faked
       services/process tables. Clear All Local Data calls `clearResumes(true)`,
       which also halts writes until its reload.
+    - **R148 (the four R147 owner questions, answered 2026-10-05; user: "fix the
+      BashQuest resume decision questions too", every recommended option):**
+      - **Locked offer kept** ("Keep it locked").
+      - **A started code offers its record** ("Both", part 1). New Quest with an
+        Adventure Code, a pasted assignment code and Play Bashcrawl Quest call
+        `menu.offerSavedRun()` -> `game.checkSavedRun()`, which sets
+        `current.offerPending` until Resume or Start fresh, so the fresh copy behind
+        the offer cannot overwrite the record (before R148 a re-pasted assignment
+        code silently did, on the first command). The offer reads "This adventure
+        already has unfinished progress" then.
+      - **Manage Saves lists every record** ("Both", part 2; see R69 above).
+        `game.resumeByCode` saves the run being left first, then resumes.
+      - **Fights save each round** ("Save each round"): `d20Body`, the pit boss,
+        Sudozar and the starter's `statue` run `echo -n "$MHP" > "$HPF"` then
+        `bq-checkpoint` at the top of `fight()`. A reload mid-fight plays like
+        fleeing, without the parting blow (said so in the faculty guide). Runs in
+        progress when this shipped keep their old fight scripts in the saved tree.
+      - **Starter and Totality resumable** ("Both"). A resumed Totality run
+        REBUILDS its world: `generator.totality(seed, TM_GEN_OPTS)` is a pure
+        function of the seed (the same options `enterTotality` uses), so
+        `applySave` seeds that as pristine, overlays the saved tree, and restores
+        `tmSudoHome` (R141's anchor) plus the charm's current room from `tms`. A
+        death therefore restarts the Totality world, not the save. If the rebuild
+        does not match the save (`rootpw`/`homeRoom` differ after a generator
+        change) it falls back to the Load rule. Load Quest of a Totality code keeps
+        its older rule (the saved tree becomes the restart point). A starter
+        Resume waits for the boot fetch (`starterSettled`).
+      - **Also fixed:** `applySave` clears `session.realmStack`, so `exit` after a
+        Resume, Load or slot load can never drop you back into a realm you left.
   - **R44 Totality Mode (`game.enterTotality`, `isTotality`, `rootpw`,
     `homeRoom`):** a new-game-plus reached from the **Enter Totality Mode** button
     on any win window. It seeds `generator.totality(seed)` (a full Ubuntu `/` that
@@ -1363,9 +1406,11 @@ menu main`.
    hi-vis + a11y, trophies, save slots, scoreboard, daily bests, tutorial-seen,
    hud width, and New Quest prefs) plus, since **R147** (owner-approved
    2026-10-05), up to five opt-in **resume records** of the live run
-   (`bashquest.resume.<CODE>`, see the R147 note under the R15 Save/Load
-   entry). A record is only ever OFFERED at boot, in a locked Resume / Start
-   fresh window over that fresh dungeon, and never restored silently. That
+   (`bashquest.resume.<KEY>`, see the R147 note under the R15 Save/Load
+   entry). A record is only ever OFFERED, in a locked Resume / Start fresh
+   window (at boot over that fresh dungeon, or when its code is started again,
+   R148), or resumed by an explicit Resume click in Manage Saves (R148), and
+   never restored silently. That
    keeps the ECT "Firefox reload resets" rule: the app comes up at its
    defaults, and only an explicit click brings a run back. Never add a path
    that restores a run without that click.
@@ -1716,9 +1761,13 @@ off-screen, same-origin iframe and drive TRUE page reloads
 iframe shares localStorage with the suite, so `selftest.js` purges
 `bashquest.resume.*` at parse time (before boot, so a leftover record from real
 play cannot pop the locked offer over the suite) and switches the suite page to
-the starter (no code, so no records) before the iframe part. The iframe's Clear
+Boss Rush (never saved; it was the starter until R148 made the starter
+resumable) before the iframe part. The iframe's Clear
 All Local Data click clears the WHOLE origin's bashquest keys, which is why it
-runs last. The suite now takes about 21s of real time.
+runs last. The suite now takes about 35s of real time (R148's checks, incl. two
+more true reloads, added about 14s). The `r148-*` checks click through a `tap()`
+helper so a missing button fails a check instead of throwing (a throw leaves no
+result line at all).
 
 **Gotcha:** still serve from the **parent** `w:\tools` (not the repo root) so
 `../iz.css` and `dungeon/` resolve like production. Serving the repo root makes

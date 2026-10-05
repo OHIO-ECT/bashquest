@@ -713,6 +713,11 @@ html.hr-hivis .bq-modal-actions button.bq-ng-cancel { background: var(--bq-surfa
 .bq-slot-note { font-size: 0.82rem; color: var(--bq-ink-muted); }
 .bq-slot-adv { font-family: ui-monospace, monospace; font-size: 0.8em; }
 .bq-slot-del { color: #a83224; }
+.bq-saves-sub { margin: 16px 0 2px; font-size: 0.95em; }               /* R148: Manage Saves' Unfinished Adventures */
+.bq-resume-now { font-size: 0.82rem; color: var(--bq-ink-muted); font-style: italic; white-space: nowrap; }
+.bq-resume-sub { display: block; font-size: 0.8em; color: var(--bq-ink-muted); }
+.bq-resume-list { font-size: 0.9em; }
+.bq-resume-list th, .bq-resume-list td { white-space: nowrap; }
 .bq-asg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 10px; margin: 8px 0; }
 .bq-asg-cmd { font-family: ui-monospace, monospace; font-size: 0.85em; white-space: nowrap; }
 .bq-asg-sub { margin: 12px 0 2px; font-size: 0.95em; }                 /* R73/R80 assignment sub-sections */

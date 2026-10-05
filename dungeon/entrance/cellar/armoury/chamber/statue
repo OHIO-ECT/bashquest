@@ -35,6 +35,8 @@ fight() {
     echo -n "$MHP" > "$HPF"
     return
   fi
+  echo -n "$MHP" > "$HPF"   # R148: both sides' damage on record, so a reload mid-fight plays like fleeing
+  bq-checkpoint
   echo
   echo -e "\e[2mYou \e[0m\e[1;32mHP $HP/$MAXHP\e[0m\e[2m  AC $AC  Atk +$BON\e[0m     -     \e[2mStone Sentinel \e[0m\e[1;31mHP $MHP/18\e[0m\e[2m  AC 12  Atk +3\e[0m"
   if [ "$AUTO" = "1" ]; then

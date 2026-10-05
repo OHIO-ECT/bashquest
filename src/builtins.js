@@ -947,6 +947,15 @@
   // interrupt - the combat bash does `bq-autowait || AUTO=0` to drop back to round-by-
   // round) or 0 (keep auto-attacking). The single blocking-read model cannot poll a
   // key mid-`read`, so auto skips the read and this builtin checks the flag instead.
+  // R148 hidden hook: a fight loop runs this at the top of every round, right after
+  // writing the foe's HP to its wound file, so the resume record keeps both sides'
+  // damage (a reload mid-fight then plays like fleeing). Scripts only; a typed
+  // `bq-checkpoint` does nothing.
+  function checkpointB(ctx) {
+    if (ctx.interactive || !NS.game || !NS.game.checkpoint) return 0;
+    NS.game.checkpoint();
+    return 0;
+  }
   function autowaitB() {
     return new Promise(function (resolve) {
       setTimeout(function () {
@@ -1390,7 +1399,8 @@
     'bq-join': joinB, 'bq-unlock': unlockB, 'bq-gear': gearB, 'bq-sell': sellB, 'bq-sellmenu': sellmenuB, 'bq-take': takeB, 'bq-enchant': enchantB, 'bq-autowait': autowaitB, 'bq-seen': seenB, 'bq-bossprep': bossprepB, 'bq-stalk': stalkerB, 'bq-cheat': cheatB,
     'bq-afflict': afflictB, 'bq-scroll': scrollB,
     'bq-deed': deedB,   // R73: record an assignment deed (puzzle/forge/relay/...)
-    'bq-slot': slotB    // R109: place/clear an item in a worn body slot (R110 magic items use this)
+    'bq-slot': slotB,   // R109: place/clear an item in a worn body slot (R110 magic items use this)
+    'bq-checkpoint': checkpointB   // R148: save the run at the top of each fight round
   };
 
   NS.builtins = { table: table, evalCond: evalCond, cEscapes: cEscapes, shopRow: shopRow,

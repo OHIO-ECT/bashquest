@@ -968,7 +968,7 @@
       dec.abilities = abilities;    // R106: ability scores ride the session, not the code
       // dec.gameMode came FROM the code (it fully specifies the dungeon) - keep it.
       closeModal();
-      if (NS.game) NS.game.newRandom(dec);
+      if (NS.game) { NS.game.newRandom(dec); offerSavedRun(); }   // R148: this code may have a resume record
       return;
     }
     var sel = document.querySelector('input[name="bq-ng-diff"]:checked');
@@ -1059,6 +1059,19 @@
         '<td><button data-act="slot-load" data-slot="' + esc(s.name) + '">Load</button> ' +
         '<button class="bq-slot-del" data-act="slot-del" data-slot="' + esc(s.name) + '">Delete</button></td></tr>';
     }).join('');
+    // R148: the R147 resume records, so an older unfinished adventure can be reached
+    var runs = (NS.game && NS.game.listResumes) ? NS.game.listResumes() : [];
+    var runRows = runs.map(function (r) {
+      var adv = NS.share.decode(r.code)
+        ? '<span class="bq-slot-adv">' + esc(r.code) + '</span><span class="bq-resume-sub">Floor ' + r.floor + (r.depth ? ' of ' + r.depth : '') + '</span>'
+        : esc(r.title);
+      var acts = r.current
+        ? '<span class="bq-resume-now">Playing now</span>'
+        : '<button data-act="resume-saved" data-code="' + esc(r.code) + '">Resume</button> ' +
+          '<button class="bq-slot-del" data-act="resume-del" data-code="' + esc(r.code) + '">Delete</button>';
+      return '<tr><td>' + adv + '</td><td>' + esc(r.cls) + '<span class="bq-resume-sub">Lvl ' + r.lvl + '</span></td><td>' + esc(NS.game.fmtSecs(r.secs)) + '</td>' +
+        '<td>' + esc(fmtWhen(r.when)) + '</td><td>' + acts + '</td></tr>';
+    }).join('');
     return [
       '<p>Save the current run into a named slot (kept in this browser), or load a slot back.</p>',
       '<div class="bq-slot-new"><input id="bq-slot-name" type="text" maxlength="24" placeholder="Slot name (e.g. before-the-boss)" spellcheck="false"> ',
@@ -1067,28 +1080,43 @@
       slots.length
         ? '<table class="bq-bestiary"><thead><tr><th>Slot</th><th>Saved</th><th>Adventure</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<p>No slots yet.</p>',
+      '<h4 class="bq-saves-sub">Unfinished Adventures</h4>',
+      '<p class="bq-slot-note">Saved automatically as you play, the newest ' + NS.game.RESUME_MAX + ' kept. Resume one to pick it up where you left off.</p>',
+      runs.length
+        ? '<table class="bq-bestiary bq-resume-list"><thead><tr><th>Adventure</th><th>Character</th><th>Time Played</th><th>Last Played</th><th></th></tr></thead><tbody>' + runRows + '</tbody></table>'
+        : '<p>No unfinished adventures saved.</p>',
       '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>'
     ].join('');
+  }
+  function fmtWhen(ms) {
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    try { var d = new Date(ms); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); } catch (e) { return ''; }
   }
 
   // ── R147: the boot offer (Resume / Start fresh) ──────────────────────────
   // main.js calls offerResume with the newest vetted resume record (see
-  // game.findResume). The window is locked: the player must pick one of the two
-  // buttons, so a run is never resumed (or thrown away) without a clear choice.
+  // game.findResume), and since R148 so does starting a run whose code already
+  // has a record (New Quest with a code, an assignment code, Play Bashcrawl
+  // Quest). The window is locked: the player must pick one of the two buttons,
+  // so a run is never resumed (or thrown away) without a clear choice.
   var pendingResume = null;
   function resumeHtml(c) {
-    var esc = NS.util.escapeHtml, w = c.w, dec = NS.share.decode(w.code) || {};
-    var p2 = function (n) { return (n < 10 ? '0' : '') + n; }, when = '';
-    try { var d = new Date(w.when); when = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); } catch (e) {}
-    var rows = [
+    var esc = NS.util.escapeHtml, w = c.w, dec = NS.share.decode(w.code);
+    var again = !!(NS.game.resumeInfo && NS.game.resumeInfo().pending);   // R148: the run just started is this record's
+    var rows = (dec ? [
       ['Adventure Code', '<span class="bq-resume-code">' + esc(w.code) + '</span>'],
       ['Difficulty', esc(dec.name || 'Normal')],
-      ['Floor', w.floor + (w.depth ? ' of ' + w.depth : '')],
+      ['Floor', w.floor + (w.depth ? ' of ' + w.depth : '')]
+    ] : [
+      ['Adventure', esc(NS.game.resumeTitle(w.code))]            // R148: the Bashcrawl starter or a Totality run
+    ]).concat([
       ['Character', esc(w.cls) + ', Lvl ' + w.lvl],
       ['Time Played', esc(NS.game.fmtSecs(w.secs))],
-      ['Last Played', esc(when)]
-    ];
-    return '<p>You have an unfinished adventure saved in this browser. Pick it up exactly where you left off, or start a fresh dungeon.</p>' +
+      ['Last Played', esc(fmtWhen(w.when))]
+    ]);
+    return (again
+      ? '<p>This adventure already has unfinished progress saved in this browser. Pick it up exactly where you left off, or start it over from the beginning.</p>'
+      : '<p>You have an unfinished adventure saved in this browser. Pick it up exactly where you left off, or start a fresh dungeon.</p>') +
       '<table class="bq-bestiary bq-resume"><tbody>' +
       rows.map(function (r) { return '<tr><th scope="row">' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('') +
       '</tbody></table>' +
@@ -1104,6 +1132,20 @@
     var inp = $('bq-input'); if (inp) inp.blur();   // keystrokes must not run commands behind the offer
   }
   function takeResume() { var c = pendingResume; pendingResume = null; closeModal(); return c; }
+  // R148: after a run starts from an explicit code, offer that code's record if
+  // it has one (the run does not save until the player picks). Resolves to
+  // whether the offer opened.
+  function offerSavedRun() {
+    if (!NS.game || !NS.game.checkSavedRun) return Promise.resolve(false);
+    return NS.game.checkSavedRun().then(function (c) { if (c) offerResume(c); return !!c; });
+  }
+  function resumeDone(r) {
+    if (r && !r.ok) {
+      NS.terminal.sys(r.missing ? '\n(That saved adventure is no longer in this browser.)'
+        : '\n(That saved adventure could not be restored, so a fresh dungeon was rolled instead.)');
+    }
+    if (NS.terminal) NS.terminal.focus();
+  }
 
   // ── R64: faculty assignment mode ──────────────────────────────────────────
   // An assignment code packs {title, adventure code, required commands} via
@@ -1188,7 +1230,7 @@
     parseAssignment(f ? f.value : '').then(function (a) {
       if (!a) { if (err) err.hidden = false; if (f) f.focus(); return; }
       closeModal();
-      if (NS.game && NS.game.startAssignment) NS.game.startAssignment(a);
+      if (NS.game && NS.game.startAssignment) { NS.game.startAssignment(a); offerSavedRun(); }   // R148: a re-pasted code finds its record
     });
   }
   function doCreateAssignment() {
@@ -1338,7 +1380,7 @@
         }
         break;                                   // keep the menu open, like the other settings rows
       }
-      case 'original-quest':  menuOpen(false); if (NS.game) NS.game.startStarter(); break;
+      case 'original-quest':  menuOpen(false); if (NS.game) { NS.game.startStarter(); offerSavedRun(); } break;   // R148: the starter may have a record
       case 'enter-totality':  closeModal(); if (NS.game && NS.game.enterTotality) NS.game.enterTotality(); break;   // R44
       case 'toggle-mastery':                                                  // Settings > Spell Mastery
         // turning it OFF flags the prompt + history, so confirm first; turning
@@ -1399,19 +1441,33 @@
       case 'modal-close':     closeModal(); if (NS.terminal) NS.terminal.focus(); break;
       case 'resume-go': {                                                     // R147: restore the offered run
         var rc = takeResume();
-        if (rc && NS.game && NS.game.resumeRun && !NS.game.resumeRun(rc).ok) {
-          NS.terminal.sys('\n(That saved adventure could not be restored, so a fresh dungeon was rolled instead.)');
+        if (rc && NS.game && NS.game.resumeRun) NS.game.resumeRun(rc).then(resumeDone);   // R148: async (the starter may still be loading)
+        else if (NS.terminal) NS.terminal.focus();
+        break;
+      }
+      case 'resume-fresh': {                                                  // R147: keep the fresh dungeon, delete the record
+        var fc = takeResume();
+        if (fc && NS.game && NS.game.discardResume) {
+          NS.game.discardResume(fc.w.code);
+          NS.terminal.sys('Starting fresh. The saved progress for ' +
+            (NS.share.decode(fc.w.code) ? 'adventure  ' + fc.w.code + ' ' : NS.game.resumeTitle(fc.w.code)) + ' was deleted.\n');
         }
         if (NS.terminal) NS.terminal.focus();
         break;
       }
-      case 'resume-fresh': {                                                  // R147: keep the fresh boot dungeon, delete the record
-        var fc = takeResume();
-        if (fc && NS.game && NS.game.discardResume) {
-          NS.game.discardResume(fc.w.code);
-          NS.terminal.sys('Starting fresh. The saved progress for adventure  ' + fc.w.code + '  was deleted.\n');
+      case 'resume-saved': {                                                  // R148: Manage Saves > Unfinished Adventures > Resume
+        var sc = el && el.getAttribute('data-code');
+        if (!sc || !NS.game || !NS.game.resumeByCode) break;
+        closeModal(); menuOpen(false);
+        NS.game.resumeByCode(sc).then(resumeDone);
+        break;
+      }
+      case 'resume-del': {                                                    // R148: Manage Saves > Unfinished Adventures > Delete
+        var xc = el && el.getAttribute('data-code');
+        if (xc && NS.game && NS.game.discardResume) {
+          NS.game.discardResume(xc);
+          showModal('Manage Saves', manageSavesHtml('Deleted the saved progress for ' + NS.game.resumeTitle(xc) + '.'));
         }
-        if (NS.terminal) NS.terminal.focus();
         break;
       }
       case 'clear-local':
@@ -1489,5 +1545,6 @@
 
   NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, aboutHtml: aboutHtml, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
     buildAssignment: buildAssignment, parseAssignment: parseAssignment,   // R64 (exported for tests)
-    offerResume: offerResume, modalLocked: modalLocked };                // R147: the boot Resume / Start fresh offer
+    offerResume: offerResume, modalLocked: modalLocked,                  // R147: the boot Resume / Start fresh offer
+    offerSavedRun: offerSavedRun, manageSavesHtml: manageSavesHtml };    // R148: the offer on a code that has a record, Manage Saves
 })(window.bashquest = window.bashquest || {});

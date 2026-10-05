@@ -1075,7 +1075,7 @@
         ' - try again in a moment.');
       return;
     }
-    current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false, cls: 'adventurer', deathMode: 'classic' };
+    current = { random: false, starter: true, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false, cls: 'adventurer', deathMode: 'classic' };
     NS.vfs.seed(starterEntries);
     NS.state.session.assignment = null;   // R64: the starter is not an assignment
     NS.state.session.deeds = {};          // R73: deeds are per-delve
@@ -1278,12 +1278,15 @@
   // the delve as ~/entrance. This is new-game-plus: the player KEEPS their hard-
   // won env (gear, gold, XP, level) and is fully healed as they cross over. The
   // cd-seal lifts (session.totality), so `cd /` and the wider system open up.
+  // The world is a pure function of the seed and these fixed settings, which is
+  // what lets an R148 resume rebuild the exact world the run started in.
+  var TM_GEN_OPTS = { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 };
   function enterTotality() {
     var seed = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
     var keepCls = current.cls || 'adventurer';
     var keepAbil = current.abilities || null;    // R106: NG+ keeps the ability build   // R57: NG+ keeps the class
     var keepMastery = !!NS.state.session.gated;  // R138: TM has NO effect on Spell Mastery - preserve the player's live setting
-    var gen = NS.generator.totality(seed, { preset: 'normal', depth: 7, dmgScale: 1, branch: 0.3, encScale: 1, lootScale: 1 });
+    var gen = NS.generator.totality(seed, TM_GEN_OPTS);
     NS.vfs.seed(gen.entries);
     clearAfflictions();                          // R58/R59: a clean crossing
     current = {
@@ -1808,7 +1811,23 @@
   // run instead of starting a new one. Throws on an unusable save.
   function applySave(save, resume) {
     // 1) Re-establish the dungeon baseline (pristine for the death-reset).
-    if (save.totality) {
+    // R148: a RESUMED Totality run rebuilds the world it started in from its
+    // seed, so a death still restarts that world with the sudo charm's original
+    // stash as the R141 reseed anchor. Should the rebuild not match the save (a
+    // later generator change), it falls back to the Load rule below.
+    var tgen = (save.totality && resume) ? NS.generator.totality(save.seed >>> 0, TM_GEN_OPTS) : null;
+    if (tgen && (tgen.meta.rootpw !== save.rootpw || tgen.meta.homeRoom !== save.homeRoom)) tgen = null;
+    if (tgen) {
+      NS.vfs.seed(tgen.entries);                           // pristine := the Totality world as entered
+      current = {
+        random: false, totality: true, seed: save.seed >>> 0, meta: tgen.meta, code: null,
+        diffName: 'Totality', hp: 0, users: tgen.meta.users || null, mastery: !!save.mastery,
+        homeRoom: tgen.meta.homeRoom, homeDir: tgen.meta.home, rootpw: tgen.meta.rootpw, tmSudoHome: tgen.meta.sudoRoom
+      };
+      var tms = resume.rec && resume.rec.tms;               // where the charm sits now (R141 moves it on a death)
+      if (tms) { current.meta.sudoRoom = tms; current.meta.sudoExe = tms + '/sudo'; }
+      NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
+    } else if (save.totality) {
       // R44: a Totality save - the saved tree IS the whole world, and there is
       // no code to regenerate the exact Ubuntu superset, so make it pristine
       // too (death restarts the saved TM state) and re-arm the TM lifecycle.
@@ -1841,15 +1860,16 @@
       NS.vfs.setRoot(save.vfs, false);                     // root := saved progress
     } else if (starterEntries) {
       NS.vfs.seed(starterEntries);                         // pristine := fresh starter
-      current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+      current = { random: false, starter: true, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
       NS.vfs.setRoot(save.vfs, false);
     } else {
-      current = { random: false, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
+      current = { random: false, starter: true, seed: 0, meta: null, code: null, diffName: null, hp: 0, users: null, mastery: false };
       NS.vfs.setRoot(save.vfs, true);                      // no baseline: saved tree is pristine too
     }
 
     // 2) Restore the player + session, in place where a reference may be held.
     var s = NS.state.session;
+    s.realmStack = [];               // R148: a restored run is home; never `exit` back into a realm left behind
     var env = s.env;
     for (var k in env) if (Object.prototype.hasOwnProperty.call(env, k)) delete env[k];
     for (var k2 in save.env) if (Object.prototype.hasOwnProperty.call(save.env, k2)) env[k2] = save.env[k2];
@@ -1920,7 +1940,7 @@
       NS.terminal.clear();
       if (resume) {
         NS.terminal.sys('\nWelcome back! Your adventure resumes at  ' + NS.util.tildeDisplay(s.cwd) + ' .');
-        NS.terminal.sys('Adventure code:  ' + current.code + '    Time played so far:  ' + elapsedStr());
+        NS.terminal.sys((current.code ? 'Adventure code:  ' + current.code : resumeTitle(runKey())) + '    Time played so far:  ' + elapsedStr());
       } else {
         NS.terminal.sys('\nProgress restored. You are at  ' + NS.util.tildeDisplay(s.cwd) + ' .');
         if (current.code) NS.terminal.sys('Adventure code:  ' + current.code);
@@ -1933,24 +1953,42 @@
   }
 
   // ── R147: resume where you left off (an opt-in autosave of the live run) ──
-  // A random dungeon's live run is written after every command (terminal ->
-  // noteCommand) and shortly after any idle state change (a poison tick, resting,
-  // an idle death-reset) to localStorage['bashquest.resume.<ADVENTURE CODE>'].
-  // A record wraps the R15 snapshot (buildSave, restored by applySave) plus what
-  // a quest code leaves out on purpose: the command history, the run timer as
-  // ACCUMULATED SECONDS, the run stats, the fair flag, and a courier contract.
-  // That payload is gzipped; a small plain header carries the labels the boot
-  // offer shows and the timestamp the 5-record cap prunes by. main.js offers
-  // the newest record as Resume / Start fresh, and nothing is restored without
-  // that click. Never saved: the Daily Challenge (a race), Boss Rush, ssh realms,
-  // Totality, the starter and the tutorial (none has a code of its own). A win
-  // deletes the record and stops saving that run; a hardcore death deletes it
-  // (that dungeon is discarded); a classic or merciful death keeps the same run,
-  // so the record is overwritten with the post-death state.
+  // The live run is written after every command (terminal -> noteCommand), at
+  // the start of every fight round (R148, `bq-checkpoint`), and shortly after
+  // any idle state change (a poison tick, resting, an idle death-reset) to
+  // localStorage['bashquest.resume.<KEY>']. The key is the adventure code for a
+  // random dungeon, STARTER for the Bashcrawl starter, and TM-<seed in base36>
+  // for a Totality run (R148; neither has an adventure code, and neither name
+  // can parse as one). A record wraps the R15 snapshot (buildSave, restored by
+  // applySave) plus what a quest code leaves out on purpose: the command
+  // history, the run timer as ACCUMULATED SECONDS, the run stats, the fair flag,
+  // a courier contract and, for Totality, where the sudo charm sits now. That
+  // payload is gzipped; a small plain header carries the labels the offer shows
+  // and the timestamp the 5-record cap prunes by. main.js offers the newest
+  // record at boot, starting a run that already has a record offers that one
+  // (R148), and Manage Saves lists them all (R148); nothing is restored without
+  // a click. Never saved: the Daily Challenge (a race), Boss Rush, ssh realms
+  // and the tutorial. A win deletes the record and stops saving that run; a
+  // hardcore death deletes it (that dungeon is discarded); a classic or merciful
+  // death keeps the same run, so the record is overwritten with the post-death
+  // state.
   var RESUME_PREFIX = 'bashquest.resume.', RESUME_VERSION = 1, RESUME_MAX = 5;
-  var resumeTicket = 0, resumeTimer = null, resumeHalted = false, lastAutosave = Promise.resolve(false);
+  var STARTER_KEY = 'STARTER', TM_KEY_RE = /^TM-[0-9A-Z]{1,7}$/;
+  var resumeTicket = {}, resumeEpoch = 0, resumeTimer = null, resumeHalted = false, lastAutosave = Promise.resolve(false);
+  // The record name for THIS run, or null when it has none of its own.
+  function runKey() {
+    if (current.random) return current.code || null;
+    if (current.totality) return 'TM-' + (current.seed >>> 0).toString(36).toUpperCase();
+    return current.starter ? STARTER_KEY : null;
+  }
+  function resumeTitle(code) {      // what a record is called in the offer, Manage Saves and messages
+    if (code === STARTER_KEY) return 'Bashcrawl Quest';
+    if (TM_KEY_RE.test(code || '')) return 'Totality Mode';
+    return 'Adventure ' + code;
+  }
   function resumable() {
-    return !resumeHalted && !!(current.random && current.code && !current.daily && !current.realm && !current.bossRush && !current.totality && !current.finished);
+    return !resumeHalted && !!runKey() && !current.daily && !current.realm && !current.bossRush && !current.tutorial &&
+      !current.finished && !current.offerPending;
   }
   function resumeKeys() {
     var out = [];
@@ -1965,14 +2003,20 @@
     }).sort(function (a, b) { return b.when - a.when; });
   }
   function dropResumeKey(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  // Tickets are per record (R148), so deleting one record, or saving another
+  // run, never drops a different run's in-flight write; clearResumes bumps the
+  // epoch, which drops them all.
+  function bumpTicket(code) { return (resumeTicket[code] = (resumeTicket[code] || 0) + 1); }
   function discardResume(code) {
-    resumeTicket++;                 // an in-flight write must not bring it back
-    if (code) dropResumeKey(RESUME_PREFIX + code);
+    if (!code) return;
+    bumpTicket(code);               // an in-flight write must not bring it back
+    dropResumeKey(RESUME_PREFIX + code);
+    if (code === runKey()) current.offerPending = false;   // its offer was declined: this run may save again
   }
   // halt = Clear All Local Data, which reloads the page next: also stop writing
   // until then, so a pending idle save cannot put a record straight back.
   function clearResumes(halt) {
-    resumeTicket++;
+    resumeEpoch++;
     if (halt) { resumeHalted = true; if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; } }
     resumeKeys().forEach(dropResumeKey);
   }
@@ -1998,17 +2042,19 @@
   function autosave() {
     if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
     if (!current.armed || !resumable()) return (lastAutosave = Promise.resolve(false));
-    var S = NS.state.session, e = S.env, st = runStats || {}, my = ++resumeTicket, code = current.code, json;
+    var S = NS.state.session, e = S.env, st = runStats || {}, code = runKey(), my = bumpTicket(code), ep = resumeEpoch, json;
     var w = { v: RESUME_VERSION, code: code, when: nowMs(), floor: floorHere(),
       depth: (current.meta && (current.meta.depth || current.meta.floors)) || 0,
       cls: String(e.CLASS || 'Adventurer').slice(0, 40), lvl: parseInt(e.LVL, 10) || 1, secs: elapsedSecs(), data: '' };
     try {
-      json = JSON.stringify({ save: buildSave(), hist: (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [],
+      var rec = { save: buildSave(), hist: (NS.terminal && NS.terminal.getHistory) ? NS.terminal.getHistory() : [],
         foes: st.foes || 0, deaths: st.deaths || 0, hurt: !!st.tookDamage, scum: !!st.loadedSave, fair: !!current.fair,
-        fq: S.fetchQuest ? { realm: String(S.fetchQuest.realm), relic: String(S.fetchQuest.relic) } : null, fqn: S.fetchCount || 0 });
+        fq: S.fetchQuest ? { realm: String(S.fetchQuest.realm), relic: String(S.fetchQuest.relic) } : null, fqn: S.fetchCount || 0 };
+      if (current.totality && current.meta && current.meta.sudoRoom) rec.tms = String(current.meta.sudoRoom);   // R148 (absent otherwise)
+      json = JSON.stringify(rec);
     } catch (er) { return (lastAutosave = Promise.resolve(false)); }
     lastAutosave = NS.util.gzipB64(json).then(function (z) {
-      if (my !== resumeTicket) return false;
+      if (my !== resumeTicket[code] || ep !== resumeEpoch) return false;
       w.data = z;
       return writeResume(RESUME_PREFIX + code, JSON.stringify(w));
     }).catch(function () { return false; });
@@ -2035,8 +2081,18 @@
       autosave();
     }, 400);
   }
+  // R148: `bq-checkpoint`, which every fight loop runs at the top of each round
+  // right after writing the foe's HP to its R45 wound file. That moment is a
+  // clean one (no half-applied loot, both HP pools on record), so it is saved
+  // even though the fight command is still running: a reload mid-fight keeps
+  // the damage on both sides, the same as fleeing.
+  function checkpoint() {
+    if (!resumable()) return lastAutosave;
+    current.armed = true;
+    return autosave();
+  }
   // A win: the run is over, so its record goes and later commands never re-save it.
-  function finishRun() { current.finished = true; discardResume(current.code); }
+  function finishRun() { current.finished = true; discardResume(runKey()); }
 
   // The ONE gate for a resume record read back from storage. Type-restricted:
   // the header, the extras, and every field of the R15 snapshot (including the
@@ -2076,20 +2132,27 @@
       if (n.type === 'link') return n.children == null && n.content == null && n.exec == null && isStr(n.target);
       return false;
     }
-    // the plain header
+    // the plain header. Its code names the record: an adventure code, STARTER, or TM-<seed>.
     if (!isObj(w) || !only(w, ['v', 'code', 'when', 'floor', 'depth', 'cls', 'lvl', 'secs', 'data'])) return false;
-    if (w.v !== RESUME_VERSION || !isStr(w.code) || key !== RESUME_PREFIX + w.code || !NS.share.decode(w.code)) return false;
+    if (w.v !== RESUME_VERSION || !isStr(w.code) || key !== RESUME_PREFIX + w.code) return false;
+    var kind = w.code === STARTER_KEY ? 'starter' : (TM_KEY_RE.test(w.code) ? 'tm' : 'random');
+    if (kind === 'random' && !NS.share.decode(w.code)) return false;
     if (!isNum(w.when) || w.when <= 0 || !isCount(w.floor) || !isCount(w.depth) || !isStr(w.cls) || w.cls.length > 40 ||
         !isCount(w.lvl) || !isCount(w.secs) || !isStr(w.data)) return false;
-    // the gzipped extras
-    if (!isObj(rec) || !only(rec, ['save', 'hist', 'foes', 'deaths', 'hurt', 'scum', 'fair', 'fq', 'fqn'])) return false;
+    // the gzipped extras (tms, the sudo charm's room, only ever on a Totality record)
+    if (!isObj(rec) || !only(rec, ['save', 'hist', 'foes', 'deaths', 'hurt', 'scum', 'fair', 'fq', 'fqn', 'tms'])) return false;
     if (!arrOf(rec.hist, isStr) || !isCount(rec.foes) || !isCount(rec.deaths) || !isBool(rec.hurt) || !isBool(rec.scum) ||
         !isBool(rec.fair) || !isCount(rec.fqn)) return false;
     if (rec.fq !== null && !(isObj(rec.fq) && only(rec.fq, ['realm', 'relic']) && isStr(rec.fq.realm) && isStr(rec.fq.relic))) return false;
-    // the R15 snapshot itself: a random dungeon at THIS code, never a Totality save
+    if (rec.tms !== undefined && !(kind === 'tm' && isStr(rec.tms) && rec.tms.charAt(0) === '/')) return false;
+    // the R15 snapshot itself, which must be the run its record names: a random
+    // dungeon at THIS code, the starter, or the Totality run with THIS seed
     var s = rec.save;
-    if (!isObj(s) || !only(s, SAVE_KEYS)) return false;
-    if (s.v !== SAVE_VERSION || s.kind !== 'random' || s.code !== w.code || s.totality !== false) return false;
+    if (!isObj(s) || !only(s, SAVE_KEYS) || s.v !== SAVE_VERSION) return false;
+    if (kind === 'random' && (s.kind !== 'random' || s.code !== w.code || s.totality !== false)) return false;
+    if (kind === 'starter' && (s.kind !== 'starter' || s.code !== null || s.totality !== false)) return false;
+    if (kind === 'tm' && (s.kind !== 'starter' || s.code !== null || s.totality !== true || !isCount(s.seed) ||
+        'TM-' + (s.seed >>> 0).toString(36).toUpperCase() !== w.code || !isStr(s.homeRoom) || !isStr(s.rootpw))) return false;
     if (!isStr(s.cwd) || s.cwd.charAt(0) !== '/' || !mapOf(s.env, function (x) { return isStr(x) || isNum(x); })) return false;
     if (!isObj(s.vfs) || s.vfs.type !== 'dir' || !node(s.vfs, 0)) return false;
     if (!arrOf(s.discovered, isStr) || !arrOf(s.dirs, isStr) || !arrOf(s.userStack, isStr) || !arrOf(s.quests, isObj)) return false;
@@ -2107,12 +2170,15 @@
     return strOrNull(s.homeRoom) && strOrNull(s.homeDir) && strOrNull(s.rootpw) && strOrNull(s.diffName);
   }
 
-  // Boot: the newest record that passes vetResume, decoded and ready to offer.
-  // Every record that fails (corrupt, an old version, a wrong type) is deleted.
-  function findResume() {
+  // The newest record that passes vetResume, decoded and ready to offer, or with
+  // `onlyKey` that one record (R148: a run started from its code, or a Manage
+  // Saves row). Every record that fails (corrupt, an old version, a wrong type)
+  // is deleted.
+  function findResume(onlyKey) {
     var list = resumeHeaders();
+    if (onlyKey) list = list.filter(function (h) { return h.key === RESUME_PREFIX + onlyKey; });
     function next(i) {
-      if (current.armed || i >= list.length) return Promise.resolve(null);   // already playing this page's own run
+      if ((!onlyKey && current.armed) || i >= list.length) return Promise.resolve(null);   // at boot: already playing this page's own run
       var h = list[i];
       return NS.util.gunzipB64((h.w && typeof h.w.data === 'string') ? h.w.data : '').then(function (json) {
         var rec = JSON.parse(json);
@@ -2122,23 +2188,69 @@
     }
     return next(0);
   }
+  // R148: a run just started from an explicit code (New Quest with an adventure
+  // code, an assignment code, Play Bashcrawl Quest) that already has a record.
+  // Its first command would overwrite that record, so the run may not save
+  // until the player picks Resume or Start fresh in the offer. Resolves to the
+  // vetted record (the caller shows the offer) or null.
+  function checkSavedRun() {
+    var key = runKey();
+    if (!key || current.armed || resumeKeys().indexOf(RESUME_PREFIX + key) < 0) return Promise.resolve(null);
+    var run = current;
+    run.offerPending = true;
+    return findResume(key).then(function (c) {
+      if (!c || current !== run) { run.offerPending = false; return null; }
+      return c;
+    });
+  }
+  // The starter's files are fetched at boot; a resume waits for that (a few
+  // seconds at most) so the reseed after a death has the real starter to use.
+  function starterSettled() {
+    return new Promise(function (res) {
+      (function poll(n) { if (starterEntries || NS.ready || n > 200) res(); else setTimeout(function () { poll(n + 1); }, 50); })(0);
+    });
+  }
   // The Resume button. The record was vetted by findResume; should the restore
   // still fail, the record is dropped and a fresh dungeon replaces the half-load.
+  // Resolves to {ok}.
   function resumeRun(c) {
     var fallback = current.optsUsed;
-    try {
-      applySave(c.rec.save, c);
-    } catch (e) {
-      discardResume(c && c.w && c.w.code);
-      var o = {}; if (fallback) for (var k in fallback) o[k] = fallback[k];
-      newRandom(o);
-      return { ok: false };
-    }
-    autosave();                     // re-stamp it as the newest record
-    return { ok: true };
+    var wait = (c && c.w && c.w.code === STARTER_KEY) ? starterSettled() : Promise.resolve();
+    return wait.then(function () {
+      try {
+        applySave(c.rec.save, c);
+      } catch (e) {
+        discardResume(c && c.w && c.w.code);
+        var o = {}; if (fallback) for (var k in fallback) o[k] = fallback[k];
+        newRandom(o);
+        return { ok: false };
+      }
+      autosave();                   // re-stamp it as the newest record
+      return { ok: true };
+    });
+  }
+  // R148: Manage Saves lists every record (plain headers only, newest first)
+  // and resumes one by its code. The current run's own record is marked so the
+  // panel does not offer to resume the game already being played.
+  function listResumes() {
+    var mine = runKey();
+    return resumeHeaders().filter(function (h) { return h.w && typeof h.w.code === 'string' && h.key === RESUME_PREFIX + h.w.code; })
+      .map(function (h) {
+        var w = h.w;
+        return { code: w.code, title: resumeTitle(w.code), when: w.when, floor: w.floor, depth: w.depth, cls: w.cls, lvl: w.lvl, secs: w.secs,
+          current: w.code === mine && !!current.armed };
+      });
+  }
+  function resumeByCode(code) {
+    var prior = (current.armed && resumable()) ? autosave() : Promise.resolve(false);   // the run being left keeps its latest state
+    return prior.then(function () { return findResume(code); }).then(function (c) {
+      return c ? resumeRun(c) : { ok: false, missing: true };
+    });
   }
   function resumeInfo() {           // test + UX hook: what this run's record would look like
-    return { resumable: resumable(), armed: !!current.armed, finished: !!current.finished, key: current.code ? RESUME_PREFIX + current.code : null };
+    var key = runKey();
+    return { resumable: resumable(), armed: !!current.armed, finished: !!current.finished, pending: !!current.offerPending,
+      key: key ? RESUME_PREFIX + key : null };
   }
 
   // ── R55: under-prepared warning ──────────────────────────────────────────
@@ -2252,6 +2364,8 @@
     noteCommand: noteCommand, autosave: autosave, findResume: findResume, resumeRun: resumeRun,
     discardResume: discardResume, clearResumes: clearResumes, finishRun: finishRun, vetResume: vetResume,
     resumeInfo: resumeInfo, RESUME_MAX: RESUME_MAX, fmtSecs: fmtSecs,
+    // R148: per-round fight saves, the offer on a code that has a record, and the Manage Saves list
+    checkpoint: checkpoint, checkSavedRun: checkSavedRun, listResumes: listResumes, resumeByCode: resumeByCode, resumeTitle: resumeTitle,
     resumeSettled: function () { return lastAutosave; },   // the newest write, for tests to await
     isRandom: function () { return current.random; }, seed: function () { return current.seed; },
     code: function () { return current.code; },

@@ -1280,6 +1280,7 @@
       '  if [ "$ROUNDS" -gt 300 ]; then\n' +
       '    echo\n    echo -e "' + DIM + 'Neither of you can land a telling blow. You break off, spent.' + RST + '"\n' +
       '    echo -n "$MHP" > "$HPF"\n    return\n  fi\n' +
+      '  echo -n "$MHP" > "$HPF"\n  bq-checkpoint\n' +       // R148: both sides' damage is on record, so a reload mid-fight plays like fleeing
       '  echo\n' +                                          // blank line: separate each round so the log scans
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + cap(name) + ' ' + RST + RED + 'HP $MHP/' + st.hp + RST + DIM + '  AC ' + st.ac + '  Atk +' + st.th + RST + '"\n' +
       // R47: auto-attack -- once on, skip the prompt and keep swinging. R: a Ctrl+C
@@ -1849,6 +1850,7 @@
       'echo -e "' + DIM + 'The ' + name + ' (pit boss) heaves up from the rift. Its fury will only grow.' + RST + '"\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + 'The ' + name + ' overwhelms you in the arena. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
+      '  echo -n "$MHP" > "$HPF"\n  bq-checkpoint\n' +       // R148: a reload mid-fight keeps both sides' damage
       '  echo\n' +
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  AC ' + ac + '  Atk +' + th + '  Rage +$RAGE' + RST + '"\n' +
       '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking... Ctrl+C to stop)' + RST + '"\n    bq-autowait || { AUTO=0; echo -e "  ' + YEL + 'Auto-attack stopped - back to round-by-round.' + RST + '"; }\n  fi\n  if [ "$AUTO" = "1" ]; then\n    SWING=""\n  else\n' +
@@ -2236,6 +2238,7 @@
       'echo -e "' + DIM + 'The Red Dragon ' + name + ' (Lord of Permissions) uncoils, wings spread. Its fury will only grow.' + RST + '"\n' +
       'gameover() {\n  echo\n  echo -e "' + RED + name + ' burns you to ash upon the throne. The dark claims you...' + RST + '"\n  unset I\n  unset HP\n  $SHELL\n}\n' +
       'fight() {\n' +
+      '  echo -n "$MHP" > "$HPF"\n  bq-checkpoint\n' +       // R148: a reload mid-fight keeps both sides' damage
       '  echo\n' +
       '  echo -e "' + DIM + 'You ' + RST + GRN + 'HP $HP/$MAXHP' + RST + DIM + '  AC $AC  Atk +$BON' + RST + '     -     ' + DIM + name + ' ' + RST + RED + 'HP $MHP/$BMAX' + RST + DIM + '  AC ' + ac + '  Atk +' + th + '  Rage +$RAGE' + RST + '"\n' +
       '  if [ "$AUTO" = "1" ]; then\n    echo -e "  ' + DIM + '(auto-attacking... Ctrl+C to stop)' + RST + '"\n    bq-autowait || { AUTO=0; echo -e "  ' + YEL + 'Auto-attack stopped - back to round-by-round.' + RST + '"; }\n  fi\n  if [ "$AUTO" = "1" ]; then\n    SWING=""\n  else\n' +

@@ -90,6 +90,44 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R148 resume follow-ups: the four R147 owner questions, answered 2026-10-05 (user: "fix the
+  BashQuest resume decision questions too", then picked every recommended option). 761 tests
+  pass (34 new `r148-*`).
+  - **Locked offer kept** (owner: "Keep it locked"): no change, still exactly Start fresh /
+    Resume with Escape and the backdrop ignored.
+  - **Older saves reachable, both ways** (owner: "Both"). (1) Starting a run whose record
+    already exists offers it first: New Quest with an Adventure Code, a pasted assignment
+    code, and Play Bashcrawl Quest each call `menu.offerSavedRun()` ->
+    `game.checkSavedRun()`, which sets `current.offerPending` (so `resumable()` is false and
+    the fresh copy behind the offer can never overwrite the record) until Resume or Start
+    fresh. Before this, re-pasting an assignment code silently overwrote the student's
+    progress on their first command. (2) Manage Saves gained an **Unfinished Adventures**
+    table (`game.listResumes`) with Resume (`game.resumeByCode`, which saves the run being
+    left first) and Delete per record; the run being played shows "Playing now".
+  - **Fights save every round** (owner: "Save each round"): every fight loop (`d20Body`,
+    the pit boss, Sudozar, the starter's statue) writes the foe's HP to its R45 wound file
+    and runs the hidden `bq-checkpoint` builtin at the top of each round
+    (`game.checkpoint`, scripts only). That moment is clean, so it is saved although the
+    command is still running; a reload mid-fight keeps both sides' damage, like fleeing
+    without the parting blow.
+  - **Starter and Totality resumable** (owner: "Both"). Records are keyed by `runKey()`:
+    the adventure code, `STARTER`, or `TM-<seed base36>` (neither parses as a code).
+    `vetResume` checks the snapshot is the run its key names (a TM record's seed must
+    match). A resumed Totality run REBUILDS its world from the seed (`TM_GEN_OPTS`, shared
+    with `enterTotality`), so a death still restarts that world and R141 still relocates
+    the charm from its original stash; the record carries the charm's current room
+    (`tms`). Load Quest keeps its older rule (the saved tree becomes the restart point).
+    A starter Resume waits for the starter files (`starterSettled`).
+  - **Fixed on the way:** write tickets are per record (`resumeTicket[code]` plus an epoch
+    for Clear), so deleting one record or saving another run no longer drops a different
+    run's in-flight write; `applySave` now clears the ssh realm stack, so `exit` after a
+    restore cannot drop you back into a realm you left (it affected Load too).
+  - **Tests:** `r148-*` in-page cases (all three fight loops plus the statue checkpoint, a
+    scripts-only builtin, the record mid-fight and a resume that keeps the foe's wounds,
+    New Quest code / assignment / Bashcrawl offers incl. Start fresh and the hold, Totality
+    save, resume, rebuilt world and death, vet rejections, Manage Saves list / resume /
+    delete, per-record tickets, realm stack) and two true reloads in the iframe (mid-fight,
+    and the starter). Breaking `bq-checkpoint` or the New Quest hook fails 10 of them.
 - R147 resume where you left off (owner-approved 2026-10-05, from a player's suggestion
   for Hostbound applied here). 728 tests pass (58 new `r147-*`).
   - **Autosave of the live run:** after EVERY finished command (`terminal.onSubmit` ->
@@ -126,7 +164,8 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
   - **Open for the owner:** Totality and the Bashcrawl starter have no adventure code, so
     they are not resumable yet; a reload mid-fight resumes from just before that command
     (the foe's in-script HP is not saved); shell functions, afflictions, and an awake
-    stalker are not captured (same as Save/Load).
+    stalker are not captured (same as Save/Load). **Answered by R148** (all but the last,
+    which stays as with Save/Load).
 - R146 + New Quest prefs + grimoire 3-col (user 2026-06-15). 670 tests pass.
   - **R146 default-ON quest options:** Spell Mastery, Roaming Monsters, Trick Monsters,
     Black Market, AND Monster Abilities (the last added in the same-day follow-up) all
