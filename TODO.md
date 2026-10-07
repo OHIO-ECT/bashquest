@@ -90,6 +90,13 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R149 standard About box (user 2026-10-07: Nightshift's About box is the standard for every
+  ECT app). Menu > About now calls `IzAbout.show()` from `src/iz-about.js`, a byte-for-byte
+  copy of the canonical file in Nightshift; the old `#bq-modal` card (`aboutHtml`) and its
+  `.bq-about*` CSS are gone (`.bq-about-list` stays, the Trophies window uses it). Same
+  content: description, Inspirations (Bashcrawl and Rogue, now named without links), the
+  d20 / OGL / ORC notice, Authors Bowie and Tong, MIT per LICENSE. `about-card` now reads
+  the standard box and `about-closes` is new; 763 tests pass.
 - R148 resume follow-ups: the four R147 owner questions, answered 2026-10-05 (user: "fix the
   BashQuest resume decision questions too", then picked every recommended option). 761 tests
   pass (34 new `r148-*`).

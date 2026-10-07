@@ -1312,43 +1312,49 @@
       '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>';
   }
 
-  // hostbound-style about card: logo, authors, inspirations, school, (c)
-  function aboutHtml() {
-    return [
-      '<div class="bq-about">',
-      '<img class="bq-about-logo" src="images/ducky-small-canvas-clear-bashquest.png" alt="">',
-      '<p><b>Bashquest</b> - <i>Plundering the CLI</i> - a ',
-      'dungeon-crawl game that teaches the Linux command line. Every command ',
-      'you type is a real command you can use on a real system.</p>',
-      '<h3>Authors</h3>',
-      '<ul class="bq-about-list">',
-        '<li>Dr. Douglas R. Bowie</li>',
-        '<li>Professor Bruce R. Tong</li>',
-      '</ul>',
-      '<h3>Inspirations</h3>',
-      '<p>Bashquest follows in the footsteps of two classics; all rooms, ',
-      'scrolls, and creatures here are original ECT content.</p>',
-      '<ul class="bq-about-list">',
-        '<li>Bashcrawl - <a href="https://gitlab.com/slackermedia/bashcrawl" target="_blank" rel="noopener noreferrer">gitlab.com/slackermedia/bashcrawl</a></li>',
-        '<li>Rogue - <a href="https://en.wikipedia.org/wiki/Rogue_(video_game)" target="_blank" rel="noopener noreferrer">en.wikipedia.org/wiki/Rogue_(video_game)</a></li>',
-        '<li>Rogue (source) - <a href="https://github.com/Davidslv/rogue" target="_blank" rel="noopener noreferrer">github.com/Davidslv/rogue</a></li>',
-      '</ul>',
-      '<h3>Game Rules</h3>',
-      '<p>Bashquest\'s ability scores, modifiers, and d20 combat are inspired by ',
-      'the d20 System. Mechanics are reproduced clean-room from the freely ',
-      'published rules; no rules text is copied. Reference: ',
-      '<a href="https://www.d20pfsrd.com" target="_blank" rel="noopener noreferrer">d20pfsrd.com</a>.</p>',
-      '<p class="bq-about-ogl">Portions derive from the d20 System Reference ',
-      'Document and Pathfinder Reference Document, made available under the Open ',
-      'Game License v1.0a and the ORC License. "Pathfinder" is a trademark of ',
-      'Paizo Inc.; this game is unaffiliated with and unendorsed by Paizo or ',
-      'Wizards of the Coast.</p>',
-      '<h3>J. Warren McClure School of Emerging Communication Technologies</h3>',
-      '<p class="bq-about-link"><a href="https://www.ohio.edu/scripps-college/mcclure" target="_blank" rel="noopener noreferrer">ohio.edu/scripps-college/mcclure</a></p>',
-      '<p class="bq-about-cr">&copy; ' + new Date().getFullYear() + ' Douglas R. Bowie and Bruce R. Tong. All rights reserved.</p>',
-      '<div class="bq-modal-actions"><button data-act="modal-close">Close</button></div>',
-      '</div>'
-    ].join('');
+  // About: the standard ECT About box (src/iz-about.js, canonical copy in
+  // Nightshift; never edit the copy here). The paragraphs carry over the old
+  // card's description, its Inspirations line and its d20 / OGL / ORC notice,
+  // and the authors are the two people the old card credited.
+  var ABOUT = {
+    name: 'Bashquest',
+    sub: 'Plundering the CLI',
+    about: [
+      'A dungeon-crawl game that teaches the Linux command line. Every command ' +
+        'you type is a real command you can use on a real system.',
+      'Bashquest follows in the footsteps of two classics, Bashcrawl and Rogue; ' +
+        'all rooms, scrolls, and creatures here are original ECT content.',
+      'Ability scores, modifiers, and d20 combat are inspired by the d20 System. ' +
+        'Mechanics are reproduced clean-room from the freely published rules; no ' +
+        'rules text is copied. Reference: d20pfsrd.com.',
+      'Portions derive from the d20 System Reference Document and Pathfinder ' +
+        'Reference Document, made available under the Open Game License v1.0a and ' +
+        'the ORC License. "Pathfinder" is a trademark of Paizo Inc.; this game is ' +
+        'unaffiliated with and unendorsed by Paizo or Wizards of the Coast.'
+    ],
+    logo: 'images/ducky-small-canvas-clear-bashquest.png',
+    ohioLogo: '../Ohio-Primary-Logo.png',
+    authors: ['Dr. Douglas R. Bowie', 'Professor Bruce R. Tong'],
+    // data-theme is auto / light / dark here, and auto follows the OS.
+    dark: function () {
+      var t = document.documentElement.getAttribute('data-theme');
+      return t === 'dark' || (t === 'auto' && !!window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches);
+    },
+    hiVis: function () { return document.documentElement.classList.contains('hr-hivis'); },
+    // High Visibility raises the root font from 16px to 18px; scale the box with it.
+    fontSize: function () {
+      return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * 13 / 16;
+    }
+  };
+
+  // A page cached from before the iz-about.js tag still opens the box.
+  function showAbout() {
+    if (window.IzAbout) { window.IzAbout.show(ABOUT); return; }
+    var s = document.createElement('script');
+    s.src = 'src/iz-about.js';
+    s.onload = function () { if (window.IzAbout) window.IzAbout.show(ABOUT); };
+    document.head.appendChild(s);
   }
 
   function dispatch(act, el) {
@@ -1437,7 +1443,7 @@
       case 'tutorial':        menuOpen(false); if (NS.game && NS.game.startTutorial) NS.game.startTutorial(); break;   // R67
       case 'getting-started': menuOpen(false); showModal('Getting Started', gettingStartedHtml()); break;
       case 'docs':            menuOpen(false); window.open('docs/index.html', '_blank', 'noopener'); break;   // R17
-      case 'about':           menuOpen(false); showModal('About Bashquest', aboutHtml()); break;
+      case 'about':           menuOpen(false); showAbout(); break;
       case 'modal-close':     closeModal(); if (NS.terminal) NS.terminal.focus(); break;
       case 'resume-go': {                                                     // R147: restore the offered run
         var rc = takeResume();
@@ -1543,7 +1549,7 @@
     makeResizable(modalCard);
   }
 
-  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, aboutHtml: aboutHtml, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
+  NS.menu = { init: init, showModal: showModal, closeModal: closeModal, showWin: showWin, about: ABOUT, showAbout: showAbout, buildHistoryText: buildHistoryText, buildQuestCsv: buildQuestCsv, parseQuestCsv: parseQuestCsv, dailySeed: dailySeed, startDaily: startDaily,
     buildAssignment: buildAssignment, parseAssignment: parseAssignment,   // R64 (exported for tests)
     offerResume: offerResume, modalLocked: modalLocked,                  // R147: the boot Resume / Start fresh offer
     offerSavedRun: offerSavedRun, manageSavesHtml: manageSavesHtml };    // R148: the offer on a code that has a record, Manage Saves

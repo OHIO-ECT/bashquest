@@ -646,7 +646,6 @@ html.hr-hivis .bq-modal-actions button.bq-ng-cancel { background: var(--bq-surfa
 .bq-pb-val { width: 2em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bq-pb-mod { width: 3em; text-align: left; color: var(--bq-ink-muted); font-variant-numeric: tabular-nums; }
 .bq-pb-budget { margin: 8px 0 0; font-weight: 600; }
-.bq-about-ogl { font-size: 0.78rem; opacity: 0.85; }
 
 /* ── Save / Load progress code (R15) ───────────────────────── */
 .bq-save-wrap { position: relative; margin: 4px 0 2px; }
@@ -660,16 +659,8 @@ html.hr-hivis .bq-modal-actions button.bq-ng-cancel { background: var(--bq-surfa
 .bq-save-code:focus { outline: none; border-color: var(--bq-accent); }
 .bq-save-wrap .bq-code-copy { position: absolute; top: 8px; right: 8px; }
 
-/* ── About modal (hostbound-style centered card) ───────────── */
-.bq-about { text-align: center; }
-.bq-about-logo { height: 44px; display: block; margin: 0 auto 6px; }
-.bq-about h3 { font-size: 0.95rem; margin: 14px 0 4px; color: var(--bq-ink); }
-.bq-about p { margin: 5px 0; color: var(--bq-ink-muted); }
+/* ── Plain list (the Trophies window's perks and class lines) ─ */
 .bq-about-list { list-style: none; margin: 4px 0; padding: 0; color: var(--bq-ink); }
-.bq-about a { color: var(--bq-accent); text-decoration: none; }
-.bq-about a:hover { text-decoration: underline; }
-.bq-about-cr { font-size: 0.82rem; margin-top: 12px; }
-.bq-about .bq-modal-actions { text-align: center; margin-top: 12px; }
 
 /* ── character sheet modal (the full sheet opened from the HUD stats icon) ── */
 .bq-cs-head { margin-bottom: 4px; }

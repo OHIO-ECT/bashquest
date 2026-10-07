@@ -1560,8 +1560,8 @@ menu main`.
   `min-width/height` clamp, `closeModal` clears the inline width/height/
   position so the next open re-centers at the 640px default; the body is
   `flex:1 1 auto` so it grows/scrolls. Window titles: `New Quest`, `Getting
-  Started`, `About Bashquest`, `Character Sheet` - set via `showModal(title,
-  html)`; bodies have no h2.
+  Started`, `Character Sheet` - set via `showModal(title,
+  html)`; bodies have no h2. (About is not one of these windows; see below.)
 - **Character sheet (`game.characterSheetHtml`):** a full character-sheet modal -
   the same data as `status` (name/title/class/level, HP/AC/Attack/Gold vitals, the
   six abilities + mods, saving throws, the 15 equipment slots, backpack) laid out
@@ -1637,12 +1637,20 @@ menu main`.
     lands on `window.__selftestError` (with a stack) instead of a silent
     `window.__selftest === null` timeout - probe that field when a run "captures no
     result".
-- **About is a hostbound-style centered card**: ducky logo, one-liner, Authors
-  (Dr. Douglas R. Bowie, Professor Bruce R. Tong - NOT Brandon Saunders, user
-  2026-06-10), an Inspirations section linking Bashcrawl
-  (gitlab.com/slackermedia/bashcrawl) and Rogue (Wikipedia + the
-  github.com/Davidslv/rogue source mirror), the McClure School
-  link, and a copyright line.
+- **About uses the standard ECT About box** (user 2026-10-07: Nightshift's About
+  box is the standard for every ECT app). `src/iz-about.js` is a byte-for-byte copy
+  of the canonical file in Nightshift (`W:\tools\nightshift\src\iz-about.js`, repo
+  OHIO-ECT/nightshift); never edit the copy here, recopy it when the canonical one
+  changes. It brings its own overlay, frame, CSS and close handling (icon, Close,
+  backdrop, Escape), so it is not a `#bq-modal` window. `menu.js` holds the content
+  in `var ABOUT` and opens it with `showAbout()` (which lazy-loads the script if a
+  cached page lacks the tag): the ducky logo, the "Plundering the CLI" line, the old
+  card's description, its Inspirations line (Bashcrawl and Rogue, named without
+  links now), the d20 / OGL / ORC notice, Authors (Dr. Douglas R. Bowie, Professor
+  Bruce R. Tong; NOT Brandon Saunders, user 2026-06-10), and `../Ohio-Primary-Logo.png`.
+  The license sentence is the default MIT one, matching LICENSE. `dark` follows
+  `data-theme` (auto reads the OS), `hiVis` reads `html.hr-hivis`, and `fontSize`
+  scales the box with the hi-vis root font.
 - **The random dungeon is the default adventure** (boot rolls a fresh Normal
   one); the hand-authored starter lives behind the `Play Bashcrawl Quest` menu
   entry (user 2026-06-10).

@@ -814,7 +814,7 @@
     document.querySelector('#bq-modal [data-act="modal-close"]').click();
     localStorage.removeItem('bashquest.newQuestPrefs');                 // don't pollute later tests
 
-    // menu rework: Settings flyout + hostbound-style About with inspirations
+    // menu rework: Settings flyout + the standard About box (src/iz-about.js)
     document.querySelector('[data-act="settings-toggle"]').click();
     var sub = document.getElementById('bq-settings-menu');
     check('settings-flyout', sub.classList.contains('open') &&
@@ -826,13 +826,14 @@
 
     document.querySelector('#bq-menu [data-act="about"]').click();
     await delay(10);
-    var aboutBody = document.getElementById('bq-modal-body').innerHTML;
-    check('about-card', !document.getElementById('bq-modal').hidden &&
-      /slackermedia\/bashcrawl/.test(aboutBody) && /Rogue_\(video_game\)/.test(aboutBody) &&
-      /Davidslv\/rogue/.test(aboutBody) &&
+    var aboutCard = document.querySelector('.iz-about-card');
+    var aboutBody = aboutCard ? aboutCard.textContent : '';
+    check('about-card', !!aboutCard && window.IzAbout.isOpen() &&
+      /About Bashquest/.test(aboutBody) && /Bashcrawl/.test(aboutBody) && /Rogue/.test(aboutBody) &&
       /Bruce R\. Tong/.test(aboutBody) && /Douglas R\. Bowie/.test(aboutBody) &&
       !/Saunders/.test(aboutBody));
-    document.querySelector('#bq-modal [data-act="modal-close"]').click();
+    if (aboutCard) aboutCard.querySelector('.iz-about-close').click();
+    check('about-closes', !window.IzAbout.isOpen() && !document.querySelector('.iz-about-overlay'));
 
     // ── R2/R3/R4/R5/R16 ──────────────────────────────────────────────────
     // R2: Tab completes COMMAND names on the first word, files elsewhere
@@ -2181,7 +2182,7 @@
     // status prints the ability line
     check('r106-status-shows', /Abilities:/.test(await seg('status')) && /STR 16/.test(await seg('status')));
     // About box carries the OGL/ORC + d20pfsrd licence notice
-    var aboutTxt = NS.menu.aboutHtml();
+    var aboutTxt = [].concat(NS.menu.about.about).join(' ');
     check('r106-about-ogl', /Open Game License/.test(aboutTxt) && /ORC License/.test(aboutTxt) && /d20pfsrd/.test(aboutTxt));
 
     // ── R133: the WEAPON's governing ability drives to-hit + damage (STR for
