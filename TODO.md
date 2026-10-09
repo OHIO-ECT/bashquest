@@ -90,6 +90,12 @@ Ranked feature backlog. See [CLAUDE.md](CLAUDE.md) for project notes and
 
 ## Done
 
+- R150 Light is the default theme (user 2026-10-09). `theme.js` gained `DEFAULT_THEME =
+  'light'` (fresh installs, Clear All Local Data and the Firefox reload reset all land on
+  Light; a stored Auto, Dark or Light still wins), index.html and selftest.html carry a
+  static `data-theme="light"` so the first paint is never dark, and the menu pill starts
+  at `Light`. The cycle order is unchanged. New `theme-default-light` check; 764 tests pass.
+
 - R149 standard About box (user 2026-10-07: Nightshift's About box is the standard for every
   ECT app). Menu > About now calls `IzAbout.show()` from `src/iz-about.js`, a byte-for-byte
   copy of the canonical file in Nightshift; the old `#bq-modal` card (`aboutHtml`) and its

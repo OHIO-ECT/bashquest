@@ -56,7 +56,7 @@
         '<div class="bq-submenu" id="bq-settings-menu">' +
           '<a href="#" data-act="cycle-dark-mode" title="Auto (follow OS) / Dark / Light">' +
             '<span>Dark Mode</span>' +
-            '<span class="bq-menu-state" data-role="bq-dark-state">Auto</span>' +
+            '<span class="bq-menu-state" data-role="bq-dark-state">Light</span>' +
           '</a>' +
           '<a href="#" data-act="hivis">' +
             '<span>High Visibility</span>' +

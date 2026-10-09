@@ -2,7 +2,9 @@
  * Bashquest theme + accessibility prefs. Patterned on hotrack/src/menu.js.
  *
  * Dark Mode cycles ENE-style: Auto -> Dark -> Light -> Auto, shown on a
- * single menu row with a state pill. High-Visibility is a separate toggle.
+ * single menu row with a state pill. The first-run default is Light (user
+ * 2026-10-09, matching Inflight); a stored choice of any of the three is
+ * honoured. High-Visibility is a separate toggle.
  *
  * Only these two prefs persist to localStorage here; game state is re-seeded
  * on load, so every reload already yields a fresh dungeon (R147 may OFFER an
@@ -20,14 +22,15 @@
   var THEMES = ['auto', 'light', 'dark'];
   var LABELS = { auto: 'Auto', dark: 'Dark', light: 'Light' };
   var NEXT   = { auto: 'dark', dark: 'light', light: 'auto' };
-  var currentTheme = 'auto';
+  var DEFAULT_THEME = 'light';
+  var currentTheme = DEFAULT_THEME;
 
   function refreshDarkBadge() {
     var el = document.querySelector('[data-role="bq-dark-state"]');
-    if (el) el.textContent = LABELS[currentTheme] || 'Auto';
+    if (el) el.textContent = LABELS[currentTheme] || LABELS[DEFAULT_THEME];
   }
   function applyTheme(mode) {
-    if (THEMES.indexOf(mode) < 0) mode = 'auto';
+    if (THEMES.indexOf(mode) < 0) mode = DEFAULT_THEME;
     currentTheme = mode;
     document.documentElement.dataset.theme = mode;
     refreshDarkBadge();
@@ -36,7 +39,7 @@
     applyTheme(mode);
     try { localStorage.setItem(TH_KEY, mode); } catch (e) {}
   }
-  function cycleTheme() { setTheme(NEXT[currentTheme] || 'auto'); }
+  function cycleTheme() { setTheme(NEXT[currentTheme] || DEFAULT_THEME); }
 
   function hiVisOn() { return document.documentElement.classList.contains('hr-hivis'); }
   function applyHiVis(on) {
@@ -143,7 +146,7 @@
     resetFFDefaults();
     var t = null, v = null, cb = null, snd = null;
     try { t = localStorage.getItem(TH_KEY); v = localStorage.getItem(HV_KEY); cb = localStorage.getItem(CB_KEY); snd = localStorage.getItem(SND_KEY); } catch (e) {}
-    applyTheme(THEMES.indexOf(t) >= 0 ? t : 'auto');
+    applyTheme(THEMES.indexOf(t) >= 0 ? t : DEFAULT_THEME);
     applyHiVis(v === '1');
     applyColorblind(cb === '1');   // R70: colorblind defaults OFF
     applySound(snd !== '0');       // R70: sound defaults ON (off only if explicitly turned off)
@@ -165,6 +168,7 @@
     toggleColorblind: toggleColorblind, colorblind: colorblind,   // R70
     toggleSound: toggleSound, soundOn: soundOn, playSound: playSound, playThemeCue: playThemeCue,   // R102
     refreshDarkBadge: refreshDarkBadge, refreshBadges: refreshBadges,
+    theme: function () { return currentTheme; }, DEFAULT_THEME: DEFAULT_THEME,
     clearLocal: clearLocal
   };
 })(window.bashquest = window.bashquest || {});

@@ -1531,7 +1531,10 @@ menu main`.
   `localStorage['bashquest.hudWidth']`. The splitter hides with the panel
   (`toggle-hud`) and below the 760px stacked breakpoint.
 - **Dark Mode cycles ENE-style** (`Auto → Dark → Light → Auto`) on one menu row
-  with a state pill.
+  with a state pill. **The default is Light** (user 2026-10-09, like Inflight):
+  `theme.js` `DEFAULT_THEME`, plus the static `data-theme="light"` on index.html
+  and selftest.html (so the first paint is never dark) and the menu pill's
+  `Light` text. A stored choice of any of the three still wins.
 - **Menu surface is ENE-light** (white/dark-surface, green border, sycamore
   hover), not iz.css's solid dark-green dropdown.
 - **Never use `…` (ellipsis) in menu entries.** Modal prose may; menu rows

@@ -1307,6 +1307,13 @@
     var dU = await seg('diff -u f1 f2');
     check('r56-diff-u', /@@/.test(dU) && /-b/.test(dU) && /\+B/.test(dU));
 
+    // Theme defaults to Light on a fresh install (user 2026-10-09); init()
+    // only reads prefs, so re-running it on cleared storage leaves no residue.
+    NS.theme.clearLocal(); NS.theme.init(); NS.theme.refreshBadges();
+    var darkPill = document.querySelector('[data-role="bq-dark-state"]');
+    check('theme-default-light', NS.theme.theme() === 'light' &&
+      document.documentElement.dataset.theme === 'light' && (!darkPill || darkPill.textContent === 'Light'));
+
     // R70: accessibility toggles - colorblind defaults OFF, sound defaults ON.
     check('r70-defaults', NS.theme.colorblind() === false && NS.theme.soundOn() === true);
     NS.theme.toggleColorblind();
