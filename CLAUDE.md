@@ -1837,10 +1837,14 @@ with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked); and
 - `TodoWrite` for genuinely multi-step work; skip it for tightly-scoped edits.
 - Bundle unrequested cleanups into a fix and log them under **Fixes** in TODO.md.
 - **Showing the TODO backlog** - when the user asks to "show todos" (or any
-  equivalent), show **Remaining**, then **Deferred**, then **Fixes** - do NOT
-  show the **Done** section (user 2026-06-09). Render **Remaining** as **one
-  unified table ranked S → L** best-pick-first across tiers, with columns in
-  this order: **ID, Feature, Tier, PreReq** - PreReq is the RIGHTMOST column
+  equivalent), show **Deferred**, then **Remaining**, and nothing else: do NOT
+  show **Fixes** or **Done** (user 2026-10-24: "When showing TODOs, don't show
+  Done, or Fixes. Show Deferred before Remaining"). Render **Remaining** as
+  **one unified table ranked S → L** best-pick-first across tiers, with columns
+  in this order: **ID, Feature, Tier, PreReq** - PreReq is the RIGHTMOST column
   (user 2026-06-09) and lists still-queued task IDs that must ship first, `-`
-  when none. (The `## Done` section still lives in TODO.md; it's just omitted
-  when displaying.)
+  when none. (Fixes and Done still live in TODO.md; they're only omitted when
+  displaying.)
+
+  **Superseded rule (history, 2026-06-09):** Remaining, then Deferred, then
+  Fixes, no Done. Reversed 2026-10-24.
