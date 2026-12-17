@@ -1836,15 +1836,22 @@ with `Invoke-WebRequest` + `ConvertFrom-Json` (`Invoke-RestMethod` flaked); and
   screenshot. They scan images faster than text.
 - `TodoWrite` for genuinely multi-step work; skip it for tightly-scoped edits.
 - Bundle unrequested cleanups into a fix and log them under **Fixes** in TODO.md.
-- **Showing the TODO backlog** - when the user asks to "show todos" (or any
-  equivalent), show **Deferred**, then **Remaining**, and nothing else: do NOT
-  show **Fixes** or **Done** (user 2026-10-24: "When showing TODOs, don't show
-  Done, or Fixes. Show Deferred before Remaining"). Render **Remaining** as
-  **one unified table ranked S → L** best-pick-first across tiers, with columns
-  in this order: **ID, Feature, Tier, PreReq** - PreReq is the RIGHTMOST column
-  (user 2026-06-09) and lists still-queued task IDs that must ship first, `-`
-  when none. (Fixes and Done still live in TODO.md; they're only omitted when
-  displaying.)
+- **Showing the TODO backlog:** when the user asks to "show todos" (or any
+  equivalent), use the user's global format in
+  `C:\Users\bowie\.claude\CLAUDE.md`, section 8.3: a **Completed** summary of
+  one or two sentences at the top (the last few rows that landed, Done and
+  Fixes alike, with codes and commits, no table), then a numbered **To do**
+  table of the open Remaining rows that are not deferred, in S to XL order,
+  columns #, Code, Task, Prereqs, Size, then a numbered **Suggestions** table
+  (#, Suggestion, Prereqs, Size, Why). Deferred and declined rows are never
+  offered, a one-line count at most, and the whole Done or Fixes table is
+  never shown (user's global rules, 2026-12-17). Fixes and Done still live in
+  TODO.md.
+
+  **Superseded rule (history, 2026-10-24):** "When showing TODOs, don't show
+  Done, or Fixes. Show Deferred before Remaining", with Remaining as one table
+  ranked S to L, columns ID, Feature, Tier, PreReq (PreReq rightmost, user
+  2026-06-09). Replaced 2026-12-17.
 
   **Superseded rule (history, 2026-06-09):** Remaining, then Deferred, then
   Fixes, no Done. Reversed 2026-10-24.
